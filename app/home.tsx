@@ -50,6 +50,9 @@ import { PaymentHandoverPage } from "@/components/payment-handover-page";
 import { TuitionPage } from "@/components/tuition-page";
 import { AnnouncementsPage } from "@/components/announcements-page";
 import { StudentAccessPage } from "@/components/student-access-page";
+import { StaffEvaluationPage } from "@/components/staff-evaluation-page";
+import { MyEvaluationPage } from "@/components/my-evaluation-page";
+import { MoneyJournalPage } from "@/components/money-journal-page";
 import { WebsitePage } from "@/components/website-page";
 import { MANUAL_BY_GROUP, MANUALS } from "@/lib/manuals";
 import { useWork, workBadges } from "@/lib/work";
@@ -616,6 +619,12 @@ export default function Home() {
         <HrPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Paie" ? (
         <PayrollPage user={user} refreshSignal={refreshKey} />
+      ) : activeView === "Évaluation du personnel" ? (
+        <StaffEvaluationPage user={user} refreshSignal={refreshKey} />
+      ) : activeView === "Mon évaluation" ? (
+        <MyEvaluationPage refreshSignal={refreshKey} />
+      ) : activeView === "Journal des entrées et sorties" ? (
+        <MoneyJournalPage refreshSignal={refreshKey} />
       ) : activeView === "Comptabilité" ? (
         <AccountingPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Sauvegardes" ? (

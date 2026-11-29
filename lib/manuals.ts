@@ -40,6 +40,7 @@ export const MANUALS: Record<ManualSection, Manual> = {
       { view: "Validation des dépenses", role: "Les responsables acceptent ou refusent les états de besoin. La validation finale émet le bon de commande." },
       { view: "Exécution des dépenses", role: "Après validation : réception de la livraison, saisie de la facture, puis paiement du fournisseur." },
       { view: "Budget", role: "Le budget voté par catégorie, comparé à ce qui est réservé, engagé et réellement payé." },
+      { view: "Journal des entrées et sorties", role: "Tout l'argent entré et sorti, pour un jour ou un mois, avec les totaux." },
       { view: "Comptabilité", role: "Le journal, la balance, le grand livre et les états financiers. Les écritures se créent seules à partir des opérations." },
       { view: "Paramètres finances", role: "Les règles du circuit (seuil, budget bloquant), les catégories, les fournisseurs et les exercices." },
     ],
@@ -617,6 +618,7 @@ export const MANUALS: Record<ManualSection, Manual> = {
       { view: "Recrutement", role: "Les candidatures d'enseignants et d'administratifs, jusqu'à la décision." },
       { view: "Personnel", role: "Dossiers des employés, contrats, congés, pointage et émargement." },
       { view: "Paie", role: "Calcul, validation et versement de la paie du mois." },
+      { view: "Évaluation du personnel", role: "Fiches de poste et d'objectifs, campagnes d'évaluation et notes du responsable." },
     ],
     flow: {
       title: "Du recrutement à la paie",
@@ -672,6 +674,7 @@ export const MANUALS: Record<ManualSection, Manual> = {
     summary: "Suivre l'activité de l'établissement en un coup d'œil et sortir les états de synthèse pour la direction.",
     screens: [
       { view: "Vue d'ensemble", role: "Les chiffres clés, les derniers dossiers et ce qui demande votre attention." },
+      { view: "Mon évaluation", role: "Votre fiche de poste, vos objectifs et votre auto-évaluation." },
       { view: "Rapports", role: "Pièces manquantes, recouvrement des retards et activité d'une période, en PDF." },
     ],
     setup: [

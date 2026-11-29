@@ -301,6 +301,52 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
       { question: "D'où viennent les recettes affichées ?", answer: "Des paiements encaissés sur les dossiers pendant l'exercice." },
     ],
   },
+  "Évaluation du personnel": {
+    summary: "Les fiches de poste et d'objectifs du personnel, et les deux campagnes d'évaluation de l'année.",
+    purpose: [
+      "Tenir pour chaque personne une fiche de poste, une fiche d'objectifs et une grille de compétences.",
+      "Ouvrir une campagne en milieu et en fin d'année, avec une date de début et une date de fin.",
+      "Comparer la note que la personne se donne et celle du responsable, de 1 à 10, avec commentaires.",
+    ],
+    steps: [
+      { title: "Préparer les fiches", detail: "Onglet Fiches : « Préparer les premières fiches » crée des versions de départ. Ouvrez chaque fiche puis « Modifier les rubriques » pour ajouter, retirer ou réordonner rubriques et lignes." },
+      { title: "Rattacher un compte", detail: "« Identité et compte » : choisissez le compte avec lequel la personne se connecte. Sans compte, elle remplit une fiche papier que vous recopiez." },
+      { title: "Imprimer", detail: "« Imprimer pour tous » sort la fiche de poste et la fiche d'objectifs de chacun, à signer." },
+      { title: "Ouvrir une campagne", detail: "Onglet Campagnes d'évaluation › « Ouvrir une campagne ». La grille de chacun reprend ses missions, ses objectifs et ses compétences du moment." },
+      { title: "Ajouter des questions à une personne", detail: "Ouvrez son évaluation puis « Ajouter des questions » : le changement ne vaut que pour elle, dans cette campagne." },
+      { title: "Donner sa note", detail: "Dès que l'auto-évaluation est envoyée, ouvrez-la, notez chaque question, commentez, puis « Terminer l'évaluation »." },
+    ],
+    tips: ["Modifier une fiche après l'ouverture ne change pas la campagne en cours.", "Un responsable ne peut pas se noter lui-même comme responsable."],
+    faq: [
+      { question: "Pourquoi ne puis-je pas encore noter quelqu'un ?", answer: "Il faut que la personne ait envoyé son auto-évaluation, ou que la date de fin soit passée." },
+      { question: "La personne voit-elle ma note ?", answer: "Seulement après « Terminer l'évaluation ». Le brouillon reste invisible pour elle." },
+      ACCESS_FAQ,
+    ],
+  },
+  "Mon évaluation": {
+    summary: "Votre fiche de poste, vos objectifs et votre évaluation.",
+    purpose: ["Lire et imprimer votre fiche de poste et votre fiche d'objectifs.", "Vous évaluer pendant une campagne, puis lire la note de votre responsable."],
+    steps: [
+      { title: "S'évaluer", detail: "Choisissez une note de 1 à 10 pour chaque question, avec un commentaire si besoin. « Enregistrer le brouillon » permet de continuer plus tard." },
+      { title: "Envoyer", detail: "« Envoyer au responsable » quand tout est noté : vos notes ne changent plus ensuite." },
+    ],
+    tips: ["Rien n'est transmis à votre responsable tant que vous n'avez pas envoyé."],
+    faq: [{ question: "Aucune fiche à mon nom, que faire ?", answer: "Demandez à votre responsable de rattacher votre compte à votre fiche, dans « Évaluation du personnel »." }],
+  },
+  "Journal des entrées et sorties": {
+    summary: "Toutes les opérations d'argent, entrées et sorties, pour un jour ou un mois.",
+    purpose: ["Voir au même endroit inscriptions, scolarité, dépenses, salaires et remboursements.", "Lire le total des entrées, le total des sorties et la différence."],
+    steps: [
+      { title: "Choisir la période", detail: "« Un jour » ou « Un mois », puis la date. Les flèches passent à la période voisine." },
+      { title: "Filtrer et imprimer", detail: "Affichez seulement les entrées ou les sorties, puis « Imprimer »." },
+    ],
+    tips: ["Les opérations s'ajoutent toutes seules : rien n'est à saisir ici.", "« À confirmer » : encaissement que la chargée des finances n'a pas encore validé. Il est compté dans les entrées."],
+    faq: [
+      { question: "Une dépense n'apparaît pas, pourquoi ?", answer: "Une dépense entre au journal quand elle est payée, pas quand elle est demandée ou validée." },
+      { question: "Pourquoi un montant négatif dans les entrées ?", answer: "C'est l'annulation d'un encaissement saisi par erreur : elle se déduit des entrées." },
+      ACCESS_FAQ,
+    ],
+  },
   "Site vitrine": {
     summary: "Le site public de l'université : le carrousel d'ouverture, les actualités et les questions fréquentes, chacun dans son onglet.",
     purpose: [

@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode, useEffect, useState } from "react";
-import { Award, Megaphone, KeyRound, BadgeCheck, Banknote, BookMarked, CalendarCheck2, ScanLine, ClipboardList, Sparkles, BriefcaseBusiness, ChartColumn, HandCoins, Landmark, PiggyBank, Printer, ReceiptText, BookOpenCheck, CalendarDays, Calculator, ChartPie, DatabaseBackup, IdCard, Coins, NotebookPen, Scale, School, FileBadge, GraduationCap, Globe, Info, LayoutDashboard, LayoutGrid, LogOut, type LucideIcon, Menu, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, UserRound, Users, Wallet, ArrowLeft, House } from "lucide-react";
+import { ArrowLeftRight, ClipboardCheck, UserRoundCheck, Award, Megaphone, KeyRound, BadgeCheck, Banknote, BookMarked, CalendarCheck2, ScanLine, ClipboardList, Sparkles, BriefcaseBusiness, ChartColumn, HandCoins, Landmark, PiggyBank, Printer, ReceiptText, BookOpenCheck, CalendarDays, Calculator, ChartPie, DatabaseBackup, IdCard, Coins, NotebookPen, Scale, School, FileBadge, GraduationCap, Globe, Info, LayoutDashboard, LayoutGrid, LogOut, type LucideIcon, Menu, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, UserRound, Users, Wallet, ArrowLeft, House } from "lucide-react";
 import { User, ViewName } from "@/lib/types";
 import { BrandLogo } from "@/components/brand-logo";
 import { UserAvatar } from "@/components/student-photo";
@@ -56,6 +56,9 @@ const icons: Record<string, LucideIcon> = {
   handover: Banknote,
   settings: Settings,
   website: Globe,
+  evaluation: ClipboardCheck,
+  myEvaluation: UserRoundCheck,
+  moneyJournal: ArrowLeftRight,
 };
 
 type NavItem = { label: ViewName; icon: string; title?: string; views?: ViewName[] };
@@ -70,6 +73,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { label: "Vue d'ensemble", icon: "home" },
       { label: "Résumé de la journée", icon: "daily" },
       { label: "Rapports", icon: "reports" },
+      { label: "Mon évaluation", icon: "myEvaluation" },
     ],
   },
   {
@@ -103,6 +107,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { label: "Paiements", icon: "payments" },
       { label: "Validation des encaissements", icon: "handover" },
+      { label: "Journal des entrées et sorties", icon: "moneyJournal" },
       { label: "États de besoin", icon: "expenses", title: "Dépenses", views: EXPENSE_VIEWS },
       { label: "Budget", icon: "budget" },
       { label: "Comptabilité", icon: "accounting" },
@@ -116,6 +121,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { label: "Recrutement", icon: "recruiting" },
       { label: "Personnel", icon: "staff" },
       { label: "Paie", icon: "payroll" },
+      { label: "Évaluation du personnel", icon: "evaluation" },
     ],
   },
   {

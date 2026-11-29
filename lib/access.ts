@@ -52,6 +52,7 @@ export const ACCESS_FEATURES = [
   { key: "tuition-adjustments", label: "Frais de scolarité · réductions et échéanciers individuels" },
   { key: "announcements", label: "Annonces aux étudiants" },
   { key: "website", label: "Site vitrine · carrousel" },
+  { key: "evaluations", label: "Évaluation du personnel · fiches et campagnes" },
 ] as const;
 
 export type AccessArea = (typeof ACCESS_FEATURES)[number]["key"];
@@ -83,6 +84,9 @@ export const VIEW_ACCESS: Partial<Record<ViewName, AccessArea | AccessArea[]>> =
   Annonces: "announcements",
   "Fiches d'accès": ["people", "enrollments"],
   "Site vitrine": "website",
+  // « Mon évaluation » est ouverte à tous : chacun n'y voit que sa fiche.
+  "Évaluation du personnel": "evaluations",
+  "Journal des entrées et sorties": ["accounting", "payment-validation", "reports"],
   Comptabilité: "accounting",
   "Tableau de bord académique": ["academics", "teaching", "grades", "deliberations", "academic-stats"],
   "Structure académique": "academics",

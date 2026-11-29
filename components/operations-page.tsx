@@ -8,7 +8,8 @@ import { PaymentModeSelect } from "@/components/payment-mode";
 import { askConfirm, askReason, toast } from "@/components/feedback";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { CalendarClock, Link2, ScrollText, Wallet } from "lucide-react";
+import { UserRoundCheck, CalendarClock, Link2, ScrollText, Wallet } from "lucide-react";
+import { MonthlyPaymentsPanel, monthlyAlert, type MonthlyFollowUp } from "@/components/monthly-payments-panel";
 import { HubBack, HubCard, HubCards, useHubSection, LoadingBlock, SkeletonRows } from "@/components/ui-kit";
 import { createPortal } from "react-dom";
 import { apiFetch } from "@/lib/api";
@@ -2454,15 +2455,17 @@ function LatePaymentsPanel({ latePayments }: { latePayments: LatePayment[] }) {
   );
 }
 
-type PaymentsSection = "journal" | "retards" | "affectation" | "caisse";
+type PaymentsSection = "journal" | "mensualites" | "retards" | "affectation" | "caisse";
 
 // Accueil de la page Paiements : une carte par tâche, chacune ouvre son écran.
 function PaymentsHub({ latePayments, refreshKey, dateOrder, onDateOrderChange, onChanged, onRefresh }: { latePayments: LatePayment[]; refreshKey: number; dateOrder: DateOrder; onDateOrderChange: (value: DateOrder) => void; onChanged: () => void; onRefresh: () => void }) {
-  const [section, setSection] = useHubSection<PaymentsSection>(["journal", "retards", "affectation", "caisse"]);
+  const [section, setSection] = useHubSection<PaymentsSection>(["journal", "mensualites", "retards", "affectation", "caisse"]);
   const [payments, setPayments] = useState<PaymentTransaction[]>([]);
   const [unassigned, setUnassigned] = useState<number | null>(null);
+  const [monthly, setMonthly] = useState<MonthlyFollowUp | null>(null);
   useEffect(() => {
     let active = true;
+    void apiFetch<MonthlyFollowUp>("/rapports/mensualites", { skipCache: true }).then((result) => { if (active) setMonthly(result); }).catch(() => undefined);
     void apiFetch<PaymentTransaction[]>("/paiements?ordreDate=desc").then((result) => { if (active) setPayments(result); }).catch(() => undefined);
     void apiFetch<UnassignedPayment[]>("/paiements/non-affectes").then((result) => { if (active) setUnassigned(result.length); }).catch(() => undefined);
     return () => { active = false; };
@@ -2472,15 +2475,18 @@ function PaymentsHub({ latePayments, refreshKey, dateOrder, onDateOrderChange, o
   const lateRemaining = latePayments.reduce((total, item) => total + Number(item.resteAPayer), 0);
   const cards: HubCard<PaymentsSection>[] = [
     { key: "journal", icon: ScrollText, title: "Journal des encaissements", value: `${payments.length}`, detail: `transaction(s) · ${formatMoney(payments.reduce((sum, payment) => sum + Number(payment.montant), 0))} encaissés`, info: "Toutes les opérations, de la plus récente à la plus ancienne : encaissements, remboursements, reports et annulations. Recherchez une transaction, réimprimez un reçu ou annulez un paiement saisi par erreur." },
+    { key: "mensualites", icon: UserRoundCheck, title: "Qui a payé ce mois ?", value: monthly ? `${monthly.nonPayes}` : "…", detail: monthly ? `non payé(s) · ${monthly.payes} payé(s)` : "étudiant(s) non à jour", tone: monthly?.nonPayes ? "alert" : undefined, info: "La liste des étudiants pour un mois : en vert ceux qui ont payé, en rouge ceux qui n'ont pas payé. À partir du 25, le mois suivant s'affiche déjà pour préparer les relances." },
     { key: "retards", icon: CalendarClock, title: "Échéances en retard", value: `${latePayments.length}`, detail: latePayments.length ? `${formatMoney(lateRemaining)} restent à recouvrer` : "Aucun retard de paiement", tone: latePayments.length ? "alert" : undefined, info: "Les échéances de bourse dont la date limite est passée et qui ne sont pas soldées, avec le montant attendu, payé et restant. C'est la liste des relances à faire." },
     { key: "affectation", icon: Link2, title: "Paiements à affecter", value: unassigned === null ? "…" : `${unassigned}`, detail: unassigned ? "versement(s) sans obligation" : "Tous les paiements sont affectés", tone: unassigned ? "warn" : undefined, info: "Les versements enregistrés sans préciser ce qu'ils règlent. Rattachez chacun à une obligation du dossier pour que le reste à payer soit juste." },
     { key: "caisse", icon: Wallet, title: "Contrôle de caisse", value: formatMoney(collectedToday), detail: "encaissés aujourd'hui", info: "Le total encaissé par caissier et par mode de paiement sur une période. En fin de journée, comparez la ligne « Espèces » de chaque caissier à l'argent qu'il remet." },
   ];
-  if (!section) return <HubCards cards={cards} onOpen={setSection} />;
+  const alert = monthly && monthlyAlert(monthly);
+  if (!section) return <>{alert && <button type="button" className={`payment-alert ${monthly.depasse ? "is-late" : ""}`} onClick={() => setSection("mensualites")}>{alert} <b>Voir la liste</b></button>}<HubCards cards={cards} onOpen={setSection} /></>;
   return (
     <>
       <HubBack label="Paiements" onBack={() => setSection(null)} />
       {section === "journal" && <PaymentHistory refreshKey={refreshKey} dateOrder={dateOrder} onDateOrderChange={onDateOrderChange} onChanged={onChanged} />}
+      {section === "mensualites" && <MonthlyPaymentsPanel refreshSignal={refreshKey} />}
       {section === "retards" && <LatePaymentsPanel latePayments={latePayments} />}
       {section === "affectation" && <UnassignedPaymentsPanel key={refreshKey} onRefresh={onRefresh} />}
       {section === "caisse" && <CashControl payments={payments} />}

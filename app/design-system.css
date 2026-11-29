@@ -1433,3 +1433,49 @@ button.daily-summary-stat.active { border-color: var(--brand-navy, #14285c); box
   .app-shell .sidebar.sidebar-panel { overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
   .app-shell .sidebar.sidebar-panel::-webkit-scrollbar { display: none; }
 }
+
+/* ---------- Évaluation du personnel ---------- */
+.sections-editor { display: grid; gap: 16px; justify-items: start; }
+.sections-editor-block { display: grid; gap: 10px; width: 100%; min-width: 0; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.sections-editor-block > .outline-button { justify-self: start; }
+.sections-editor-head { display: flex; align-items: flex-end; gap: 10px; }
+.sections-editor-head label { flex: 1; min-width: 0; }
+.sections-editor-line { display: flex; align-items: center; gap: 10px; }
+.sections-editor-line textarea { flex: 1; min-width: 0; min-height: 42px; field-sizing: content; }
+.sections-view { display: grid; gap: 16px; margin: 4px 0 12px; }
+.sections-view h4, .marks-grid h4 { margin: 0 0 8px; color: var(--ink); font-size: var(--text-base); }
+.sections-view ul { display: grid; gap: 8px; margin: 0; padding-left: 20px; color: var(--ink); font-size: var(--text-base); }
+.marks-grid { display: grid; gap: 22px; margin-bottom: 16px; }
+.marks-grid h4 small { margin-left: 8px; color: var(--muted); font-size: var(--text-xs); font-weight: 600; }
+.marks-line { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 430px); align-items: center; gap: 18px; padding: 12px 0; border-top: 1px solid var(--line); }
+.marks-question strong { color: var(--ink); font-size: var(--text-base); font-weight: 600; }
+.marks-other { margin: 5px 0 0; color: var(--muted); font-size: var(--text-sm); }
+.marks-other b { color: var(--ink); }
+.marks-answer { display: grid; gap: 8px; min-width: 0; }
+.marks-answer input { width: 100%; min-height: 38px; padding: 0 11px; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: transparent; font: inherit; font-size: var(--text-sm); }
+.marks-scale { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 4px; }
+.marks-scale button { min-height: 38px; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: transparent; font-size: var(--text-sm); font-weight: 700; cursor: pointer; }
+.marks-scale button:hover { border-color: var(--brand-navy); }
+.marks-scale button.is-chosen { border-color: var(--brand-navy); color: #fff; background: var(--brand-navy); }
+
+/* ---------- Journal et paiements du mois ---------- */
+.app-shell .money-in { color: #15803d; }
+.app-shell .money-out { color: #b91c1c; }
+.money-natures { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
+.money-natures span { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--text-sm); }
+.payment-alert { display: block; width: 100%; margin: 0 0 16px; padding: 13px 16px; border: 1px solid #f3c27a; border-radius: var(--radius-sm); color: #7a4a08; background: #fff7e8; font: inherit; font-size: var(--text-base); text-align: left; }
+button.payment-alert { cursor: pointer; }
+.payment-alert.is-late { border-color: #f0a6a6; color: #991b1b; background: #fef1f1; }
+.payment-alert b { text-decoration: underline; }
+.monthly-payments tr.is-paid > td { background: rgb(22 163 74 / .1); }
+.monthly-payments tr.is-unpaid > td { background: rgb(220 38 38 / .1); }
+.monthly-payments tr.is-paid > td:first-child { box-shadow: inset 4px 0 0 #16a34a; }
+.monthly-payments tr.is-unpaid > td:first-child { box-shadow: inset 4px 0 0 #dc2626; }
+@media (max-width: 760px) {
+  .sections-editor-line, .sections-editor-head { flex-wrap: wrap; }
+  .sections-editor-line textarea { flex: 1 1 100%; }
+  .marks-line { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+}
+.kit-panel .panel-heading .outline-button.small, .kit-panel .form-actions button, .sections-editor button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.monthly-payments tr.is-paid .status { color: #166534; background: #dcfce7; border-color: #86d9a4; }
+.monthly-payments tr.is-unpaid .status { color: #991b1b; background: #fee2e2; border-color: #f0a6a6; }

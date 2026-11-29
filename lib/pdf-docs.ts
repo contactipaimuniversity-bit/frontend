@@ -18,13 +18,13 @@ export const DECISION_LABELS: Record<string, string> = {
 
 const note = (value: number | string | null | undefined) => (value === null || value === undefined ? "-" : Number(value).toFixed(2).replace(".", ","));
 
-async function createPdf(landscape = false): Promise<Pdf> {
+export async function createPdf(landscape = false): Promise<Pdf> {
   printStarted();
   const { jsPDF } = await import("jspdf");
   return new jsPDF({ orientation: landscape ? "landscape" : "portrait", unit: "mm", format: "a4" });
 }
 
-function header(pdf: Pdf, title: string, subtitle: string) {
+export function header(pdf: Pdf, title: string, subtitle: string) {
   const width = pdf.internal.pageSize.getWidth();
   pdf.setFont("helvetica", "bold").setFontSize(15).setTextColor(20, 40, 92);
   pdf.text("IPAIM UNIVERSITY", 15, 18);
@@ -36,7 +36,7 @@ function header(pdf: Pdf, title: string, subtitle: string) {
   pdf.setTextColor(30, 40, 60);
 }
 
-function footer(pdf: Pdf) {
+export function footer(pdf: Pdf) {
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   pdf.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(110, 120, 135);

@@ -54,12 +54,15 @@ const SOURCES: Source[] = [
   {
     areas: ["payments"],
     load: async () => {
-      const [unassigned, late] = await Promise.all([
+      const [unassigned, late, monthly] = await Promise.all([
         apiFetch<unknown[]>("/paiements/non-affectes", { skipCache: true }),
         apiFetch<unknown[]>("/rapports/paiements-en-retard", { skipCache: true }),
+        apiFetch<{ nonPayes: number; dateLimite: string | null; depasse: boolean }>("/rapports/mensualites", { skipCache: true }),
       ]);
+      const limit = monthly.dateLimite ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long" }).format(new Date(monthly.dateLimite)) : null;
       return [
         item("paiements-a-affecter", "Paiements à affecter", "versements sans obligation", unassigned.length, "Paiements", "alert", "affectation"),
+        item("mensualites-non-payees", monthly.depasse ? "Étudiants en retard de paiement" : "Étudiants qui doivent encore payer", limit ? `date limite : ${limit}` : "scolarité du mois", monthly.nonPayes, "Paiements", "alert", "mensualites"),
         item("echeances-en-retard", "Échéances en retard", "familles à relancer", late.length, "Paiements", "warn", "retards"),
       ];
     },
