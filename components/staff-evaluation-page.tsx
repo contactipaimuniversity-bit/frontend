@@ -7,7 +7,7 @@ import { askConfirm, toast } from "@/components/feedback";
 import { Badge, Empty, FormActions, HubBack, LoadingBlock, Modal, PageIntro, Panel, Tabs, messageOf, number, send, today, useAction, useForm, useLoad } from "@/components/ui-kit";
 import { hasAccess } from "@/lib/access";
 import { apiFetch } from "@/lib/api";
-import { PERIOD_LABELS, SHEET_TITLES, average, campaignTitle, evaluationsPdf, sheetsPdf, type Campaign, type EvaluationRecord, type Sheet, type SheetKind } from "@/lib/evaluation-pdf";
+import { NO_HOLDER, PERIOD_LABELS, SHEET_TITLES, average, campaignTitle, evaluationsPdf, sheetsPdf, type Campaign, type EvaluationRecord, type Sheet, type SheetKind } from "@/lib/evaluation-pdf";
 import { printTask } from "@/lib/print-progress";
 import { User, formatDate } from "@/lib/types";
 
@@ -29,7 +29,7 @@ const failed = (failure: unknown) => toast(messageOf(failure), "error");
 // ---------- Fiches ----------
 
 function IdentityForm({ sheet, data, onClose, onSaved }: { sheet: StaffSheet | null; data: Sheets; onClose: () => void; onSaved: (sheets: Sheets) => void }) {
-  const form = useForm({ titulaire: sheet?.titulaire ?? "", fonction: sheet?.fonction ?? "", superieur: sheet?.superieur ?? "", employeId: sheet?.employeId ?? "", utilisateurId: sheet?.utilisateurId ?? "", modele: "" });
+  const form = useForm({ titulaire: sheet && sheet.titulaire !== NO_HOLDER ? sheet.titulaire : "", fonction: sheet?.fonction ?? "", superieur: sheet?.superieur ?? "", employeId: sheet?.employeId ?? "", utilisateurId: sheet?.utilisateurId ?? "", modele: "" });
   const action = useAction();
   const pickEmployee = (id: string) => {
     const employee = data.employes.find((item) => item.id === id);
@@ -44,7 +44,7 @@ function IdentityForm({ sheet, data, onClose, onSaved }: { sheet: StaffSheet | n
     });
   };
   return (
-    <Modal title={sheet ? `Modifier · ${sheet.titulaire}` : "Nouvelle fiche"} onClose={onClose}>
+    <Modal title={sheet ? `Modifier · ${sheet.titulaire === NO_HOLDER ? sheet.fonction : sheet.titulaire}` : "Nouvelle fiche"} onClose={onClose}>
       <form className="entity-form" onSubmit={submit}>
         {!sheet && (
           <label>Partir d&apos;un modèle
@@ -90,7 +90,7 @@ function SheetDetail({ sheet, canEdit, onBack, onEdit, onSaved }: { sheet: Staff
       <HubBack label="Fiches" onBack={onBack} />
       <Panel
         eyebrow={sheet.fonction}
-        title={sheet.titulaire}
+        title={sheet.titulaire === NO_HOLDER ? <Badge tone="wait">Personne à renseigner</Badge> : sheet.titulaire}
         subtitle={`${sheet.superieur ? `Sous l'autorité de : ${sheet.superieur} · ` : ""}Modifiée le ${formatDate(sheet.modifieLe)} par ${sheet.modifieParNom}`}
         actions={<>{canEdit && <button className="outline-button small" onClick={onEdit}><Pencil size={14} aria-hidden="true" /> Identité et compte</button>}<button className="outline-button small" onClick={() => void sheetsPdf([sheet], ["poste", "objectifs"]).catch(failed)}><Printer size={14} aria-hidden="true" /> Poste et objectifs</button></>}
       >
@@ -125,9 +125,9 @@ function SheetsPanel({ canEdit, refreshSignal }: { canEdit: boolean; refreshSign
   const account = (sheet: StaffSheet) => data.utilisateurs.find((item) => item.id === sheet.utilisateurId);
   const opened = data.fiches.find((item) => item.id === openId);
   const saved = (next: Sheets) => { list.setData(next); setEditing(null); };
-  const prepare = () => action.run(async () => { list.setData(await send<Sheets>(`${BASE}/fiches/initialiser`, "POST", {}, true)); toast("Les premières fiches sont prêtes : relisez-les et modifiez-les."); });
+  const prepare = () => action.run(async () => { list.setData(await send<Sheets>(`${BASE}/fiches/initialiser`, "POST", {}, true)); toast("Les fiches par poste sont prêtes : indiquez la personne de chacune."); });
   const remove = async (sheet: StaffSheet) => {
-    if (!(await askConfirm({ title: `Retirer la fiche de ${sheet.titulaire} ?`, message: "Si cette personne a déjà été évaluée, ses évaluations passées restent consultables.", confirmLabel: "Retirer", danger: true }))) return;
+    if (!(await askConfirm({ title: `Retirer la fiche ${sheet.titulaire === NO_HOLDER ? `« ${sheet.fonction} »` : `de ${sheet.titulaire}`} ?`, message: "Si cette personne a déjà été évaluée, ses évaluations passées restent consultables.", confirmLabel: "Retirer", danger: true }))) return;
     void action.run(async () => list.setData(await send<Sheets>(`${BASE}/fiches/${sheet.id}`, "DELETE", undefined, true)));
   };
   return (
@@ -138,7 +138,7 @@ function SheetsPanel({ canEdit, refreshSignal }: { canEdit: boolean; refreshSign
       ) : (
         <Panel
           eyebrow="Fiches"
-          title={`${data.fiches.length} personne(s)`}
+          title={`${data.fiches.length} fiche(s)`}
           subtitle="Pour chacun : fiche de poste, fiche d'objectifs et grille de compétences. Les trois se complètent librement."
           actions={<>
             {data.fiches.length > 0 && <button className="outline-button small" onClick={() => void sheetsPdf(data.fiches, ["poste", "objectifs"]).catch(failed)}><Printer size={14} aria-hidden="true" /> Imprimer pour tous</button>}
@@ -153,7 +153,7 @@ function SheetsPanel({ canEdit, refreshSignal }: { canEdit: boolean; refreshSign
                   const linked = account(sheet);
                   return (
                     <tr key={sheet.id}>
-                      <td className="strong-cell">{sheet.titulaire}<small className="cell-detail">{sheet.fonction}</small></td>
+                      <td className="strong-cell">{sheet.titulaire === NO_HOLDER ? <Badge tone="wait">À renseigner</Badge> : sheet.titulaire}<small className="cell-detail">{sheet.fonction}</small></td>
                       <td>{linked ? [linked.prenom, linked.nom].filter(Boolean).join(" ") : <Badge tone="wait">Sans compte</Badge>}</td>
                       {KINDS.map((kind) => <td key={kind}>{sheet[kind].reduce((total, section) => total + section.lignes.length, 0)}</td>)}
                       <td className="action-group">
@@ -169,7 +169,7 @@ function SheetsPanel({ canEdit, refreshSignal }: { canEdit: boolean; refreshSign
             </table>
           </div>
           {!data.fiches.length && canEdit && (
-            <div className="form-actions"><button className="primary-button compact" disabled={action.busy} onClick={() => void prepare()}>Préparer les premières fiches</button></div>
+            <div className="form-actions"><button className="primary-button compact" disabled={action.busy} onClick={() => void prepare()}>Préparer les fiches par poste</button></div>
           )}
         </Panel>
       )}

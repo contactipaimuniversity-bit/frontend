@@ -38,6 +38,9 @@ export function average(marks: Marks, sections: Section[]): number | null {
 }
 const mark = (value: number | null | undefined) => (value === null || value === undefined ? "" : String(value).replace(".", ","));
 
+/** Fiche d'un poste dont la personne n'est pas encore choisie. */
+export const NO_HOLDER = "À renseigner";
+
 type Pdf = Awaited<ReturnType<typeof createPdf>>;
 const LEFT = 15;
 const WIDTH = 180;
@@ -118,8 +121,10 @@ function signatures(pdf: Pdf, y: number, name: string) {
 }
 
 function sheetPage(pdf: Pdf, sheet: Sheet, kind: SheetKind) {
-  header(pdf, SHEET_TITLES[kind].toUpperCase(), `${sheet.titulaire} · ${sheet.fonction}`);
-  let y = identity(pdf, [["Nom", sheet.titulaire], ["Fonction", sheet.fonction], ["Sous l'autorité de", sheet.superieur || "-"]]);
+  // Sans personne désignée, la ligne du nom s'imprime vide, à remplir à la main.
+  const holder = sheet.titulaire === NO_HOLDER ? "" : sheet.titulaire;
+  header(pdf, SHEET_TITLES[kind].toUpperCase(), [holder, sheet.fonction].filter(Boolean).join(" · "));
+  let y = identity(pdf, [["Nom", holder || "........................................................"], ["Fonction", sheet.fonction], ["Sous l'autorité de", sheet.superieur || "-"]]);
   const sections = sheet[kind];
   if (!sections.length) {
     pdf.setFont("helvetica", "italic").setFontSize(9.5).text("Aucune rubrique pour l'instant.", LEFT, y + 4);
@@ -129,7 +134,7 @@ function sheetPage(pdf: Pdf, sheet: Sheet, kind: SheetKind) {
   } else {
     y = grid(pdf, y, [10, 170], ["N°", kind === "poste" ? "Mission" : "Compétence attendue"], numbered(sections, (line) => [line.detail ? `${line.texte} (${line.detail})` : line.texte]), [0]);
   }
-  signatures(pdf, y, sheet.titulaire);
+  signatures(pdf, y, holder);
   footer(pdf);
 }
 
@@ -148,7 +153,7 @@ export async function sheetsPdf(sheets: Sheet[], kinds: SheetKind[], fileName?: 
       first = false;
       sheetPage(pdf, sheet, kind);
     }
-  savePdf(pdf, fileName ?? `${kinds.length === 1 ? slug(SHEET_TITLES[kinds[0]]) : "fiches"}-${sheets.length === 1 ? slug(sheets[0].titulaire) : "personnel"}.pdf`);
+  savePdf(pdf, fileName ?? `${kinds.length === 1 ? slug(SHEET_TITLES[kinds[0]]) : "fiches"}-${sheets.length === 1 ? slug(sheets[0].titulaire === NO_HOLDER ? sheets[0].fonction : sheets[0].titulaire) : "personnel"}.pdf`);
 }
 
 function evaluationPage(pdf: Pdf, record: EvaluationRecord, blank: boolean) {

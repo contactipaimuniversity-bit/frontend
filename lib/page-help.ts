@@ -309,7 +309,7 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
       "Comparer la note que la personne se donne et celle du responsable, de 1 à 10, avec commentaires.",
     ],
     steps: [
-      { title: "Préparer les fiches", detail: "Onglet Fiches : « Préparer les premières fiches » crée des versions de départ. Ouvrez chaque fiche puis « Modifier les rubriques » pour ajouter, retirer ou réordonner rubriques et lignes." },
+      { title: "Préparer les fiches", detail: "Onglet Fiches : « Préparer les fiches par poste » crée une version de départ pour chaque poste, sans nom. « Identité et compte » indique la personne ; seules les fiches avec un nom entrent dans une campagne. Ouvrez chaque fiche puis « Modifier les rubriques » pour ajouter, retirer ou réordonner rubriques et lignes." },
       { title: "Rattacher un compte", detail: "« Identité et compte » : choisissez le compte avec lequel la personne se connecte. Sans compte, elle remplit une fiche papier que vous recopiez." },
       { title: "Imprimer", detail: "« Imprimer pour tous » sort la fiche de poste et la fiche d'objectifs de chacun, à signer." },
       { title: "Ouvrir une campagne", detail: "Onglet Campagnes d'évaluation › « Ouvrir une campagne ». La grille de chacun reprend ses missions, ses objectifs et ses compétences du moment." },
