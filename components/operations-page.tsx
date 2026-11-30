@@ -9,6 +9,7 @@ import { askConfirm, askReason, toast } from "@/components/feedback";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { UserRoundCheck, CalendarClock, Link2, ScrollText, Wallet } from "lucide-react";
+import { CityInput } from "@/components/city-input";
 import { MonthlyPaymentsPanel, monthlyAlert, type MonthlyFollowUp } from "@/components/monthly-payments-panel";
 import { HubBack, HubCard, HubCards, useHubSection, LoadingBlock, SkeletonRows } from "@/components/ui-kit";
 import { createPortal } from "react-dom";
@@ -202,7 +203,7 @@ function NewPersonFields({
       <div className="form-grid">
         <label>Téléphone<input value={person.telephone} onChange={(event) => update("telephone", event.target.value)} /></label>
         <label>Quartier<input value={person.quartier} onChange={(event) => update("quartier", event.target.value)} /></label>
-        <label>Ville<input value={person.ville} onChange={(event) => update("ville", event.target.value)} /></label>
+        <label>Ville<CityInput value={person.ville} onChange={(value) => update("ville", value)} /></label>
       </div>
       <div className="form-grid">
         <label>Date de naissance<input type="date" value={person.dateNaissance} onChange={(event) => update("dateNaissance", event.target.value)} /></label>

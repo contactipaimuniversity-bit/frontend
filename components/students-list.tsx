@@ -4,6 +4,8 @@ import { useMemo, useState } from "react";
 import { toast } from "@/components/feedback";
 import { AcademicYear, Pole, Program, useLevels } from "@/components/academic-structure-page";
 import { Empty, Modal, messageOf, useLoad } from "@/components/ui-kit";
+import { citiesOf, cityOf } from "@/lib/cities";
+import { type Cell, type SheetColumn, officeLogo, saveOffice, xlsxFile } from "@/lib/office-docs";
 import { PdfColumn, tablePdf } from "@/lib/pdf-docs";
 import { logPrint } from "@/lib/print-log";
 import { ScholarshipType, formatDate, statusLabels } from "@/lib/types";
@@ -21,7 +23,7 @@ export type EnrolledStudent = {
   bourse: string | null;
   dateInscription: string;
   fraisInscriptionPayes: boolean;
-  personne: { nom: string; prenom: string; matricule: string | null; sexe: string | null; telephone: string | null; tuteurTelephone: string | null; dateNaissance: string | null; lieuNaissance: string | null };
+  personne: { nom: string; prenom: string; matricule: string | null; sexe: string | null; telephone: string | null; ville?: string | null; tuteurTelephone: string | null; dateNaissance: string | null; lieuNaissance: string | null };
 };
 
 type ClassOption = { id: string; nom: string };
@@ -34,6 +36,7 @@ const COLUMNS: Array<{ key: string; label: string; width: number; value: (item: 
   { key: "lieu", label: "Lieu de naissance", width: 30, value: (item) => item.personne.lieuNaissance ?? "-", byDefault: false },
   { key: "telephone", label: "Téléphone", width: 26, value: (item) => item.personne.telephone ?? "-", byDefault: true },
   { key: "tuteur", label: "Tél. tuteur", width: 26, value: (item) => item.personne.tuteurTelephone ?? "-", byDefault: false },
+  { key: "ville", label: "Ville", width: 26, value: (item) => cityOf(item.personne.ville), byDefault: false },
   { key: "pole", label: "Pôle", width: 32, value: (item) => item.pole ?? "Sans pôle", byDefault: false },
   { key: "filiere", label: "Filière", width: 40, value: (item) => item.filiere, byDefault: true },
   { key: "niveau", label: "Niveau", width: 14, value: (item) => item.niveau, byDefault: true },
@@ -69,7 +72,10 @@ export function StudentsListModal({ scholarshipTypes, onClose }: { scholarshipTy
   const list = useLoad<EnrolledStudent[]>(`/inscriptions/liste${query ? `?${query}` : ""}`);
   const set = (key: keyof typeof empty, value: string) =>
     setFilters((current) => ({ ...current, [key]: value, ...(key === "poleId" ? { filiereId: "" } : {}), ...(key === "anneeScolaire" ? { classeId: "" } : {}) }));
-  const rows = useMemo(() => list.data ?? [], [list.data]);
+  // La ville se filtre ici : on propose celles de la liste chargée.
+  const [ville, setVille] = useState("");
+  const villes = citiesOf((list.data ?? []).map((item) => item.personne));
+  const rows = useMemo(() => (list.data ?? []).filter((item) => !ville || cityOf(item.personne.ville) === ville), [list.data, ville]);
   const grouping = GROUPS.find((item) => item.value === group) ?? GROUPS[0];
   // Les groupes dans l'ordre des pôles (ou alphabétique), les étudiants par nom.
   const sections = useMemo(() => {
@@ -92,6 +98,7 @@ export function StudentsListModal({ scholarshipTypes, onClose }: { scholarshipTy
     filters.bourse === "OUI" ? "Boursiers" : filters.bourse === "NON" ? "Non boursiers" : scholarshipTypes.find((item) => item.id === filters.bourse)?.nom,
     filters.matricule === "AVEC" ? "Avec matricule" : filters.matricule === "SANS" ? "Sans matricule" : null,
     filters.fraisInscription === "PAYES" ? "Frais d'inscription payés" : filters.fraisInscription === "NON_PAYES" ? "Frais d'inscription non payés" : null,
+    ville || null,
   ].filter(Boolean) as string[];
   const lines = () => {
     const body: string[][] = [];
@@ -128,19 +135,30 @@ export function StudentsListModal({ scholarshipTypes, onClose }: { scholarshipTy
       setBusy(false);
     }
   };
-  // Tableur : s'ouvre dans Excel, accents compris (séparateur « ; »).
-  const downloadCsv = () => {
-    const header = ["N°", "Nom", "Prénom", ...(group ? [GROUPS.find((item) => item.value === group)!.label.replace("Par ", "")] : []), ...chosen.map((column) => column.label)];
-    let index = 0;
-    const data = sections.flatMap((section) => section.items.map((item) => [String(++index), item.personne.nom, item.personne.prenom, ...(group ? [section.label] : []), ...chosen.map((column) => column.value(item))]));
-    const cell = (value: string) => (/[";\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);
-    const csv = [header, ...data].map((line) => line.map(cell).join(";")).join("\r\n");
-    const url = URL.createObjectURL(new Blob(["﻿", csv], { type: "text/csv;charset=utf-8" }));
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `liste-inscrits${filters.anneeScolaire ? `-${filters.anneeScolaire}` : ""}.csv`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+  const downloadExcel = async () => {
+    setBusy(true);
+    try {
+      // Le groupe devient une colonne : la liste reste triable et filtrable.
+      const groupLabel = group && !chosen.some((column) => column.key === group) ? grouping.label.replace("Par ", "") : "";
+      const centered = new Set(["matricule", "sexe", "naissance", "telephone", "tuteur", "niveau", "date"]);
+      const columns: SheetColumn[] = [
+        { label: "N°", center: true },
+        { label: "Nom", bold: true },
+        { label: "Prénom", bold: true },
+        ...(groupLabel ? [{ label: groupLabel[0].toUpperCase() + groupLabel.slice(1) }] : []),
+        ...chosen.map((column): SheetColumn => ({ label: column.label, center: centered.has(column.key), ...(column.key === "frais" ? { tone: (value: string) => (value === "Payés" ? "ok" as const : "bad" as const) } : {}) })),
+      ];
+      let index = 0;
+      const data = sections.flatMap((section) => section.items.map((item): Cell[] => [(index += 1), item.personne.nom, item.personne.prenom, ...(groupLabel ? [section.label] : []), ...chosen.map((column) => column.value(item))]));
+      const subtitle = `${filterLabels.join(" · ")} · édité le ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(new Date())}`;
+      saveOffice(xlsxFile({ title: "Liste des étudiants inscrits", subtitle, total: `Total : ${rows.length} étudiant(s)`, sheets: [{ name: "Inscrits", columns, rows: data }], logo: await officeLogo() }), `liste-inscrits${filters.anneeScolaire ? `-${filters.anneeScolaire}` : ""}`, "xlsx");
+      logPrint({ typeDocument: "LISTE_INSCRITS", mode: "EXCEL", libelle: `${filterLabels.join(" · ")} · ${rows.length} étudiant(s)` });
+      toast("Fichier Excel téléchargé.");
+    } catch (failure) {
+      toast(messageOf(failure, "Le fichier Excel n'a pas pu être généré."), "error");
+    } finally {
+      setBusy(false);
+    }
   };
   const shownPrograms = (programs.data ?? []).filter((item) => item.actif && !item.troncCommun && (!filters.poleId || (filters.poleId === "aucun" ? !item.poleId : item.poleId === filters.poleId)));
   return (
@@ -156,6 +174,7 @@ export function StudentsListModal({ scholarshipTypes, onClose }: { scholarshipTy
           <label>Bourse<select value={filters.bourse} onChange={(event) => set("bourse", event.target.value)}><option value="">Tous</option><option value="OUI">Boursiers</option><option value="NON">Non boursiers</option>{scholarshipTypes.map((item) => <option key={item.id} value={item.id}>{item.nom}</option>)}</select></label>
           <label>Matricule<select value={filters.matricule} onChange={(event) => set("matricule", event.target.value)}><option value="">Tous</option><option value="AVEC">Avec matricule</option><option value="SANS">Sans matricule</option></select></label>
           <label>Frais d&apos;inscription<select value={filters.fraisInscription} onChange={(event) => set("fraisInscription", event.target.value)}><option value="">Tous</option><option value="PAYES">Payés</option><option value="NON_PAYES">Non payés</option></select></label>
+          <label>Ville<select value={ville} onChange={(event) => setVille(event.target.value)}><option value="">Toutes les villes</option>{villes.map((nom) => <option key={nom} value={nom}>{nom}</option>)}</select></label>
           <label>Regrouper<select value={group} onChange={(event) => setGroup(event.target.value)}>{GROUPS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
         </div>
         <fieldset className="students-list-columns">
@@ -181,9 +200,9 @@ export function StudentsListModal({ scholarshipTypes, onClose }: { scholarshipTy
           </tbody>
         </table></div>
         <div className="form-actions">
-          <button type="button" className="secondary-button" onClick={() => setFilters(empty)}>Effacer les filtres</button>
-          <button type="button" className="secondary-button" disabled={!rows.length} onClick={downloadCsv}>Télécharger pour Excel</button>
-          <button type="button" className="primary-button compact" disabled={busy || !rows.length} onClick={() => void download()}>{busy ? "Génération..." : "Télécharger le PDF"}</button>
+          <button type="button" className="secondary-button" onClick={() => { setFilters(empty); setVille(""); }}>Effacer les filtres</button>
+          <button type="button" className="secondary-button" disabled={busy || !rows.length} onClick={() => void downloadExcel()}>Excel</button>
+          <button type="button" className="primary-button compact" disabled={busy || !rows.length} onClick={() => void download()}>{busy ? "Génération..." : "PDF"}</button>
         </div>
       </div>
     </Modal>

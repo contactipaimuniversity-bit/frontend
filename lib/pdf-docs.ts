@@ -1,3 +1,4 @@
+import { cityOf } from "@/lib/cities";
 import { generatedByLine } from "@/lib/session";
 import { printStarted, savePdf } from "@/lib/print-progress";
 import { formatDate, formatMoney, paymentModeLabel, pdfSafe, statusLabels } from "@/lib/types";
@@ -197,7 +198,7 @@ export const scholarCells = (item: Scholar, index: number) => [
   `${item.personne.nom} ${item.personne.prenom}`,
   item.personne.telephone || "Non renseigné",
   item.personne.tuteurTelephone || "-",
-  item.personne.ville || "-",
+  cityOf(item.personne.ville),
   item.personne.matricule || "-",
   item.typeBourse,
   item.inscription?.filiere ?? item.filiereSouhaitee,
@@ -280,7 +281,7 @@ export const applicationCells = (item: PendingScholarshipApplication) => [
   item.personne.dateNaissance ? formatDate(item.personne.dateNaissance) : "-",
   item.personne.lieuNaissance ?? "-",
   item.personne.quartier ?? "-",
-  item.personne.ville ?? "-",
+  cityOf(item.personne.ville),
   item.filiereSouhaitee,
   item.personne.telephone ?? "-",
 ];
@@ -311,7 +312,7 @@ export function applicationLines(item: PendingScholarshipApplication): Array<{ t
     ["Date et lieu de naissance", [personne.dateNaissance ? formatDate(personne.dateNaissance) : null, personne.lieuNaissance].filter(Boolean).join(" · ")],
     ["Téléphone", personne.telephone],
     ["Quartier", personne.quartier],
-    ["Ville", personne.ville],
+    ["Ville", cityOf(personne.ville)],
     ["Tuteur", [personne.tuteurNom, personne.tuteurPrenom].filter(Boolean).join(" ")],
     ["Téléphone du tuteur", personne.tuteurTelephone],
   ];

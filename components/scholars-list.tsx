@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { toast } from "@/components/feedback";
 import { Empty, Modal, messageOf, useLoad } from "@/components/ui-kit";
-import { type Cell, docxFile, saveOffice, xlsxFile } from "@/lib/office-docs";
+import { citiesOf, cityOf } from "@/lib/cities";
+import { type Cell, type SheetColumn, docxFile, officeLogo, saveOffice, xlsxFile } from "@/lib/office-docs";
 import {
   APPLICATION_COLUMNS,
   APPLICATION_FOOTER,
@@ -33,31 +34,52 @@ const SITUATIONS = [
 
 type Format = "PDF" | "EXCEL" | "WORD";
 
-// Feuille Excel des boursiers : une information par colonne, pour trier et filtrer.
-const SCHOLAR_HEAD = ["N°", "Nom", "Prénom", "Téléphone", "Téléphone du tuteur", "Ville", "Quartier", "Matricule", "Bourse", "Filière", "Situation", "Niveau", "Année scolaire"];
+const number = (label: string): SheetColumn => ({ label, center: true });
+const name = (label: string): SheetColumn => ({ label, bold: true });
+const text = (label: string): SheetColumn => ({ label });
+
+// Feuille des boursiers : une information par colonne, pour trier et filtrer.
+const SCHOLAR_SHEET: SheetColumn[] = [
+  number("N°"), name("Nom"), name("Prénom"), number("Téléphone"), number("Tél. tuteur"), text("Ville"), number("Matricule"), text("Bourse"), text("Filière"), number("Niveau"),
+  { label: "Situation", tone: (value) => (value === "Inscrit" ? "ok" : value === "Pas encore inscrit" ? "wait" : "bad") },
+];
 const scholarSheet = (item: Scholar, index: number): Cell[] => [
   index + 1,
   item.personne.nom,
   item.personne.prenom,
   item.personne.telephone,
   item.personne.tuteurTelephone,
-  item.personne.ville,
-  item.personne.quartier,
+  cityOf(item.personne.ville),
   item.personne.matricule,
   item.typeBourse,
   item.inscription?.filiere ?? item.filiereSouhaitee,
-  item.inscription ? (item.inscription.statut === "ABANDONNEE" ? "Inscription abandonnée" : "Inscrit") : "Pas encore inscrit",
   item.inscription?.niveau,
-  item.inscription?.anneeScolaire,
+  item.inscription ? (item.inscription.statut === "ABANDONNEE" ? "Abandonnée" : "Inscrit") : "Pas encore inscrit",
 ];
 
-const APPLICATION_HEAD = [
-  "N°", "Nom", "Prénom", "Date de naissance", "Lieu de naissance", "Sexe", "Téléphone", "Quartier", "Ville",
-  "Filière souhaitée", "Filière secondaire souhaitée", "Niveau demandé", "Type de bourse", "Statut", "École d'origine",
-  "Date de dépôt", "Date d'entretien", "Équipe d'entretien", "Matricule",
-  "Nom du tuteur", "Prénom du tuteur", "Téléphone du tuteur", "Pièces du dossier", "Paiements des pièces", "Autres paiements",
+// Demandes en attente : une feuille à imprimer, puis une feuille avec tout le détail.
+const APPLICATION_SHEET: SheetColumn[] = [
+  number("N°"), name("Nom"), name("Prénom"), number("Téléphone"), text("Ville"), text("Quartier"), text("Filière souhaitée"), number("Niveau"), number("Déposée le"),
+  { label: "Statut", tone: () => "wait" },
 ];
 const applicationSheet = (item: PendingScholarshipApplication, index: number): Cell[] => [
+  index + 1,
+  item.personne.nom,
+  item.personne.prenom,
+  item.personne.telephone,
+  cityOf(item.personne.ville),
+  item.personne.quartier,
+  item.filiereSouhaitee,
+  applicationLevel(item.niveauDemande),
+  formatDate(item.dateDepot),
+  statusLabels[item.statut] ?? item.statut,
+];
+const DETAIL_SHEET: SheetColumn[] = [
+  number("N°"), name("Nom"), name("Prénom"), number("Né(e) le"), text("Lieu de naissance"), number("Sexe"), number("Téléphone"), text("Quartier"), text("Ville"),
+  text("Filière souhaitée"), text("Filière secondaire"), number("Niveau"), text("Type de bourse"), text("École d'origine"), number("Déposée le"), number("Entretien le"), text("Équipe d'entretien"),
+  text("Tuteur"), number("Tél. tuteur"), text("Pièces du dossier"), text("Paiements"),
+];
+const detailSheet = (item: PendingScholarshipApplication, index: number): Cell[] => [
   index + 1,
   item.personne.nom,
   item.personne.prenom,
@@ -66,23 +88,19 @@ const applicationSheet = (item: PendingScholarshipApplication, index: number): C
   item.personne.sexe,
   item.personne.telephone,
   item.personne.quartier,
-  item.personne.ville,
+  cityOf(item.personne.ville),
   item.filiereSouhaitee,
   item.filiereSecondaireSouhaitee,
   applicationLevel(item.niveauDemande),
   item.typeBourse?.nom,
-  statusLabels[item.statut] ?? item.statut,
   item.ecoleOrigine,
   formatDate(item.dateDepot),
   item.dateEntretien ? formatDate(item.dateEntretien) : "",
   item.equipeEntretien,
-  item.personne.matricule,
-  item.personne.tuteurNom,
-  item.personne.tuteurPrenom,
+  [item.personne.tuteurNom, item.personne.tuteurPrenom].filter(Boolean).join(" "),
   item.personne.tuteurTelephone,
   item.elementsDossier.map(pieceText).join("\n"),
-  item.elementsDossier.flatMap((element) => element.paiements.map((payment) => `${element.elementRequis.nom} : ${paymentText(payment)}`)).join("\n"),
-  item.paiements.map(paymentText).join("\n"),
+  [...item.elementsDossier.flatMap((element) => element.paiements.map((payment) => `${element.elementRequis.nom} : ${paymentText(payment)}`)), ...item.paiements.map(paymentText)].join("\n"),
 ];
 
 // Liste à imprimer : les boursiers d'un type de bourse, inscrits ou non.
@@ -96,9 +114,8 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
   const pendingQuery = new URLSearchParams(typeBourseId ? { typeBourseId } : {}).toString();
   const pendingList = useLoad<PendingScholarshipApplication[]>(situation === "EN_ATTENTE" ? `/demandes-bourse/en-attente/export${pendingQuery ? `?${pendingQuery}` : ""}` : null);
   // Filtre par ville, fait ici : les villes proposées sont celles de la liste chargée.
-  const villeDe = (item: { personne: { ville?: string | null } }) => item.personne.ville?.trim().toUpperCase() || "";
-  const villes = [...new Set((situation === "EN_ATTENTE" ? pendingList.data ?? [] : list.data ?? []).map(villeDe))].sort();
-  const dansVille = (item: { personne: { ville?: string | null } }) => !ville || (ville === "-" ? !villeDe(item) : villeDe(item) === ville);
+  const villes = citiesOf((situation === "EN_ATTENTE" ? pendingList.data ?? [] : list.data ?? []).map((item) => item.personne));
+  const dansVille = (item: { personne: { ville?: string | null } }) => !ville || cityOf(item.personne.ville) === ville;
   const allRows = (list.data ?? []).filter(dansVille);
   const allPendingRows = (pendingList.data ?? []).filter(dansVille);
   // Cases à cocher : seules les lignes cochées vont dans le document.
@@ -121,15 +138,27 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
   const isPending = situation === "EN_ATTENTE";
   const withoutPhone = rows.filter((item) => !item.personne.telephone).length;
   const title = SITUATIONS.find((item) => item.value === situation)?.title ?? SITUATIONS[0].title;
-  const typeName = `${scholarshipTypes.find((type) => type.id === typeBourseId)?.nom ?? "Toutes les bourses"}${ville ? ` · ${ville === "-" ? "Ville non renseignée" : ville}` : ""}`;
+  const typeName = `${scholarshipTypes.find((type) => type.id === typeBourseId)?.nom ?? "Toutes les bourses"}${ville ? ` · ${ville}` : ""}`;
   const count = isPending ? pendingRows.length : rows.length;
   const download = async (format: Format) => {
     setBusy(format);
     try {
-      const fileName = `${title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-")}${ville ? `-${ville === "-" ? "ville-non-renseignee" : ville.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-")}` : ""}`;
+      const fileName = `${title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-")}${ville ? `-${ville.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-")}` : ""}`;
       const subtitle = `${typeName} · ${count} ${isPending ? "demande(s)" : "étudiant(s)"}`;
       if (format === "EXCEL")
-        saveOffice(isPending ? xlsxFile(title, APPLICATION_HEAD, pendingRows.map(applicationSheet)) : xlsxFile(title, SCHOLAR_HEAD, rows.map(scholarSheet)), fileName, "xlsx");
+        saveOffice(
+          xlsxFile({
+            title,
+            subtitle: `${typeName} · édité le ${new Intl.DateTimeFormat("fr-FR", { dateStyle: "long" }).format(new Date())}`,
+            total: `Total : ${count} ${isPending ? "demande(s)" : "étudiant(s)"}`,
+            sheets: isPending
+              ? [{ name: "Demandes", columns: APPLICATION_SHEET, rows: pendingRows.map(applicationSheet) }, { name: "Détails", columns: DETAIL_SHEET, rows: pendingRows.map(detailSheet) }]
+              : [{ name: "Boursiers", columns: SCHOLAR_SHEET, rows: rows.map(scholarSheet) }],
+            logo: await officeLogo(),
+          }),
+          fileName,
+          "xlsx",
+        );
       else if (format === "WORD")
         saveOffice(
           isPending
@@ -155,7 +184,7 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
         <div className="form-grid">
           <label>Type de bourse<select value={typeBourseId} onChange={(event) => setTypeBourseId(event.target.value)}><option value="">Toutes les bourses</option>{scholarshipTypes.map((type) => <option key={type.id} value={type.id}>{type.nom}</option>)}</select></label>
           <label>Situation<select value={situation} onChange={(event) => setSituation(event.target.value)}>{SITUATIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-          <label>Ville<select value={ville} onChange={(event) => setVille(event.target.value)}><option value="">Toutes les villes</option>{villes.filter(Boolean).map((nom) => <option key={nom} value={nom}>{nom}</option>)}{villes.includes("") && <option value="-">Ville non renseignée</option>}</select></label>
+          <label>Ville<select value={ville} onChange={(event) => setVille(event.target.value)}><option value="">Toutes les villes</option>{villes.map((nom) => <option key={nom} value={nom}>{nom}</option>)}</select></label>
         </div>
         {error && <p className="form-error">{error}</p>}
         {loaded && <p className="panel-subtitle">{isPending ? `${pendingRows.length} demande(s) cochée(s) sur ${allPendingRows.length}` : `${rows.length} étudiant(s) coché(s) sur ${allRows.length}${withoutPhone ? ` · ${withoutPhone} sans numéro de téléphone` : ""}`} · décochez ceux qui ne doivent pas figurer sur le document.</p>}
@@ -169,7 +198,7 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
                 <td className="select-cell"><input type="checkbox" aria-label={`Imprimer ${item.personne.nom} ${item.personne.prenom}`} checked={!unchecked.has(item.id)} onChange={() => toggle(item.id)} /></td>
                 <td className="strong-cell">{item.personne.nom} {item.personne.prenom}</td>
                 <td>{item.personne.telephone ?? <span className="muted-action">Non renseigné</span>}</td>
-                <td>{item.personne.ville ?? <span className="muted-action">—</span>}</td>
+                <td>{cityOf(item.personne.ville)}</td>
                 <td>{applicationLevel(item.niveauDemande)}</td>
                 <td>{item.filiereSouhaitee}</td>
                 <td>{item.ecoleOrigine ?? <span className="muted-action">Non renseignée</span>}</td>
@@ -180,7 +209,7 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
                 <td className="select-cell"><input type="checkbox" aria-label={`Imprimer ${item.personne.nom} ${item.personne.prenom}`} checked={!unchecked.has(item.id)} onChange={() => toggle(item.id)} /></td>
                 <td className="strong-cell">{item.personne.nom} {item.personne.prenom}</td>
                 <td>{item.personne.telephone ?? <span className="muted-action">Non renseigné</span>}</td>
-                <td>{item.personne.ville ?? <span className="muted-action">—</span>}</td>
+                <td>{cityOf(item.personne.ville)}</td>
                 <td>{item.typeBourse}</td>
                 <td>{item.inscription?.filiere ?? item.filiereSouhaitee}</td>
                 <td>{scholarSituation(item)}</td>

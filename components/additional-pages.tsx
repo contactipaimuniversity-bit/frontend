@@ -2,6 +2,7 @@
 
 import { printStarted, savePdf } from "@/lib/print-progress";
 import { Award, CalendarRange, FolderCheck, HandCoins, Search } from "lucide-react";
+import { CityInput } from "@/components/city-input";
 import { HubBack, HubCard, HubCards, PageBar, usePaged, useHubSection, LoadingBlock, SkeletonRows, PENDING_VALUE } from "@/components/ui-kit";
 import { listPdf } from "@/lib/pdf-docs";
 import { ActionIcon } from "@/components/action-icon";
@@ -158,12 +159,7 @@ export function PersonForm({
           </label>
           <label>
             Ville
-            <input
-              value={form.ville}
-              onChange={(event) =>
-                setForm({ ...form, ville: event.target.value })
-              }
-            />
+            <CityInput value={form.ville} onChange={(ville) => setForm({ ...form, ville })} />
           </label>
         </div>
         <div className="form-grid">

@@ -29,7 +29,7 @@ function crc32(bytes: Uint8Array) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-export function zip(files: Record<string, string>): Uint8Array<ArrayBuffer> {
+export function zip(files: Record<string, string | Uint8Array>): Uint8Array<ArrayBuffer> {
   const parts: Uint8Array[] = [];
   const directory: Uint8Array[] = [];
   let offset = 0;
@@ -38,7 +38,7 @@ export function zip(files: Record<string, string>): Uint8Array<ArrayBuffer> {
   const date = ((now.getFullYear() - 1980) << 9) | ((now.getMonth() + 1) << 5) | now.getDate();
   for (const [path, content] of Object.entries(files)) {
     const name = encoder.encode(path);
-    const data = encoder.encode(content);
+    const data = typeof content === "string" ? encoder.encode(content) : content;
     // Champs communs à l'en-tête local et au répertoire central ; noms en UTF-8.
     const common = new DataView(new ArrayBuffer(26));
     [20, 0x0800, 0, time, date].forEach((value, index) => common.setUint16(index * 2, value, true));
@@ -77,8 +77,8 @@ export function zip(files: Record<string, string>): Uint8Array<ArrayBuffer> {
   return archive;
 }
 
-const contentTypes = (overrides: Array<[string, string]>) =>
-  `${XML_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${overrides.map(([part, type]) => `<Override PartName="${part}" ContentType="application/vnd.openxmlformats-officedocument.${type}+xml"/>`).join("")}</Types>`;
+const contentTypes = (overrides: Array<[string, string]>, withJpeg = false) =>
+  `${XML_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>${withJpeg ? '<Default Extension="jpeg" ContentType="image/jpeg"/>' : ""}${overrides.map(([part, type]) => `<Override PartName="${part}" ContentType="application/vnd.openxmlformats-officedocument.${type}+xml"/>`).join("")}</Types>`;
 const relations = (items: Array<[string, string]>) =>
   `${XML_HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${items.map(([type, target], index) => `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/${type}" Target="${target}"/>`).join("")}</Relationships>`;
 
@@ -88,26 +88,131 @@ function columnName(index: number): string {
   return index < 26 ? String.fromCharCode(65 + index) : columnName(Math.floor(index / 26) - 1) + columnName(index % 26);
 }
 
-/** Classeur d'une feuille : intitulés en gras et figés, filtres, colonnes ajustées. */
-export function xlsxFile(sheetName: string, head: string[], rows: Cell[][]): Uint8Array<ArrayBuffer> {
+export type Tone = "ok" | "wait" | "bad";
+export type SheetColumn = { label: string; center?: boolean; bold?: boolean; tone?: (value: string) => Tone | undefined };
+export type Sheet = { name: string; columns: SheetColumn[]; rows: Cell[][] };
+
+// Styles du classeur. Chaque style de ligne existe en blanc et en bande claire (+1).
+const STYLE = { brand: 1, title: 2, subtitle: 3, rule: 4, head: 5, headCenter: 6, total: 7, text: 8, center: 10, bold: 12, ok: 14, wait: 16, bad: 18 } as const;
+const NAVY = "FF14285C";
+const fontXml = (size: number, color: string, bold = false) => `<font>${bold ? "<b/>" : ""}<sz val="${size}"/><color rgb="${color}"/><name val="Calibri"/><family val="2"/></font>`;
+const fillXml = (color: string) => `<fill><patternFill patternType="solid"><fgColor rgb="${color}"/><bgColor indexed="64"/></patternFill></fill>`;
+const sideXml = (side: string, style: string, color: string) => `<${side} style="${style}"><color rgb="${color}"/></${side}>`;
+const xf = (font: number, fill: number, border: number, horizontal: string, wrap = true, indent = 0) =>
+  `<xf numFmtId="0" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${horizontal}" vertical="center"${wrap ? ' wrapText="1"' : ""}${indent ? ` indent="${indent}"` : ""}/></xf>`;
+// Polices : 0 texte, 1 marque, 2 titre, 3 sous-titre, 4 en-tête, 5 gras, 6 vert, 7 orange, 8 rouge, 9 total.
+const FONTS = [fontXml(11, "FF1E283C"), fontXml(18, NAVY, true), fontXml(13, NAVY, true), fontXml(10, "FF5A6478"), fontXml(11, "FFFFFFFF", true), fontXml(11, "FF1E283C", true), fontXml(11, "FF166534", true), fontXml(11, "FF9A5B00", true), fontXml(11, "FFB91C1C", true), fontXml(11, NAVY, true)];
+// Fonds : 2 en-tête, 3 bande, 4 total. Bordures : 1 cellule, 2 filet doré.
+const FILLS = ['<fill><patternFill patternType="none"/></fill>', '<fill><patternFill patternType="gray125"/></fill>', fillXml(NAVY), fillXml("FFF4F7FC"), fillXml("FFE2E8F5")];
+const BORDERS = [
+  "<border><left/><right/><top/><bottom/><diagonal/></border>",
+  `<border>${["left", "right", "top", "bottom"].map((side) => sideXml(side, "thin", "FFCFD7E6")).join("")}<diagonal/></border>`,
+  `<border><left/><right/><top/>${sideXml("bottom", "medium", "FFC8941B")}<diagonal/></border>`,
+];
+const pair = (font: number, horizontal: string, indent = 0) => [xf(font, 0, 1, horizontal, true, indent), xf(font, 3, 1, horizontal, true, indent)];
+const CELL_XFS = [
+  '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>',
+  xf(1, 0, 0, "left", false, 1),
+  xf(2, 0, 0, "left", false, 1),
+  xf(3, 0, 0, "left", false, 1),
+  xf(0, 0, 2, "left", false),
+  xf(4, 2, 1, "left", true, 1),
+  xf(4, 2, 1, "center"),
+  xf(9, 4, 1, "left", false, 1),
+  ...pair(0, "left", 1),
+  ...pair(0, "center"),
+  ...pair(5, "left", 1),
+  ...pair(6, "center"),
+  ...pair(7, "center"),
+  ...pair(8, "center"),
+];
+const STYLES_XML = `${XML_HEAD}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="${FONTS.length}">${FONTS.join("")}</fonts><fills count="${FILLS.length}">${FILLS.join("")}</fills><borders count="${BORDERS.length}">${BORDERS.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${CELL_XFS.length}">${CELL_XFS.join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+
+const HEAD_ROW = 5;
+
+function sheetXml(sheet: Sheet, title: string, subtitle: string, total: string, withLogo: boolean) {
+  const { columns, rows } = sheet;
+  const last = columnName(columns.length - 1);
+  const styleOf = (column: SheetColumn, value: Cell) => {
+    const tone = column.tone?.(String(value ?? ""));
+    return tone ? STYLE[tone] : column.center ? STYLE.center : column.bold ? STYLE.bold : STYLE.text;
+  };
   // Le texte reste du texte (un téléphone garde son zéro, rien n'est lu comme une formule).
   const cell = (value: Cell, row: number, column: number, style: number) => {
     const reference = `${columnName(column)}${row}`;
+    if (value === null || value === undefined || value === "") return `<c r="${reference}" s="${style}"/>`;
     return typeof value === "number"
       ? `<c r="${reference}" s="${style}"><v>${value}</v></c>`
       : `<c r="${reference}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(value)}</t></is></c>`;
   };
-  const line = (values: Cell[], row: number, style: number) => `<row r="${row}">${values.map((value, column) => cell(value, row, column, style)).join("")}</row>`;
-  const widths = head.map((label, column) => Math.min(60, Math.max(8, label.length + 4, ...rows.map((row) => String(row[column] ?? "").length + 2))));
-  const range = `A1:${columnName(head.length - 1)}${rows.length + 1}`;
-  return zip({
-    "[Content_Types].xml": contentTypes([["/xl/workbook.xml", "spreadsheetml.sheet.main"], ["/xl/worksheets/sheet1.xml", "spreadsheetml.worksheet"], ["/xl/styles.xml", "spreadsheetml.styles"]]),
-    "_rels/.rels": relations([["officeDocument", "xl/workbook.xml"]]),
-    "xl/workbook.xml": `${XML_HEAD}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${escapeXml(sheetName.replace(/[\\/?*[\]:]/g, " ").slice(0, 31))}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
-    "xl/_rels/workbook.xml.rels": relations([["worksheet", "worksheets/sheet1.xml"], ["styles", "styles.xml"]]),
-    "xl/styles.xml": `${XML_HEAD}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font></fonts><fills count="3"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FF14285C"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment vertical="top" wrapText="1"/></xf><xf numFmtId="0" fontId="1" fillId="2" borderId="0" xfId="0" applyFont="1" applyFill="1" applyAlignment="1"><alignment vertical="center" wrapText="1"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`,
-    "xl/worksheets/sheet1.xml": `${XML_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><dimension ref="${range}"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>${widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width}" customWidth="1"/>`).join("")}</cols><sheetData>${line(head, 1, 1)}${rows.map((row, index) => line(row, index + 2, 0)).join("")}</sheetData><autoFilter ref="${range}"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.5" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape"/></worksheet>`,
+  // Ligne d'un seul texte, sur toute la largeur du tableau.
+  const wide = (text: string, row: number, style: number, height: number, from = 1) =>
+    `<row r="${row}" ht="${height}" customHeight="1">${columns.map((_, column) => cell(column === Math.min(from, columns.length - 1) ? text : "", row, column, style)).join("")}</row>`;
+  const longest = (value: Cell) => Math.max(0, ...String(value ?? "").split("\n").map((part) => part.length));
+  const widths = columns.map((column, index) => (index === 0 ? 11 : Math.min(column.center ? 24 : 50, Math.max(12, column.label.length + 5, ...rows.map((row) => longest(row[index]) * (column.bold ? 1.4 : 1.1) + 4)))));
+  const lastRow = HEAD_ROW + rows.length;
+  const merges = [1, 2, 3].map((row) => `${columnName(Math.min(1, columns.length - 1))}${row}:${last}${row}`).concat(`A${lastRow + 1}:${last}${lastRow + 1}`);
+  // Une feuille très large ne se réduit pas : elle deviendrait illisible une fois imprimée.
+  const fit = columns.length <= 14;
+  return `${XML_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><tabColor rgb="${NAVY}"/><pageSetUpPr fitToPage="${fit ? 1 : 0}"/></sheetPr><dimension ref="A1:${last}${lastRow + 1}"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="${fit ? 0 : 3}" ySplit="${HEAD_ROW}" topLeftCell="${fit ? "A" : "D"}${HEAD_ROW + 1}" activePane="${fit ? "bottomLeft" : "bottomRight"}" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width.toFixed(1)}" customWidth="1"/>`).join("")}</cols><sheetData>${wide("IPAIM UNIVERSITY", 1, STYLE.brand, 26)}${wide(title, 2, STYLE.title, 20)}${wide(subtitle, 3, STYLE.subtitle, 17)}${wide("", 4, STYLE.rule, 6)}<row r="${HEAD_ROW}" ht="26" customHeight="1">${columns.map((column, index) => cell(column.label, HEAD_ROW, index, column.center || column.tone ? STYLE.headCenter : STYLE.head)).join("")}</row>${rows
+    .map((values, index) => {
+      const row = HEAD_ROW + 1 + index;
+      // La hauteur suit le texte : retours à la ligne et textes plus longs que leur colonne.
+      const lines = Math.max(1, ...values.map((value, column) => String(value ?? "").split("\n").reduce((sum, part) => sum + Math.max(1, Math.ceil((part.length + 2) / widths[column])), 0)));
+      return `<row r="${row}" ht="${Math.min(400, lines * 15 + 6)}" customHeight="1">${columns.map((column, position) => cell(values[position], row, position, styleOf(column, values[position]) + (index % 2))).join("")}</row>`;
+    })
+    .join("")}${wide(total, lastRow + 1, STYLE.total, 22, 0)}</sheetData><autoFilter ref="A${HEAD_ROW}:${last}${lastRow}"/><mergeCells count="${merges.length}">${merges.map((merge) => `<mergeCell ref="${merge}"/>`).join("")}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape"${fit ? ' fitToWidth="1" fitToHeight="0"' : ""}/><headerFooter><oddFooter>&amp;L&amp;8IPAIM University&amp;C&amp;8${escapeXml(escapeFooter(title))}&amp;R&amp;8Page &amp;P / &amp;N</oddFooter></headerFooter>${withLogo ? '<drawing r:id="rId1"/>' : ""}</worksheet>`;
+}
+
+// Dans un pied de page Excel, « & » annonce une commande : on le double.
+const escapeFooter = (text: string) => text.replace(/&/g, "&&");
+
+/** Classeur mis en page : logo, titre, filtres, tableau, total, prêt à imprimer en A4 paysage. */
+export function xlsxFile(options: { title: string; subtitle: string; total: string; sheets: Sheet[]; logo?: Uint8Array | null }): Uint8Array<ArrayBuffer> {
+  const { logo, title, subtitle, total } = options;
+  const names = new Set<string>();
+  // Nom d'onglet : 31 caractères, sans signes réservés, jamais deux fois le même.
+  const sheets = options.sheets.map((sheet) => {
+    let name = sheet.name.replace(/[\\/?*[\]:']/g, " ").trim().slice(0, 28) || "Feuille";
+    while (names.has(name.toLowerCase())) name = `${name} 2`;
+    names.add(name.toLowerCase());
+    return { ...sheet, name };
   });
+  const part = (index: number) => `sheet${index + 1}.xml`;
+  const range = (sheet: Sheet) => `$A$${HEAD_ROW}:$${columnName(sheet.columns.length - 1)}$${HEAD_ROW + sheet.rows.length}`;
+  const files: Record<string, string | Uint8Array> = {
+    "[Content_Types].xml": contentTypes(
+      [["/xl/workbook.xml", "spreadsheetml.sheet.main"], ...sheets.map((_, index) => [`/xl/worksheets/${part(index)}`, "spreadsheetml.worksheet"] as [string, string]), ["/xl/styles.xml", "spreadsheetml.styles"], ...(logo ? ([["/xl/drawings/drawing1.xml", "drawing"]] as Array<[string, string]>) : [])],
+      Boolean(logo),
+    ),
+    "_rels/.rels": relations([["officeDocument", "xl/workbook.xml"]]),
+    "xl/workbook.xml": `${XML_HEAD}<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sheet, index) => `<sheet name="${escapeXml(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`).join("")}</sheets><definedNames>${sheets.map((sheet, index) => `<definedName name="_xlnm._FilterDatabase" localSheetId="${index}" hidden="1">'${escapeXml(sheet.name)}'!${range(sheet)}</definedName>`).join("")}${sheets.map((sheet, index) => `<definedName name="_xlnm.Print_Titles" localSheetId="${index}">'${escapeXml(sheet.name)}'!$${HEAD_ROW}:$${HEAD_ROW}</definedName>`).join("")}</definedNames></workbook>`,
+    "xl/_rels/workbook.xml.rels": relations([...sheets.map((_, index) => ["worksheet", `worksheets/${part(index)}`] as [string, string]), ["styles", "styles.xml"]]),
+    "xl/styles.xml": STYLES_XML,
+  };
+  sheets.forEach((sheet, index) => {
+    const withLogo = Boolean(logo) && index === 0;
+    files[`xl/worksheets/${part(index)}`] = sheetXml(sheet, title, subtitle, total, withLogo);
+    if (withLogo) files[`xl/worksheets/_rels/${part(index)}.rels`] = relations([["drawing", "../drawings/drawing1.xml"]]);
+  });
+  if (logo) {
+    files["xl/media/logo.jpeg"] = logo;
+    files["xl/drawings/_rels/drawing1.xml.rels"] = relations([["image", "../media/logo.jpeg"]]);
+    const size = 762000; // 80 pixels
+    files["xl/drawings/drawing1.xml"] = `${XML_HEAD}<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>19050</xdr:colOff><xdr:row>0</xdr:row><xdr:rowOff>9525</xdr:rowOff></xdr:from><xdr:ext cx="${size}" cy="${size}"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="2" name="Logo" descr="IPAIM University"/><xdr:cNvPicPr><a:picLocks noChangeAspect="1"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${size}" cy="${size}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>`;
+  }
+  return zip(files);
+}
+
+/** Le logo, ou rien s'il ne se charge pas : le document sort quand même. */
+export async function officeLogo(): Promise<Uint8Array | null> {
+  try {
+    const response = await fetch("/WhatsApp%20Image%202026-07-17%20at%2018.26.50.jpeg");
+    if (!response.ok || !response.headers.get("content-type")?.includes("jpeg")) return null;
+    return new Uint8Array(await response.arrayBuffer());
+  } catch {
+    return null;
+  }
 }
 
 // ---------- Word ----------
