@@ -82,16 +82,21 @@ function downloadPendingCsv(rows: PendingScholarshipApplication[]) {
 export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTypes: ScholarshipType[]; onClose: () => void }) {
   const [typeBourseId, setTypeBourseId] = useState("");
   const [situation, setSituation] = useState("");
+  const [ville, setVille] = useState("");
   const [busy, setBusy] = useState(false);
   const query = new URLSearchParams({ ...(typeBourseId ? { typeBourseId } : {}), ...(situation ? { inscription: situation } : {}) }).toString();
   const list = useLoad<Scholar[]>(situation === "EN_ATTENTE" ? null : `/demandes-bourse/boursiers${query ? `?${query}` : ""}`);
   const pendingQuery = new URLSearchParams(typeBourseId ? { typeBourseId } : {}).toString();
   const pendingList = useLoad<PendingScholarshipApplication[]>(situation === "EN_ATTENTE" ? `/demandes-bourse/en-attente/export${pendingQuery ? `?${pendingQuery}` : ""}` : null);
-  const allRows = list.data ?? [];
-  const allPendingRows = pendingList.data ?? [];
+  // Filtre par ville, fait ici : les villes proposées sont celles de la liste chargée.
+  const villeDe = (item: { personne: { ville?: string | null } }) => item.personne.ville?.trim().toUpperCase() || "";
+  const villes = [...new Set((situation === "EN_ATTENTE" ? pendingList.data ?? [] : list.data ?? []).map(villeDe))].sort();
+  const dansVille = (item: { personne: { ville?: string | null } }) => !ville || (ville === "-" ? !villeDe(item) : villeDe(item) === ville);
+  const allRows = (list.data ?? []).filter(dansVille);
+  const allPendingRows = (pendingList.data ?? []).filter(dansVille);
   // Cases à cocher : seules les lignes cochées vont dans le PDF ou le fichier Excel.
   // Tout est coché à chaque nouvelle liste.
-  const listKey = `${typeBourseId}|${situation}`;
+  const listKey = `${typeBourseId}|${situation}|${ville}`;
   const [selection, setSelection] = useState<{ key: string; unchecked: Set<string> }>({ key: listKey, unchecked: new Set() });
   const unchecked = selection.key === listKey ? selection.unchecked : new Set<string>();
   const setUnchecked = (next: Set<string>) => setSelection({ key: listKey, unchecked: next });
@@ -109,7 +114,7 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
   const isPending = situation === "EN_ATTENTE";
   const withoutPhone = rows.filter((item) => !item.personne.telephone).length;
   const title = SITUATIONS.find((item) => item.value === situation)?.title ?? SITUATIONS[0].title;
-  const typeName = scholarshipTypes.find((type) => type.id === typeBourseId)?.nom ?? "Toutes les bourses";
+  const typeName = `${scholarshipTypes.find((type) => type.id === typeBourseId)?.nom ?? "Toutes les bourses"}${ville ? ` · ${ville === "-" ? "Ville non renseignée" : ville}` : ""}`;
   const download = async () => {
     setBusy(true);
     try {
@@ -141,19 +146,21 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
         <div className="form-grid">
           <label>Type de bourse<select value={typeBourseId} onChange={(event) => setTypeBourseId(event.target.value)}><option value="">Toutes les bourses</option>{scholarshipTypes.map((type) => <option key={type.id} value={type.id}>{type.nom}</option>)}</select></label>
           <label>Situation<select value={situation} onChange={(event) => setSituation(event.target.value)}>{SITUATIONS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
+          <label>Ville<select value={ville} onChange={(event) => setVille(event.target.value)}><option value="">Toutes les villes</option>{villes.filter(Boolean).map((nom) => <option key={nom} value={nom}>{nom}</option>)}{villes.includes("") && <option value="-">Ville non renseignée</option>}</select></label>
         </div>
         {error && <p className="form-error">{error}</p>}
         {loaded && <p className="panel-subtitle">{isPending ? `${pendingRows.length} demande(s) cochée(s) sur ${allPendingRows.length}` : `${rows.length} étudiant(s) coché(s) sur ${allRows.length}${withoutPhone ? ` · ${withoutPhone} sans numéro de téléphone` : ""}`} · décoche ceux qui ne doivent pas figurer sur le document.</p>}
         <div className="table-wrap"><table>
           <thead><tr>{isPending
-            ? <><th className="select-cell"><input type="checkbox" aria-label="Tout cocher" checked={shownIds.length > 0 && allChecked} onChange={toggleAll} /></th><th>Candidat</th><th>Téléphone</th><th>Niveau</th><th>Filière souhaitée</th><th>École d&apos;origine</th><th>Pièces du dossier</th></>
-            : <><th className="select-cell"><input type="checkbox" aria-label="Tout cocher" checked={shownIds.length > 0 && allChecked} onChange={toggleAll} /></th><th>Étudiant</th><th>Téléphone</th><th>Bourse</th><th>Filière</th><th>Situation</th></>}</tr></thead>
+            ? <><th className="select-cell"><input type="checkbox" aria-label="Tout cocher" checked={shownIds.length > 0 && allChecked} onChange={toggleAll} /></th><th>Candidat</th><th>Téléphone</th><th>Ville</th><th>Niveau</th><th>Filière souhaitée</th><th>École d&apos;origine</th><th>Pièces du dossier</th></>
+            : <><th className="select-cell"><input type="checkbox" aria-label="Tout cocher" checked={shownIds.length > 0 && allChecked} onChange={toggleAll} /></th><th>Étudiant</th><th>Téléphone</th><th>Ville</th><th>Bourse</th><th>Filière</th><th>Situation</th></>}</tr></thead>
           <tbody>
             {isPending ? allPendingRows.map((item) => (
               <tr key={item.id} className={unchecked.has(item.id) ? "row-unchecked" : undefined}>
                 <td className="select-cell"><input type="checkbox" aria-label={`Imprimer ${item.personne.nom} ${item.personne.prenom}`} checked={!unchecked.has(item.id)} onChange={() => toggle(item.id)} /></td>
                 <td className="strong-cell">{item.personne.nom} {item.personne.prenom}</td>
                 <td>{item.personne.telephone ?? <span className="muted-action">Non renseigné</span>}</td>
+                <td>{item.personne.ville ?? <span className="muted-action">—</span>}</td>
                 <td>{item.niveauDemande}</td>
                 <td>{item.filiereSouhaitee}</td>
                 <td>{item.ecoleOrigine ?? <span className="muted-action">Non renseignée</span>}</td>
@@ -164,13 +171,14 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
                 <td className="select-cell"><input type="checkbox" aria-label={`Imprimer ${item.personne.nom} ${item.personne.prenom}`} checked={!unchecked.has(item.id)} onChange={() => toggle(item.id)} /></td>
                 <td className="strong-cell">{item.personne.nom} {item.personne.prenom}</td>
                 <td>{item.personne.telephone ?? <span className="muted-action">Non renseigné</span>}</td>
+                <td>{item.personne.ville ?? <span className="muted-action">—</span>}</td>
                 <td>{item.typeBourse}</td>
                 <td>{item.inscription?.filiere ?? item.filiereSouhaitee}</td>
                 <td>{scholarSituation(item)}</td>
               </tr>
             ))}
-            {!loaded && !error && <Empty columns={isPending ? 7 : 6} loading />}
-            {loaded && !(isPending ? allPendingRows.length : allRows.length) && <Empty columns={isPending ? 7 : 6}>{isPending ? "Aucune demande en attente avec ces filtres." : "Aucun boursier avec ces filtres."}</Empty>}
+            {!loaded && !error && <Empty columns={isPending ? 8 : 7} loading />}
+            {loaded && !(isPending ? allPendingRows.length : allRows.length) && <Empty columns={isPending ? 8 : 7}>{isPending ? "Aucune demande en attente avec ces filtres." : "Aucun boursier avec ces filtres."}</Empty>}
           </tbody>
         </table></div>
         <div className="form-actions">
