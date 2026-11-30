@@ -3,7 +3,7 @@ import { API_URL } from "@/lib/offline";
 export type PrintDocument = "RECU_PAIEMENT" | "RECU_REMBOURSEMENT" | "CERTIFICAT_BOURSE" | "CERTIFICAT_INSCRIPTION" | "BON_COMMANDE" | "RAPPORT_ACTIVITE" | "LISTE_BOURSIERS" | "LISTE_DEMANDES_BOURSE" | "LISTE_INSCRITS" | "ACCES_ETUDIANT" | "BULLETIN_NOTES" | "PV_DELIBERATION" | "BULLETIN_PAIE" | "CARTE_ETUDIANT" | "RELEVE_NOTES" | "FICHE_ANONYMAT" | "CERTIFICAT_SCOLARITE" | "ATTESTATION_REUSSITE" | "DIPLOME";
 export type PrintRecord = {
   typeDocument: PrintDocument;
-  mode: "IMPRESSION" | "PDF" | "EXCEL";
+  mode: "IMPRESSION" | "PDF" | "EXCEL" | "WORD";
   dossierType?: "demande-bourse" | "inscription" | "depense";
   dossierId?: string | null;
   libelle: string;

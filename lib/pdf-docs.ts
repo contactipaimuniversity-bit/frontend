@@ -1,6 +1,6 @@
 import { generatedByLine } from "@/lib/session";
 import { printStarted, savePdf } from "@/lib/print-progress";
-import { formatDate, formatMoney, pdfSafe } from "@/lib/types";
+import { formatDate, formatMoney, paymentModeLabel, pdfSafe, statusLabels } from "@/lib/types";
 
 // Documents officiels en PDF : bulletins de notes, procès-verbaux de délibération, bulletins de paie.
 
@@ -180,31 +180,37 @@ export const scholarSituation = (item: Scholar) =>
     ? `Inscrit · ${item.inscription.niveau} · ${item.inscription.anneeScolaire}${item.inscription.statut === "ABANDONNEE" ? " · inscription abandonnée" : ""}`
     : "Pas encore inscrit";
 
+// Le même tableau pour le PDF et le Word.
+export const SCHOLAR_COLUMNS: PdfColumn[] = [
+  { label: "N°", width: 10, align: "right" },
+  { label: "Nom et prénom", width: 55 },
+  { label: "Téléphone", width: 28 },
+  { label: "Tél. tuteur", width: 28 },
+  { label: "Ville", width: 26 },
+  { label: "Matricule", width: 23 },
+  { label: "Bourse", width: 30 },
+  { label: "Filière", width: 37 },
+  { label: "Situation", width: 30 },
+];
+export const scholarCells = (item: Scholar, index: number) => [
+  index + 1,
+  `${item.personne.nom} ${item.personne.prenom}`,
+  item.personne.telephone || "Non renseigné",
+  item.personne.tuteurTelephone || "-",
+  item.personne.ville || "-",
+  item.personne.matricule || "-",
+  item.typeBourse,
+  item.inscription?.filiere ?? item.filiereSouhaitee,
+  scholarSituation(item),
+];
+
 export function scholarsPdf(rows: Scholar[], title: string, typeName: string) {
   return tablePdf({
     title: title.toUpperCase(),
     subtitle: `${typeName} · ${rows.length} étudiant(s)`,
     fileName: `${title.toLowerCase().replace(/\s+/g, "-")}.pdf`,
-    columns: [
-      { label: "N°", width: 10, align: "right" },
-      { label: "Nom et prénom", width: 60 },
-      { label: "Téléphone", width: 30 },
-      { label: "Tél. tuteur", width: 30 },
-      { label: "Matricule", width: 25 },
-      { label: "Bourse", width: 37 },
-      { label: "Filière", width: 40 },
-      { label: "Situation", width: 35 },
-    ],
-    rows: rows.map((item, index) => [
-      index + 1,
-      `${item.personne.nom} ${item.personne.prenom}`,
-      item.personne.telephone || "Non renseigné",
-      item.personne.tuteurTelephone || "-",
-      item.personne.matricule || "-",
-      item.typeBourse,
-      item.inscription?.filiere ?? item.filiereSouhaitee,
-      scholarSituation(item),
-    ]),
+    columns: SCHOLAR_COLUMNS,
+    rows: rows.map(scholarCells),
   });
 }
 
@@ -257,6 +263,68 @@ export type PendingScholarshipApplication = {
   }>;
 };
 
+export const APPLICATION_FOOTER = "Généré par le Système de Gestion Intégré de l'IPAIM.";
+export const APPLICATION_COLUMNS = [
+  { label: "Nom", width: 27 },
+  { label: "Prénom", width: 27 },
+  { label: "Date de naissance", width: 27 },
+  { label: "Lieu de naissance", width: 30 },
+  { label: "Quartier", width: 28 },
+  { label: "Ville", width: 26 },
+  { label: "Filière souhaitée", width: 60 },
+  { label: "Téléphone", width: 38 },
+];
+export const applicationCells = (item: PendingScholarshipApplication) => [
+  item.personne.nom,
+  item.personne.prenom,
+  item.personne.dateNaissance ? formatDate(item.personne.dateNaissance) : "-",
+  item.personne.lieuNaissance ?? "-",
+  item.personne.quartier ?? "-",
+  item.personne.ville ?? "-",
+  item.filiereSouhaitee,
+  item.personne.telephone ?? "-",
+];
+
+const LEVELS: Record<string, string> = { PREMIERE_ANNEE: "Première année", DEUXIEME_ANNEE: "Deuxième année" };
+export const applicationLevel = (level: string) => LEVELS[level] ?? level;
+const label = (code: string) => statusLabels[code] ?? code;
+export const paymentText = (payment: PendingScholarshipApplication["paiements"][number]) =>
+  `${formatMoney(payment.montant)} · ${formatDate(payment.datePaiement)} · ${label(payment.typePaiement)} · ${paymentModeLabel(payment.modePaiement)} · reçu ${payment.numeroRecu ?? "non renseigné"}`;
+export const pieceText = (element: PendingScholarshipApplication["elementsDossier"][number]) =>
+  `${element.elementRequis.nom} : ${label(element.statut)}${element.elementSubstitutUtilise ? ` (remplacé par ${element.elementSubstitutUtilise.nom})` : ""}${element.dateFourniture ? ` · fourni le ${formatDate(element.dateFourniture)}` : ""}${element.montantAttendu !== null ? ` · ${formatMoney(element.montantAttendu)} attendus` : ""}`;
+
+// Le dossier d'un candidat, ligne par ligne : le même dans le PDF et le Word.
+export function applicationLines(item: PendingScholarshipApplication): Array<{ text: string; bold?: boolean }> {
+  const { personne } = item;
+  const fields: Array<[string, string | null | undefined]> = [
+    ["Statut", label(item.statut)],
+    ["Type de bourse", item.typeBourse?.nom],
+    ["Niveau demandé", applicationLevel(item.niveauDemande)],
+    ["Filière souhaitée", item.filiereSouhaitee],
+    ["Filière secondaire souhaitée", item.filiereSecondaireSouhaitee],
+    ["École d'origine", item.ecoleOrigine],
+    ["Déposé le", formatDate(item.dateDepot)],
+    ["Entretien", item.dateEntretien ? `${formatDate(item.dateEntretien)} · ${item.equipeEntretien ?? "Équipe non renseignée"}` : "Non programmé"],
+    ["Décision le", item.dateDecision ? formatDate(item.dateDecision) : null],
+    ["Matricule", personne.matricule],
+    ["Sexe", personne.sexe],
+    ["Date et lieu de naissance", [personne.dateNaissance ? formatDate(personne.dateNaissance) : null, personne.lieuNaissance].filter(Boolean).join(" · ")],
+    ["Téléphone", personne.telephone],
+    ["Quartier", personne.quartier],
+    ["Ville", personne.ville],
+    ["Tuteur", [personne.tuteurNom, personne.tuteurPrenom].filter(Boolean).join(" ")],
+    ["Téléphone du tuteur", personne.tuteurTelephone],
+  ];
+  return [
+    { text: `${personne.nom} ${personne.prenom}`, bold: true },
+    ...fields.flatMap(([name, value]) => (value ? [{ text: `${name} : ${value}` }] : [])),
+    { text: "Pièces du dossier :", bold: true },
+    ...(item.elementsDossier.length ? [] : [{ text: "Aucune pièce renseignée" }]),
+    ...item.elementsDossier.flatMap((element) => [{ text: `- ${pieceText(element)}` }, ...element.paiements.map((payment) => ({ text: `  Paiement ${paymentText(payment)}` }))]),
+    ...(item.paiements.length ? [{ text: "Autres paiements du dossier :", bold: true }, ...item.paiements.map((payment) => ({ text: `- ${paymentText(payment)}` }))] : []),
+  ];
+}
+
 export async function pendingScholarshipApplicationsPdf(
   rows: PendingScholarshipApplication[],
   typeName: string,
@@ -265,22 +333,13 @@ export async function pendingScholarshipApplicationsPdf(
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
   const subtitle = `${typeName} · ${rows.length} demande(s)`;
-  const footerText = "Généré par le Systeme de Gestion Intégré de l'IPAIM.";
+  const footerText = APPLICATION_FOOTER;
   const pageFooter = () => {
     pdf.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(110, 120, 135);
     pdf.text(pdfSafe(footerText), width / 2, height - 8, { align: "center" });
     pdf.setTextColor(30, 40, 60);
   };
-  const columns = [
-    { label: "Nom", width: 27 },
-    { label: "Prénom", width: 27 },
-    { label: "Date de naissance", width: 27 },
-    { label: "Lieu de naissance", width: 30 },
-    { label: "Quartier", width: 28 },
-    { label: "Ville", width: 26 },
-    { label: "Filière souhaitée", width: 60 },
-    { label: "Téléphone", width: 38 },
-  ];
+  const columns = APPLICATION_COLUMNS;
   const tableX = 15;
   const tableWidth = columns.reduce((total, column) => total + column.width, 0);
   let y = 36;
@@ -304,16 +363,7 @@ export async function pendingScholarshipApplicationsPdf(
   drawPageHeader();
   drawTableHeader();
   rows.forEach((item, index) => {
-    const cells = [
-      item.personne.nom,
-      item.personne.prenom,
-      item.personne.dateNaissance ? formatDate(item.personne.dateNaissance) : "-",
-      item.personne.lieuNaissance ?? "-",
-      item.personne.quartier ?? "-",
-      item.personne.ville ?? "-",
-      item.filiereSouhaitee,
-      item.personne.telephone ?? "-",
-    ].map((text, cellIndex) => (pdf.splitTextToSize(pdfSafe(text), columns[cellIndex].width - 4) as string[]));
+    const cells = applicationCells(item).map((text, cellIndex) => (pdf.splitTextToSize(pdfSafe(text), columns[cellIndex].width - 4) as string[]));
     const rowHeight = Math.max(8, ...cells.map((lines) => lines.length * 3.5 + 2));
     if (y + rowHeight > height - 16) {
       if (!rows.length) {
@@ -352,43 +402,7 @@ export async function pendingScholarshipApplicationsPdf(
         y += 4;
       }
     };
-    writeLine(`${item.personne.nom} ${item.personne.prenom}`, true);
-    [
-      ["Statut", item.statut],
-      ["Type de bourse", item.typeBourse?.nom],
-      ["Niveau demandé", item.niveauDemande],
-      ["Filière souhaitée", item.filiereSouhaitee],
-      ["Filière secondaire souhaitée", item.filiereSecondaireSouhaitee],
-      ["École d'origine", item.ecoleOrigine],
-      ["Déposé le", formatDate(item.dateDepot)],
-      ["Entretien", item.dateEntretien ? `${formatDate(item.dateEntretien)} · ${item.equipeEntretien ?? "Équipe non renseignée"}` : "Non programmé"],
-      ["Décision le", item.dateDecision ? formatDate(item.dateDecision) : null],
-      ["Matricule", item.personne.matricule],
-      ["Sexe", item.personne.sexe],
-      ["Date et lieu de naissance", [item.personne.dateNaissance ? formatDate(item.personne.dateNaissance) : null, item.personne.lieuNaissance].filter(Boolean).join(" · ")],
-      ["Téléphone", item.personne.telephone],
-      ["Quartier", item.personne.quartier],
-      ["Ville", item.personne.ville],
-      ["Tuteur", [item.personne.tuteurNom, item.personne.tuteurPrenom].filter(Boolean).join(" ")],
-      ["Téléphone du tuteur", item.personne.tuteurTelephone],
-    ].forEach(([label, value]) => {
-      if (value) writeLine(`${label} : ${value}`);
-    });
-    writeLine("Pièces du dossier :", true);
-    if (!item.elementsDossier.length) writeLine("Aucune pièce renseignée");
-    item.elementsDossier.forEach((element) => {
-      const substitute = element.elementSubstitutUtilise?.nom;
-      writeLine(`- ${element.elementRequis.nom} : ${element.statut}${substitute ? ` (remplacé par ${substitute})` : ""}${element.dateFourniture ? ` · fourni le ${formatDate(element.dateFourniture)}` : ""}${element.montantAttendu !== null ? ` · montant attendu ${element.montantAttendu}` : ""}`);
-      element.paiements.forEach((payment) => {
-        writeLine(`  Paiement ${payment.montant} · ${formatDate(payment.datePaiement)} · ${payment.typePaiement} · ${payment.modePaiement ?? "Mode non renseigné"} · reçu ${payment.numeroRecu ?? "non renseigné"}`);
-      });
-    });
-    if (item.paiements.length) {
-      writeLine("Autres paiements du dossier :", true);
-      item.paiements.forEach((payment) => {
-        writeLine(`- ${payment.montant} · ${formatDate(payment.datePaiement)} · ${payment.typePaiement} · ${payment.modePaiement ?? "Mode non renseigné"} · reçu ${payment.numeroRecu ?? "non renseigné"}`);
-      });
-    }
+    for (const line of applicationLines(item)) writeLine(line.text, line.bold);
     pageFooter();
   }
   savePdf(pdf, "demandes-bourse-en-attente.pdf");

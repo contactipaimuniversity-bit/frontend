@@ -3,15 +3,26 @@
 import { useState } from "react";
 import { toast } from "@/components/feedback";
 import { Empty, Modal, messageOf, useLoad } from "@/components/ui-kit";
+import { type Cell, docxFile, saveOffice, xlsxFile } from "@/lib/office-docs";
 import {
+  APPLICATION_COLUMNS,
+  APPLICATION_FOOTER,
   PendingScholarshipApplication,
+  SCHOLAR_COLUMNS,
   Scholar,
+  applicationCells,
+  applicationLevel,
+  applicationLines,
+  paymentText,
   pendingScholarshipApplicationsPdf,
+  pieceText,
+  scholarCells,
   scholarSituation,
   scholarsPdf,
 } from "@/lib/pdf-docs";
 import { logPrint } from "@/lib/print-log";
-import { formatDate, ScholarshipType } from "@/lib/types";
+import { generatedByLine } from "@/lib/session";
+import { formatDate, ScholarshipType, statusLabels } from "@/lib/types";
 
 const SITUATIONS = [
   { value: "", label: "Tous les boursiers", title: "Liste des boursiers" },
@@ -20,70 +31,66 @@ const SITUATIONS = [
   { value: "EN_ATTENTE", label: "Demandes en attente", title: "Demandes de bourse en attente" },
 ];
 
-function csvCell(value: unknown) {
-  let text = String(value ?? "");
-  if (/^[\s]*[=+\-@]/.test(text)) text = `'${text}`;
-  return /[";\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-}
+type Format = "PDF" | "EXCEL" | "WORD";
 
-function downloadPendingCsv(rows: PendingScholarshipApplication[]) {
-  const headers = [
-    "Nom", "Prénom", "Date de naissance", "Lieu de naissance", "Quartier", "Ville",
-    "Filière souhaitée", "Numéro de téléphone",
-    "Sexe", "Matricule", "Nom du tuteur", "Prénom du tuteur", "Téléphone du tuteur",
-    "Statut", "Type de bourse", "Niveau demandé",
-    "Filière secondaire souhaitée", "École d'origine", "Date de dépôt",
-    "Date d'entretien", "Équipe d'entretien", "Date de décision",
-    "Pièces du dossier", "Paiements des pièces", "Autres paiements du dossier",
-  ];
-  const data = rows.map((item) => [
-    item.personne.nom,
-    item.personne.prenom,
-    item.personne.dateNaissance ? formatDate(item.personne.dateNaissance) : "",
-    item.personne.lieuNaissance,
-    item.personne.quartier,
-    item.personne.ville,
-    item.filiereSouhaitee,
-    item.personne.telephone,
-    item.personne.sexe,
-    item.personne.matricule,
-    item.personne.tuteurNom,
-    item.personne.tuteurPrenom,
-    item.personne.tuteurTelephone,
-    item.statut,
-    item.typeBourse?.nom,
-    item.niveauDemande,
-    item.filiereSecondaireSouhaitee,
-    item.ecoleOrigine,
-    formatDate(item.dateDepot),
-    item.dateEntretien ? formatDate(item.dateEntretien) : "",
-    item.equipeEntretien,
-    item.dateDecision ? formatDate(item.dateDecision) : "",
-    item.elementsDossier.map((element) =>
-      `${element.elementRequis.nom}: ${element.statut}${element.elementSubstitutUtilise ? ` (remplacé par ${element.elementSubstitutUtilise.nom})` : ""}${element.dateFourniture ? `, fourni le ${formatDate(element.dateFourniture)}` : ""}${element.montantAttendu !== null ? `, montant attendu ${element.montantAttendu}` : ""}`,
-    ).join(" | "),
-    item.elementsDossier.flatMap((element) => element.paiements.map((payment) =>
-      `${element.elementRequis.nom}: ${payment.montant} · ${formatDate(payment.datePaiement)} · ${payment.typePaiement} · ${payment.modePaiement ?? "Mode non renseigné"} · reçu ${payment.numeroRecu ?? "non renseigné"}`,
-    )).join(" | "),
-    item.paiements.map((payment) =>
-      `${payment.montant} · ${formatDate(payment.datePaiement)} · ${payment.typePaiement} · ${payment.modePaiement ?? "Mode non renseigné"} · reçu ${payment.numeroRecu ?? "non renseigné"}`,
-    ).join(" | "),
-  ]);
-  const csv = [headers, ...data].map((line) => line.map(csvCell).join(";")).join("\r\n");
-  const url = URL.createObjectURL(new Blob(["\uFEFF", csv], { type: "text/csv;charset=utf-8" }));
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = "demandes-bourse-en-attente.csv";
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
+// Feuille Excel des boursiers : une information par colonne, pour trier et filtrer.
+const SCHOLAR_HEAD = ["N°", "Nom", "Prénom", "Téléphone", "Téléphone du tuteur", "Ville", "Quartier", "Matricule", "Bourse", "Filière", "Situation", "Niveau", "Année scolaire"];
+const scholarSheet = (item: Scholar, index: number): Cell[] => [
+  index + 1,
+  item.personne.nom,
+  item.personne.prenom,
+  item.personne.telephone,
+  item.personne.tuteurTelephone,
+  item.personne.ville,
+  item.personne.quartier,
+  item.personne.matricule,
+  item.typeBourse,
+  item.inscription?.filiere ?? item.filiereSouhaitee,
+  item.inscription ? (item.inscription.statut === "ABANDONNEE" ? "Inscription abandonnée" : "Inscrit") : "Pas encore inscrit",
+  item.inscription?.niveau,
+  item.inscription?.anneeScolaire,
+];
+
+const APPLICATION_HEAD = [
+  "N°", "Nom", "Prénom", "Date de naissance", "Lieu de naissance", "Sexe", "Téléphone", "Quartier", "Ville",
+  "Filière souhaitée", "Filière secondaire souhaitée", "Niveau demandé", "Type de bourse", "Statut", "École d'origine",
+  "Date de dépôt", "Date d'entretien", "Équipe d'entretien", "Matricule",
+  "Nom du tuteur", "Prénom du tuteur", "Téléphone du tuteur", "Pièces du dossier", "Paiements des pièces", "Autres paiements",
+];
+const applicationSheet = (item: PendingScholarshipApplication, index: number): Cell[] => [
+  index + 1,
+  item.personne.nom,
+  item.personne.prenom,
+  item.personne.dateNaissance ? formatDate(item.personne.dateNaissance) : "",
+  item.personne.lieuNaissance,
+  item.personne.sexe,
+  item.personne.telephone,
+  item.personne.quartier,
+  item.personne.ville,
+  item.filiereSouhaitee,
+  item.filiereSecondaireSouhaitee,
+  applicationLevel(item.niveauDemande),
+  item.typeBourse?.nom,
+  statusLabels[item.statut] ?? item.statut,
+  item.ecoleOrigine,
+  formatDate(item.dateDepot),
+  item.dateEntretien ? formatDate(item.dateEntretien) : "",
+  item.equipeEntretien,
+  item.personne.matricule,
+  item.personne.tuteurNom,
+  item.personne.tuteurPrenom,
+  item.personne.tuteurTelephone,
+  item.elementsDossier.map(pieceText).join("\n"),
+  item.elementsDossier.flatMap((element) => element.paiements.map((payment) => `${element.elementRequis.nom} : ${paymentText(payment)}`)).join("\n"),
+  item.paiements.map(paymentText).join("\n"),
+];
 
 // Liste à imprimer : les boursiers d'un type de bourse, inscrits ou non.
 export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTypes: ScholarshipType[]; onClose: () => void }) {
   const [typeBourseId, setTypeBourseId] = useState("");
   const [situation, setSituation] = useState("");
   const [ville, setVille] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<Format | null>(null);
   const query = new URLSearchParams({ ...(typeBourseId ? { typeBourseId } : {}), ...(situation ? { inscription: situation } : {}) }).toString();
   const list = useLoad<Scholar[]>(situation === "EN_ATTENTE" ? null : `/demandes-bourse/boursiers${query ? `?${query}` : ""}`);
   const pendingQuery = new URLSearchParams(typeBourseId ? { typeBourseId } : {}).toString();
@@ -94,7 +101,7 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
   const dansVille = (item: { personne: { ville?: string | null } }) => !ville || (ville === "-" ? !villeDe(item) : villeDe(item) === ville);
   const allRows = (list.data ?? []).filter(dansVille);
   const allPendingRows = (pendingList.data ?? []).filter(dansVille);
-  // Cases à cocher : seules les lignes cochées vont dans le PDF ou le fichier Excel.
+  // Cases à cocher : seules les lignes cochées vont dans le document.
   // Tout est coché à chaque nouvelle liste.
   const listKey = `${typeBourseId}|${situation}|${ville}`;
   const [selection, setSelection] = useState<{ key: string; unchecked: Set<string> }>({ key: listKey, unchecked: new Set() });
@@ -115,28 +122,30 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
   const withoutPhone = rows.filter((item) => !item.personne.telephone).length;
   const title = SITUATIONS.find((item) => item.value === situation)?.title ?? SITUATIONS[0].title;
   const typeName = `${scholarshipTypes.find((type) => type.id === typeBourseId)?.nom ?? "Toutes les bourses"}${ville ? ` · ${ville === "-" ? "Ville non renseignée" : ville}` : ""}`;
-  const download = async () => {
-    setBusy(true);
+  const count = isPending ? pendingRows.length : rows.length;
+  const download = async (format: Format) => {
+    setBusy(format);
     try {
-      if (isPending) {
-        await pendingScholarshipApplicationsPdf(pendingRows, typeName);
-        logPrint({ typeDocument: "LISTE_DEMANDES_BOURSE", mode: "PDF", libelle: `${title} · ${typeName} · ${pendingRows.length} demande(s)` });
-      } else {
-        await scholarsPdf(rows, title, typeName);
-        logPrint({ typeDocument: "LISTE_BOURSIERS", mode: "PDF", libelle: `${title} · ${typeName} · ${rows.length} étudiant(s)` });
-      }
+      const fileName = `${title.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-")}${ville ? `-${ville === "-" ? "ville-non-renseignee" : ville.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-")}` : ""}`;
+      const subtitle = `${typeName} · ${count} ${isPending ? "demande(s)" : "étudiant(s)"}`;
+      if (format === "EXCEL")
+        saveOffice(isPending ? xlsxFile(title, APPLICATION_HEAD, pendingRows.map(applicationSheet)) : xlsxFile(title, SCHOLAR_HEAD, rows.map(scholarSheet)), fileName, "xlsx");
+      else if (format === "WORD")
+        saveOffice(
+          isPending
+            ? docxFile({ title, subtitle, columns: APPLICATION_COLUMNS, rows: pendingRows.map(applicationCells), pages: pendingRows.map((item, index) => ({ title: `Dossier du candidat · ${index + 1}/${pendingRows.length}`, lines: applicationLines(item) })), footer: APPLICATION_FOOTER })
+            : docxFile({ title, subtitle, columns: SCHOLAR_COLUMNS, rows: rows.map(scholarCells), footer: generatedByLine() }),
+          fileName,
+          "docx",
+        );
+      else if (isPending) await pendingScholarshipApplicationsPdf(pendingRows, typeName);
+      else await scholarsPdf(rows, title, typeName);
+      if (format !== "PDF") toast(`Fichier ${format === "EXCEL" ? "Excel" : "Word"} téléchargé.`);
+      logPrint({ typeDocument: isPending ? "LISTE_DEMANDES_BOURSE" : "LISTE_BOURSIERS", mode: format, libelle: `${title} · ${subtitle}` });
     } catch (failure) {
-      toast(messageOf(failure, "Le PDF n'a pas pu être généré."), "error");
+      toast(messageOf(failure, "Le document n'a pas pu être généré."), "error");
     } finally {
-      setBusy(false);
-    }
-  };
-  const exportPendingExcel = () => {
-    try {
-      downloadPendingCsv(pendingRows);
-      logPrint({ typeDocument: "LISTE_DEMANDES_BOURSE", mode: "EXCEL", libelle: `${title} · ${typeName} · ${pendingRows.length} demande(s)` });
-    } catch (failure) {
-      toast(messageOf(failure, "Le fichier Excel n'a pas pu être généré."), "error");
+      setBusy(null);
     }
   };
   const loaded = isPending ? pendingList.data : list.data;
@@ -149,7 +158,7 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
           <label>Ville<select value={ville} onChange={(event) => setVille(event.target.value)}><option value="">Toutes les villes</option>{villes.filter(Boolean).map((nom) => <option key={nom} value={nom}>{nom}</option>)}{villes.includes("") && <option value="-">Ville non renseignée</option>}</select></label>
         </div>
         {error && <p className="form-error">{error}</p>}
-        {loaded && <p className="panel-subtitle">{isPending ? `${pendingRows.length} demande(s) cochée(s) sur ${allPendingRows.length}` : `${rows.length} étudiant(s) coché(s) sur ${allRows.length}${withoutPhone ? ` · ${withoutPhone} sans numéro de téléphone` : ""}`} · décoche ceux qui ne doivent pas figurer sur le document.</p>}
+        {loaded && <p className="panel-subtitle">{isPending ? `${pendingRows.length} demande(s) cochée(s) sur ${allPendingRows.length}` : `${rows.length} étudiant(s) coché(s) sur ${allRows.length}${withoutPhone ? ` · ${withoutPhone} sans numéro de téléphone` : ""}`} · décochez ceux qui ne doivent pas figurer sur le document.</p>}
         <div className="table-wrap"><table>
           <thead><tr>{isPending
             ? <><th className="select-cell"><input type="checkbox" aria-label="Tout cocher" checked={shownIds.length > 0 && allChecked} onChange={toggleAll} /></th><th>Candidat</th><th>Téléphone</th><th>Ville</th><th>Niveau</th><th>Filière souhaitée</th><th>École d&apos;origine</th><th>Pièces du dossier</th></>
@@ -161,7 +170,7 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
                 <td className="strong-cell">{item.personne.nom} {item.personne.prenom}</td>
                 <td>{item.personne.telephone ?? <span className="muted-action">Non renseigné</span>}</td>
                 <td>{item.personne.ville ?? <span className="muted-action">—</span>}</td>
-                <td>{item.niveauDemande}</td>
+                <td>{applicationLevel(item.niveauDemande)}</td>
                 <td>{item.filiereSouhaitee}</td>
                 <td>{item.ecoleOrigine ?? <span className="muted-action">Non renseignée</span>}</td>
                 <td>{item.elementsDossier.length} pièce(s)</td>
@@ -183,8 +192,9 @@ export function ScholarsListModal({ scholarshipTypes, onClose }: { scholarshipTy
         </table></div>
         <div className="form-actions">
           <button type="button" className="secondary-button" onClick={onClose}>Fermer</button>
-          {isPending && <button type="button" className="secondary-button" disabled={!pendingRows.length} onClick={exportPendingExcel}>Télécharger pour Excel</button>}
-          <button type="button" className="primary-button compact" disabled={busy || !(isPending ? pendingRows.length : rows.length)} onClick={() => void download()}>{busy ? "Génération..." : "Télécharger le PDF"}</button>
+          <button type="button" className="secondary-button" disabled={Boolean(busy) || !count} onClick={() => void download("EXCEL")}>Excel</button>
+          <button type="button" className="secondary-button" disabled={Boolean(busy) || !count} onClick={() => void download("WORD")}>Word</button>
+          <button type="button" className="primary-button compact" disabled={Boolean(busy) || !count} onClick={() => void download("PDF")}>{busy === "PDF" ? "Génération..." : "PDF"}</button>
         </div>
       </div>
     </Modal>

@@ -148,7 +148,7 @@ export function PrintsPage({ refreshSignal }: { refreshSignal: number }) {
                   <td>{hour(entry.date)}</td>
                   <td>
                     {DOCUMENT_LABELS[entry.typeDocument] ?? entry.typeDocument}
-                    <small className="cell-detail">{entry.mode === "PDF" ? "Export PDF" : "Impression directe"}</small>
+                    <small className="cell-detail">{{ PDF: "Export PDF", EXCEL: "Export Excel", WORD: "Export Word" }[entry.mode] ?? "Impression directe"}</small>
                   </td>
                   <td>
                     {entry.libelle}
