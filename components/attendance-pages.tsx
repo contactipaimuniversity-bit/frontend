@@ -37,8 +37,9 @@ type TeacherLine = {
 type TeacherDay = { date: string; synthese: { creneaux: number; presents: number; absents: number; aPointer: number }; lignes: TeacherLine[]; exceptionnelles: Array<{ id: string; heureDebut: string; dureeMinutes: number; classe: string; matiere: string; enseignant: Person | null }> };
 type TeacherRecap = { annee: number; mois: number; lignes: Array<{ employe: Person; seances: number; heuresFaites: number; absences: number; absencesInjustifiees: number; heuresManquees: number; paie: TeacherPay | null }> };
 // Montants réservés à la RH et à la paie ; vides sans tarif à la séance.
-type TeacherPay = { tarif: { montant: number; minutes: number; horaire: number } | null; salaireFixe: boolean; montantMois: number | null; heuresDues: number | null; montantDu: number | null };
+type TeacherPay = { tarif: { montant: number; minutes: number; horaire: number; rythme: string } | null; salaireFixe: boolean; montantMois: number | null; heuresDues: number | null; montantDu: number | null };
 
+const PAY_RHYTHMS: Record<string, string> = { MENSUEL: "Chaque mois", BIMESTRIEL: "Tous les 2 mois", TRIMESTRIEL: "Tous les 3 mois", SEMESTRIEL: "Par semestre" };
 const LEAVE_LABELS: Record<string, string> = { ANNUEL: "Congé annuel", MALADIE: "Maladie", MATERNITE: "Maternité", PERMISSION: "Permission", SANS_SOLDE: "Sans solde" };
 const duration = (minutes: number) => (minutes >= 60 ? `${Math.floor(minutes / 60)} h${minutes % 60 ? ` ${String(minutes % 60).padStart(2, "0")}` : ""}` : `${minutes} min`);
 const clock = () => new Date().toTimeString().slice(0, 5);
@@ -226,17 +227,18 @@ export function TeacherAttendance({ canEdit }: { canEdit: boolean }) {
   };
   const showPay = Boolean(recap.data?.lignes.some((line) => line.paie));
   const money = (value: number | null | undefined) => (value === null || value === undefined ? "" : formatMoney(value));
+  const withoutContract = recap.data?.lignes.filter((line) => line.paie && !line.paie.tarif && !line.paie.salaireFixe).length ?? 0;
   const totalDue = recap.data?.lignes.reduce((total, line) => total + (line.paie?.montantDu ?? 0), 0) ?? 0;
   const exportRecap = () =>
     recap.data &&
     downloadPdf(`emargement-enseignants-${recap.data.annee}-${String(recap.data.mois).padStart(2, "0")}.pdf`, "Émargement des enseignants", monthLabel(recap.data.annee, recap.data.mois), [
-      ["Matricule", "Nom", "Prénom", "Séances tenues", "Heures faites", "Séances manquées", "Dont non justifiées", "Heures manquées", ...(showPay ? ["Montant du mois", "Heures à payer", "Total à payer"] : [])],
-      ...recap.data.lignes.map((line) => [line.employe.matricule, line.employe.nom, line.employe.prenom, line.seances, line.heuresFaites, line.absences, line.absencesInjustifiees, line.heuresManquees, ...(showPay ? [money(line.paie?.montantMois), line.paie?.heuresDues ?? "", money(line.paie?.montantDu)] : [])]),
-      ...(showPay ? [["", "TOTAL", "", "", "", "", "", "", "", "", formatMoney(totalDue)]] : []),
+      ["Enseignant", "Séances", "Heures du mois", "Absences", ...(showPay ? ["Heures dues", "Montant dû"] : [])],
+      ...recap.data.lignes.map((line) => [personName(line.employe), line.seances, line.heuresFaites, line.absences, ...(showPay ? [line.paie?.heuresDues ?? "", money(line.paie?.montantDu)] : [])]),
+      ...(showPay ? [["TOTAL", "", "", "", "", formatMoney(totalDue)]] : []),
     ]);
   return (
     <>
-      <Tabs label="Vue" value={tab} onChange={setTab} tabs={[["jour", "Émargement du jour"], ["feuille", "Feuille d'un enseignant"], ["mois", "Heures et montants du mois"]]} />
+      <Tabs label="Vue" value={tab} onChange={setTab} tabs={[["jour", "Émargement du jour"], ["feuille", "Feuille d'un enseignant"], ["mois", "Heures et montants"]]} />
       {(day.error || action.error) && <p className="form-error">{action.error || day.error}</p>}
       {tab === "jour" && (
         <Panel
@@ -284,34 +286,33 @@ export function TeacherAttendance({ canEdit }: { canEdit: boolean }) {
           <p className="panel-subtitle">« Présent » enregistre la séance avec la durée du créneau : c&apos;est elle qui sera payée à un enseignant rémunéré à la séance. Le contenu enseigné et l&apos;appel des étudiants se complètent ensuite dans « Enseignement ». Un rattrapage hors emploi du temps se déclare là-bas comme séance exceptionnelle.</p>
         </Panel>
       )}
-      {tab === "feuille" && (
-        <>
-          <div className="report-toolbar"><input type="month" className="expense-select" aria-label="Mois" max={today().slice(0, 7)} value={date.slice(0, 7)} onChange={(event) => event.target.value && setDate(`${event.target.value}-01`)} /></div>
-          <TeacherSheet canEdit={canEdit} year={year} month={month} />
-        </>
-      )}
+      {tab !== "jour" && <div className="report-toolbar"><input type="month" className="expense-select" aria-label="Mois" max={today().slice(0, 7)} value={date.slice(0, 7)} onChange={(event) => event.target.value && setDate(`${event.target.value}-01`)} /></div>}
+      {tab === "feuille" && <TeacherSheet canEdit={canEdit} year={year} month={month} />}
       {tab === "mois" && (
-        <Panel eyebrow={monthLabel(year, month)} title={showPay ? `${formatMoney(totalDue)} à payer aux enseignants` : "Récapitulatif par enseignant"} subtitle={showPay ? "« À payer » : toutes les heures non encore versées jusqu'à la fin de ce mois, au tarif du contrat, avant retenues." : "Le mois est celui du jour sélectionné."} actions={<><DayPicker date={date} onChange={setDate} /><button className="outline-button small" disabled={!recap.data?.lignes.length} onClick={() => exportRecap()}>Exporter (PDF)</button></>}>
+        <Panel
+          eyebrow={monthLabel(year, month)}
+          title={showPay ? `${formatMoney(totalDue)} dus aux enseignants` : "Heures des enseignants"}
+          subtitle={showPay ? "Toutes les heures faites et pas encore versées à la fin de ce mois, au tarif du contrat, avant retenues." : undefined}
+          actions={<button className="outline-button small" disabled={!recap.data?.lignes.length} onClick={() => exportRecap()}>Exporter (PDF)</button>}
+        >
           {recap.error && <p className="form-error">{recap.error}</p>}
+          {withoutContract > 0 && <p className="payment-alert" role="status">{withoutContract} enseignant(s) ont des heures mais aucun tarif : saisissez leur contrat dans Personnel pour connaître le montant.</p>}
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Enseignant</th><th>Séances tenues</th><th>Heures faites</th><th>Séances manquées</th><th>Heures manquées</th>{showPay && <><th>Tarif</th><th>Montant du mois</th><th>À payer</th></>}</tr></thead>
+              <thead><tr><th>Enseignant</th><th>Heures du mois</th><th>Absences</th>{showPay && <><th>Tarif</th><th>Montant dû</th></>}</tr></thead>
               <tbody>
                 {(recap.data?.lignes ?? []).map((line) => (
                   <tr key={line.employe.id}>
-                    <td className="strong-cell">{personName(line.employe)}<small className="cell-detail">{line.employe.matricule}</small></td>
-                    <td>{line.seances}</td>
-                    <td>{number(line.heuresFaites, 1)} h</td>
+                    <td className="strong-cell">{personName(line.employe)}</td>
+                    <td className="strong-cell">{number(line.heuresFaites, 1)} h<small className="cell-detail">{line.seances} séance(s)</small></td>
                     <td>{line.absences ? <Badge tone={line.absencesInjustifiees ? "bad" : "run"}>{line.absences}{line.absencesInjustifiees ? ` · ${line.absencesInjustifiees} non justifiée(s)` : ""}</Badge> : "—"}</td>
-                    <td>{line.heuresManquees ? `${number(line.heuresManquees, 1)} h` : "—"}</td>
                     {showPay && <>
-                      <td>{line.paie?.tarif ? <>{formatMoney(line.paie.tarif.montant || line.paie.tarif.horaire)}<small className="cell-detail">pour {duration(line.paie.tarif.montant ? line.paie.tarif.minutes : 60)}</small></> : line.paie?.salaireFixe ? "Salaire fixe" : <Badge tone="bad">Contrat à saisir</Badge>}</td>
-                      <td>{money(line.paie?.montantMois) || "—"}</td>
-                      <td className="strong-cell">{money(line.paie?.montantDu) || "—"}{Boolean(line.paie?.heuresDues) && <small className="cell-detail">{number(line.paie?.heuresDues)} h</small>}</td>
+                      <td>{line.paie?.tarif ? <>{formatMoney(line.paie.tarif.montant || line.paie.tarif.horaire)} pour {duration(line.paie.tarif.montant ? line.paie.tarif.minutes : 60)}<small className="cell-detail">payé {(PAY_RHYTHMS[line.paie.tarif.rythme] ?? "").toLowerCase()}</small></> : line.paie?.salaireFixe ? "Salaire fixe" : <Badge tone="bad">Contrat à saisir</Badge>}</td>
+                      <td className="strong-cell">{money(line.paie?.montantDu) || "—"}{Boolean(line.paie?.heuresDues) && <small className="cell-detail">pour {number(line.paie?.heuresDues)} h</small>}</td>
                     </>}
                   </tr>
                 ))}
-                {!recap.data?.lignes.length && <Empty columns={showPay ? 8 : 5} loading={!(recap.data)}>{"Aucune séance ni absence ce mois-là."}</Empty>}
+                {!recap.data?.lignes.length && <Empty columns={showPay ? 5 : 3} loading={!(recap.data || recap.error)}>Aucune heure saisie. Utilisez « Feuille d&apos;un enseignant » pour reporter les feuilles papier.</Empty>}
               </tbody>
             </table>
           </div>

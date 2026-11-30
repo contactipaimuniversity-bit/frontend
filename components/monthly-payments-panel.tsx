@@ -5,23 +5,23 @@ import { Printer } from "lucide-react";
 import { Badge, Empty, PageBar, Panel, downloadPdf, useLoad, usePaged } from "@/components/ui-kit";
 import { navigateTo, pathForDossier } from "@/lib/routes";
 import { matchLevel } from "@/lib/search-match";
-import { formatDate, formatMoney } from "@/lib/types";
+import { formatMoney } from "@/lib/types";
 
-type Status = "PAYE" | "PARTIEL" | "NON_PAYE" | "RIEN_A_PAYER" | "SANS_ECHEANCE";
+type Status = "PAYE" | "PARTIEL" | "NON_PAYE" | "RIEN_A_PAYER";
+type Month = { id: string; libelle: string; dateLimite: string };
 type Line = { inscriptionId: string; niveau: string; filiere: string; personne: { id: string; nom: string; prenom: string; matricule: string | null; telephone: string | null; tuteurTelephone: string | null }; attendu: number; paye: number; reste: number; moisNonSoldes: string[]; statut: Status };
-export type MonthlyFollowUp = { mois: string; anneeScolaire: string; dateLimite: string | null; depasse: boolean; payes: number; nonPayes: number; partiels: number; sansEcheance: number; resteTotal: number; etudiants: Line[] };
+export type MonthlyFollowUp = { mois: Month | null; calendrier: Month[]; depasse: boolean; payes: number; nonPayes: number; rienAPayer: number; resteTotal: number; etudiants: Line[] };
 
-const LABELS: Record<Status, [string, "ok" | "bad" | "off"]> = { PAYE: ["Payé", "ok"], PARTIEL: ["Payé en partie", "bad"], NON_PAYE: ["Non payé", "bad"], RIEN_A_PAYER: ["Rien à payer", "off"], SANS_ECHEANCE: ["Échéancier à définir", "off"] };
+const LABELS: Record<Status, [string, "ok" | "bad" | "off"]> = { PAYE: ["Payé", "ok"], PARTIEL: ["Payé en partie", "bad"], NON_PAYE: ["Non payé", "bad"], RIEN_A_PAYER: ["Rien à payer", "off"] };
 const isLate = (status: Status) => status === "NON_PAYE" || status === "PARTIEL";
-const monthName = (month: string) => new Intl.DateTimeFormat("fr-FR", { month: "long", year: "numeric" }).format(new Date(`${month}-01T12:00:00`));
+const deadline = (month: Month) => new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long" }).format(new Date(month.dateLimite));
 
-/** Phrase d'alerte du suivi : avant la date limite, puis une fois dépassée. */
+/** Phrase d'alerte : avant la date limite, puis une fois dépassée. */
 export function monthlyAlert(data: MonthlyFollowUp) {
-  if (!data.nonPayes) return null;
-  const limit = data.dateLimite ? formatDate(data.dateLimite) : null;
+  if (!data.nonPayes || !data.mois) return null;
   return data.depasse
-    ? `${data.nonPayes} étudiant(s) n'ont pas payé à la date limite${limit ? ` du ${limit}` : ""} : ${formatMoney(data.resteTotal)} à recouvrer.`
-    : `${data.nonPayes} étudiant(s) doivent encore payer${limit ? ` au plus tard le ${limit}` : ""} : ${formatMoney(data.resteTotal)} attendus.`;
+    ? `${data.nonPayes} étudiant(s) n'ont pas payé ${data.mois.libelle}, dû avant le ${deadline(data.mois)} : ${formatMoney(data.resteTotal)} à recouvrer.`
+    : `${data.nonPayes} étudiant(s) doivent payer ${data.mois.libelle} avant le ${deadline(data.mois)} : ${formatMoney(data.resteTotal)} attendus.`;
 }
 
 // Qui a payé (vert) et qui n'a pas payé (rouge) la scolarité du mois.
@@ -37,7 +37,7 @@ export function MonthlyPaymentsPanel({ refreshSignal }: { refreshSignal: number 
   const alert = data && monthlyAlert(data);
   const print = () =>
     data &&
-    downloadPdf(`paiements-${data.mois}.pdf`, `Paiements · ${monthName(data.mois)}`, `${data.payes} payé(s) · ${data.nonPayes} non payé(s)${data.dateLimite ? ` · date limite ${formatDate(data.dateLimite)}` : ""}`, [
+    downloadPdf("paiements-du-mois.pdf", `Scolarité · ${data.mois?.libelle ?? ""}`, `${data.payes} payé(s) · ${data.nonPayes} non payé(s)${data.mois ? ` · à payer avant le ${deadline(data.mois)}` : ""}`, [
       ["N°", "Nom et prénom", "Matricule", "Classe", "Téléphone", "Tél. tuteur", "Payé", "Reste", "Situation"],
       ...shown.map((item, index) => [index + 1, `${item.personne.nom} ${item.personne.prenom}`, item.personne.matricule, `${item.niveau} ${item.filiere}`, item.personne.telephone, item.personne.tuteurTelephone, formatMoney(item.paye), formatMoney(item.reste), LABELS[item.statut][0]]),
     ]);
@@ -46,10 +46,10 @@ export function MonthlyPaymentsPanel({ refreshSignal }: { refreshSignal: number 
       {alert && <p className={`payment-alert ${data?.depasse ? "is-late" : ""}`} role="status">{alert}</p>}
       <Panel
         eyebrow="Scolarité du mois"
-        title={data ? <>{monthName(data.mois)} <Badge tone="ok">{data.payes} payé(s)</Badge> <Badge tone="bad">{data.nonPayes} non payé(s)</Badge></> : "Chargement…"}
-        subtitle={data ? `${data.dateLimite ? `À payer au plus tard le ${formatDate(data.dateLimite)}. ` : ""}Les mois précédents non soldés comptent aussi.${data.sansEcheance ? ` ${data.sansEcheance} étudiant(s) n'ont rien à payer ou n'ont pas encore d'échéancier.` : ""}` : undefined}
+        title={data ? <>{data.mois?.libelle ?? "Aucun mois au calendrier"} <span className="paid-count">{data.payes} payé(s)</span> <span className="unpaid-count">{data.nonPayes} non payé(s)</span></> : "Chargement…"}
+        subtitle={data ? (data.mois ? `À payer avant le ${deadline(data.mois)}. Les retards des mois précédents comptent aussi.` : "Le calendrier des mois se règle dans Frais de scolarité.") : undefined}
         actions={<>
-          <input type="month" className="expense-select" aria-label="Mois" value={data?.mois ?? month} onChange={(event) => event.target.value && change(() => setMonth(event.target.value))} />
+          <select className="expense-select" aria-label="Mois" value={data?.mois?.id ?? ""} onChange={(event) => change(() => setMonth(event.target.value))}>{data?.calendrier.map((item) => <option key={item.id} value={item.id}>{item.libelle}</option>)}</select>
           <select className="expense-select" aria-label="Situation" value={filter} onChange={(event) => change(() => setFilter(event.target.value as typeof filter))}><option value="">Tous</option><option value="late">Non payés (rouge)</option><option value="paid">Payés (vert)</option></select>
           <input className="expense-select" aria-label="Rechercher un étudiant" placeholder="Rechercher…" value={search} onChange={(event) => change(() => setSearch(event.target.value))} />
           <button className="outline-button small" disabled={!shown.length} onClick={print}><Printer size={14} aria-hidden="true" /> Imprimer</button>

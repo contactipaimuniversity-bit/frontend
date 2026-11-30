@@ -487,7 +487,7 @@ export function AccountingPage({ user, refreshSignal }: { user: User | null; ref
   const statements = useLoad<Statements>(tab ? null : "/comptabilite/etats", refreshSignal);
   const accounts = useLoad<Account[]>(tab ? null : "/comptabilite/comptes", refreshSignal);
   const titles: Record<Tab, [string, string]> = {
-    journal: ["Journal", "Toutes les écritures, dans l'ordre. Celles de la gestion arrivent toutes seules."],
+    journal: ["Journal comptable", "Toutes les écritures, dans l'ordre. Celles de la gestion arrivent toutes seules."],
     balance: ["Balance", "Les mouvements de la période et le solde cumulé à sa fin, pour chaque compte."],
     livre: ["Grand livre", "Le détail des mouvements d'un compte, avec son solde progressif."],
     etats: ["États financiers", "Résultat, trésorerie et bilan simplifié de la période."],
@@ -498,7 +498,7 @@ export function AccountingPage({ user, refreshSignal }: { user: User | null; ref
   const result = statements.data?.resultat.resultat;
   const unbalanced = balance.data ? Math.abs(balance.data.totaux.debit - balance.data.totaux.credit) >= 0.01 : false;
   const cards: HubCard<Tab>[] = [
-    { key: "journal", icon: BookOpenText, title: "Journal", value: journal.data ? `${journal.data.meta.total}` : "…", detail: "écriture(s) enregistrée(s)", info: "Toutes les écritures, de la plus récente à la plus ancienne. Celles des encaissements, factures, paiements et paies arrivent toutes seules ; vous n'y saisissez à la main que les opérations exceptionnelles, que vous pouvez ensuite valider ou extourner." },
+    { key: "journal", icon: BookOpenText, title: "Journal comptable", value: journal.data ? `${journal.data.meta.total}` : "…", detail: "écriture(s) enregistrée(s)", info: "Toutes les écritures, de la plus récente à la plus ancienne. Celles des encaissements, factures, paiements et paies arrivent toutes seules ; vous n'y saisissez à la main que les opérations exceptionnelles, que vous pouvez ensuite valider ou extourner." },
     { key: "balance", icon: Scale, title: "Balance", value: balance.data ? formatMoney(balance.data.totaux.debit) : "…", detail: unbalanced ? "Débits et crédits ne sont pas égaux" : "de mouvements · débits = crédits", tone: unbalanced ? "alert" : undefined, info: "Pour chaque compte, les débits et crédits de la période choisie, ainsi que le solde cumulé à sa fin (report antérieur inclus). Le total des débits doit toujours égaler celui des crédits : c'est le premier contrôle à faire." },
     { key: "livre", icon: NotebookText, title: "Grand livre", value: treasury === null ? "…" : formatMoney(treasury), detail: "en trésorerie (caisse, banque, mobile money)", info: "Le détail des mouvements d'un compte, ligne par ligne, avec son solde qui évolue. Choisissez un compte, par exemple la caisse, pour voir d'où vient chaque montant et retrouver une opération." },
     { key: "etats", icon: ChartNoAxesCombined, title: "États financiers", value: result === undefined ? "…" : formatMoney(result), detail: result === undefined ? "résultat" : result < 0 ? "de déficit : charges supérieures aux produits" : "d'excédent : produits moins charges", tone: result !== undefined && result < 0 ? "alert" : undefined, info: "La synthèse : le résultat (produits moins charges), la trésorerie disponible par compte, les dettes en cours et un bilan simplifié. C'est l'écran à montrer à la direction." },

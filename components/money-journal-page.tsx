@@ -5,8 +5,8 @@ import { ChevronLeft, ChevronRight, Printer } from "lucide-react";
 import { Badge, Empty, PageBar, PageIntro, Panel, downloadPdf, today, useLoad, usePaged } from "@/components/ui-kit";
 import { PAYMENT_MODE_LABELS, formatDate, formatMoney } from "@/lib/types";
 
-type Operation = { id: string; date: string; sens: "ENTREE" | "SORTIE"; nature: string; libelle: string; detail: string | null; mode: string | null; reference: string | null; parNom: string | null; montant: number; aConfirmer: boolean };
-type Journal = { operations: Operation[]; totalEntrees: number; totalSorties: number; solde: number; aConfirmer: number; parNature: Array<{ nature: string; sens: string; total: number }> };
+type Operation = { id: string; date: string; sens: "ENTREE" | "SORTIE"; nature: string; libelle: string; detail: string | null; mode: string | null; reference: string | null; parNom: string | null; montant: number; aConfirmer: boolean; nonRecu: boolean };
+type Journal = { operations: Operation[]; totalEntrees: number; totalSorties: number; solde: number; aConfirmer: number; depensesNonPayees: { nombre: number; aValider: number; montant: number } };
 type Scale = "jour" | "mois";
 
 const pad = (value: number) => String(value).padStart(2, "0");
@@ -63,11 +63,13 @@ export function MoneyJournalPage({ refreshSignal }: { refreshSignal: number }) {
       {journal.error && <p className="form-error">{journal.error}</p>}
       <div className="stats-grid money-totals">
         <article className="stat-card mint"><span>Total des entrées</span><strong className="money-in">{data ? formatMoney(data.totalEntrees) : "…"}</strong><p>{data?.aConfirmer ? `dont ${formatMoney(data.aConfirmer)} à confirmer par les finances` : "annulations déduites"}</p></article>
-        <article className="stat-card orange"><span>Total des sorties</span><strong className="money-out">{data ? formatMoney(data.totalSorties) : "…"}</strong><p>dépenses, salaires, remboursements</p></article>
+        <article className="stat-card orange"><span>Total des sorties</span><strong className="money-out">{data ? formatMoney(data.totalSorties) : "…"}</strong><p>dépenses payées, salaires, remboursements</p></article>
         <article className="stat-card blue"><span>Entrées moins sorties</span><strong>{data ? formatMoney(data.solde) : "…"}</strong><p>{label}</p></article>
       </div>
-      {Boolean(data?.parNature.length) && (
-        <div className="money-natures">{data?.parNature.map((item) => <span key={`${item.sens}-${item.nature}`} className={item.sens === "ENTREE" ? "money-in" : "money-out"}>{item.nature} <b>{item.sens === "SORTIE" ? "−" : ""}{formatMoney(item.total)}</b></span>)}</div>
+      {Boolean(data?.depensesNonPayees.nombre) && data && (
+        <p className="payment-alert" role="status">
+          {data.depensesNonPayees.nombre} dépense(s) demandée(s), {formatMoney(data.depensesNonPayees.montant)}, ne sont pas encore payées{data.depensesNonPayees.aValider ? ` (${data.depensesNonPayees.aValider} à valider)` : ""}. Elles entreront dans les sorties une fois payées.
+        </p>
       )}
       <Panel
         eyebrow={label}
@@ -84,7 +86,7 @@ export function MoneyJournalPage({ refreshSignal }: { refreshSignal: number }) {
               {paged.items.map((item) => (
                 <tr key={`${item.nature}-${item.id}`}>
                   <td>{formatDate(item.date)}</td>
-                  <td>{item.nature}{item.aConfirmer && <> <Badge tone="wait">À confirmer</Badge></>}</td>
+                  <td>{item.nature}{item.aConfirmer && <> <Badge tone="wait">À confirmer</Badge></>}{item.nonRecu && <> <Badge tone="bad">Non reçu</Badge></>}</td>
                   <td className="strong-cell">{item.libelle}{(item.detail || item.reference) && <small className="cell-detail">{[item.detail, item.reference].filter(Boolean).join(" · ")}</small>}</td>
                   <td>{mode(item)}</td>
                   <td>{item.parNom ?? "—"}</td>

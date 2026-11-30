@@ -27,7 +27,7 @@ export type EvaluationRecord = {
   campagne: Campaign;
 };
 
-export const SHEET_TITLES: Record<SheetKind, string> = { poste: "Fiche de poste", objectifs: "Fiche d'objectifs", competences: "Grille de compétences" };
+export const SHEET_TITLES: Record<SheetKind, string> = { poste: "Fiche de poste", objectifs: "Fiche d'objectifs", competences: "Fiche d'évaluation" };
 export const SOURCE_TITLES: Record<string, string> = { POSTE: "Missions du poste", OBJECTIFS: "Objectifs", COMPETENCES: "Compétences et performances" };
 export const PERIOD_LABELS: Record<string, string> = { MI_ANNEE: "Milieu d'année", FIN_ANNEE: "Fin d'année" };
 export const campaignTitle = (campaign: { periode: string; annee: number }) => `${PERIOD_LABELS[campaign.periode] ?? campaign.periode} ${campaign.annee}`;
@@ -37,9 +37,6 @@ export function average(marks: Marks, sections: Section[]): number | null {
   return values.length ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 100) / 100 : null;
 }
 const mark = (value: number | null | undefined) => (value === null || value === undefined ? "" : String(value).replace(".", ","));
-
-/** Fiche d'un poste dont la personne n'est pas encore choisie. */
-export const NO_HOLDER = "À renseigner";
 
 type Pdf = Awaited<ReturnType<typeof createPdf>>;
 const LEFT = 15;
@@ -121,10 +118,8 @@ function signatures(pdf: Pdf, y: number, name: string) {
 }
 
 function sheetPage(pdf: Pdf, sheet: Sheet, kind: SheetKind) {
-  // Sans personne désignée, la ligne du nom s'imprime vide, à remplir à la main.
-  const holder = sheet.titulaire === NO_HOLDER ? "" : sheet.titulaire;
-  header(pdf, SHEET_TITLES[kind].toUpperCase(), [holder, sheet.fonction].filter(Boolean).join(" · "));
-  let y = identity(pdf, [["Nom", holder || "........................................................"], ["Fonction", sheet.fonction], ["Sous l'autorité de", sheet.superieur || "-"]]);
+  header(pdf, SHEET_TITLES[kind].toUpperCase(), `${sheet.titulaire} · ${sheet.fonction}`);
+  let y = identity(pdf, [["Nom", sheet.titulaire], ["Fonction", sheet.fonction], ["Sous l'autorité de", sheet.superieur || "-"]]);
   const sections = sheet[kind];
   if (!sections.length) {
     pdf.setFont("helvetica", "italic").setFontSize(9.5).text("Aucune rubrique pour l'instant.", LEFT, y + 4);
@@ -132,9 +127,9 @@ function sheetPage(pdf: Pdf, sheet: Sheet, kind: SheetKind) {
   } else if (kind === "objectifs") {
     y = grid(pdf, y, [10, 88, 82], ["N°", "Objectif", "Indicateur de réussite"], numbered(sections, (line) => [line.texte, line.detail ?? ""]), [0]);
   } else {
-    y = grid(pdf, y, [10, 170], ["N°", kind === "poste" ? "Mission" : "Compétence attendue"], numbered(sections, (line) => [line.detail ? `${line.texte} (${line.detail})` : line.texte]), [0]);
+    y = grid(pdf, y, [10, 170], ["N°", kind === "poste" ? "Mission" : "Question"], numbered(sections, (line) => [line.detail ? `${line.texte} (${line.detail})` : line.texte]), [0]);
   }
-  signatures(pdf, y, holder);
+  signatures(pdf, y, sheet.titulaire);
   footer(pdf);
 }
 
@@ -153,7 +148,7 @@ export async function sheetsPdf(sheets: Sheet[], kinds: SheetKind[], fileName?: 
       first = false;
       sheetPage(pdf, sheet, kind);
     }
-  savePdf(pdf, fileName ?? `${kinds.length === 1 ? slug(SHEET_TITLES[kinds[0]]) : "fiches"}-${sheets.length === 1 ? slug(sheets[0].titulaire === NO_HOLDER ? sheets[0].fonction : sheets[0].titulaire) : "personnel"}.pdf`);
+  savePdf(pdf, fileName ?? `${kinds.length === 1 ? slug(SHEET_TITLES[kinds[0]]) : "fiches"}-${sheets.length === 1 ? slug(sheets[0].titulaire) : "personnel"}.pdf`);
 }
 
 function evaluationPage(pdf: Pdf, record: EvaluationRecord, blank: boolean) {
@@ -195,12 +190,12 @@ function evaluationPage(pdf: Pdf, record: EvaluationRecord, blank: boolean) {
   footer(pdf);
 }
 
-/** Évaluations d'une campagne : remplies, ou vierges à compléter à la main. */
-export async function evaluationsPdf(records: EvaluationRecord[], blank: boolean) {
+/** Évaluations : remplies, ou vierges à compléter à la main (« auto » : selon chacune). */
+export async function evaluationsPdf(records: EvaluationRecord[], blank: boolean | "auto") {
   const pdf = await createPdf();
   records.forEach((record, index) => {
     if (index) pdf.addPage();
-    evaluationPage(pdf, record, blank);
+    evaluationPage(pdf, record, blank === "auto" ? !record.employeLe && !record.responsableLe : blank);
   });
-  savePdf(pdf, `evaluation${blank ? "-vierge" : ""}-${records.length === 1 ? slug(records[0].titulaire) : "personnel"}.pdf`);
+  savePdf(pdf, `evaluation${blank === true ? "-vierge" : ""}-${records.length === 1 ? slug(records[0].titulaire) : "personnel"}.pdf`);
 }

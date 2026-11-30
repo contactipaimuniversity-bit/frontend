@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { toast } from "@/components/feedback";
 import { Badge, Empty, Panel, number, personName, send, useAction, useLoad } from "@/components/ui-kit";
 import { monthLabel } from "@/lib/pdf-docs";
 import { formatDate } from "@/lib/types";
@@ -47,21 +46,14 @@ export function TeacherSheet({ canEdit, year, month }: { canEdit: boolean; year:
   const data = sheet.data;
   const run = (work: () => Promise<unknown>) => action.run(async () => { try { await work(); } finally { sheet.reload(); } });
   const present = (line: SheetLine, arrival: string, departure: string) => send("/rh/pointage/enseignants/presence", "POST", { creneauId: line.creneauId, date: line.date, heureArrivee: arrival, heureDepart: departure }, true);
-  const waiting = data?.lignes.filter((line) => line.etat === "A_POINTER") ?? [];
-  const allPresent = () =>
-    run(async () => {
-      for (const line of waiting) await present(line, line.heureDebut, line.heureFin);
-      toast(`${waiting.length} séance(s) enregistrée(s).`);
-    });
   return (
     <Panel
       eyebrow={monthLabel(year, month)}
       title={data ? `${personName(data.enseignant)} · ${number(data.heures)} h faites` : "Feuille d'un enseignant"}
       subtitle={data ? `${data.aPointer} séance(s) à saisir. Reportez la feuille papier : les heures s'additionnent toutes seules.` : "Choisissez un enseignant pour reporter sa feuille papier du mois."}
-      actions={<>
+      actions={
         <select className="expense-select" aria-label="Enseignant" value={teacherId} onChange={(event) => setTeacherId(event.target.value)}><option value="">Choisir un enseignant</option>{teachers.data?.data.map((item) => <option key={item.id} value={item.id}>{personName(item)}</option>)}</select>
-        {canEdit && waiting.length > 1 && <button className="outline-button small" disabled={action.busy} onClick={() => void allPresent()}>{action.busy ? "Enregistrement…" : `Présent aux ${waiting.length} séances`}</button>}
-      </>}
+      }
     >
       {(sheet.error || action.error || teachers.error) && <p className="form-error">{action.error || sheet.error || teachers.error}</p>}
       {teacherId && (

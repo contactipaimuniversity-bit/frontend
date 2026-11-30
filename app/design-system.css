@@ -1461,8 +1461,6 @@ button.daily-summary-stat.active { border-color: var(--brand-navy, #14285c); box
 /* ---------- Journal et paiements du mois ---------- */
 .app-shell .money-in { color: #15803d; }
 .app-shell .money-out { color: #b91c1c; }
-.money-natures { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 16px; }
-.money-natures span { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: var(--text-sm); }
 .payment-alert { display: block; width: 100%; margin: 0 0 16px; padding: 13px 16px; border: 1px solid #f3c27a; border-radius: var(--radius-sm); color: #7a4a08; background: #fff7e8; font: inherit; font-size: var(--text-base); text-align: left; }
 button.payment-alert { cursor: pointer; }
 .payment-alert.is-late { border-color: #f0a6a6; color: #991b1b; background: #fef1f1; }
@@ -1478,4 +1476,8 @@ button.payment-alert { cursor: pointer; }
 }
 .kit-panel .panel-heading .outline-button.small, .kit-panel .form-actions button, .sections-editor button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .monthly-payments tr.is-paid .status { color: #166534; background: #dcfce7; border-color: #86d9a4; }
+.paid-count, .unpaid-count { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: var(--text-sm); font-weight: 700; }
+.paid-count { color: #166534; background: #dcfce7; }
+.unpaid-count { color: #991b1b; background: #fee2e2; }
+.sheet-start { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; padding: 13px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: var(--text-base); }
 .monthly-payments tr.is-unpaid .status { color: #991b1b; background: #fee2e2; border-color: #f0a6a6; }

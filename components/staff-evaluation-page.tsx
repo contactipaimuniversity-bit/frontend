@@ -1,193 +1,160 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Pencil, Plus, Printer, Trash2 } from "lucide-react";
+import { Pencil, Printer } from "lucide-react";
 import { CampaignBadge, MarksGrid, SectionsEditor, SectionsView, missingMarks } from "@/components/evaluation-kit";
 import { askConfirm, toast } from "@/components/feedback";
 import { Badge, Empty, FormActions, HubBack, LoadingBlock, Modal, PageIntro, Panel, Tabs, messageOf, number, send, today, useAction, useForm, useLoad } from "@/components/ui-kit";
 import { hasAccess } from "@/lib/access";
 import { apiFetch } from "@/lib/api";
-import { NO_HOLDER, PERIOD_LABELS, SHEET_TITLES, average, campaignTitle, evaluationsPdf, sheetsPdf, type Campaign, type EvaluationRecord, type Sheet, type SheetKind } from "@/lib/evaluation-pdf";
+import { PERIOD_LABELS, SHEET_TITLES, average, campaignTitle, evaluationsPdf, sheetsPdf, type Campaign, type EvaluationRecord, type Sheet, type SheetKind } from "@/lib/evaluation-pdf";
 import { printTask } from "@/lib/print-progress";
 import { User, formatDate } from "@/lib/types";
 
-type StaffSheet = Sheet & { id: string; employeId: string | null; utilisateurId: string | null; modifieLe: string; modifieParNom: string };
-type Sheets = {
-  fiches: StaffSheet[];
-  employes: Array<{ id: string; nom: string; prenom: string; fonction: string }>;
-  utilisateurs: Array<{ id: string; nom: string; prenom: string | null; email: string }>;
-  modeles: Array<{ cle: string; fonction: string }>;
-};
-type Summary = { id: string; titulaire: string; fonction: string; questions: number; compteLie: boolean; employeLe: string | null; responsableLe: string | null; moyenneEmploye: number | null; moyenneResponsable: number | null };
-type FullCampaign = Campaign & { ouverteParNom: string; evaluations: Summary[] };
+type Member = Sheet & { employeId: string; compteLie: boolean };
+type Summary = { id: string; employeId: string | null; titulaire: string; fonction: string; employeLe: string | null; responsableLe: string | null; moyenneEmploye: number | null; moyenneResponsable: number | null };
+type FullCampaign = Campaign & { evaluations: Summary[] };
+type Board = { personnel: Member[]; campagnes: FullCampaign[]; modeles: Array<{ cle: string; fonction: string }> };
 
 const BASE = "/evaluations-personnel";
 const KINDS: SheetKind[] = ["poste", "objectifs", "competences"];
 const LINE_LABELS: Record<SheetKind, string> = { poste: "Mission", objectifs: "Objectif", competences: "Question" };
 const failed = (failure: unknown) => toast(messageOf(failure), "error");
+const filled = (sheet: Sheet) => KINDS.filter((kind) => sheet[kind].some((section) => section.lignes.length)).length;
 
-// ---------- Fiches ----------
+// ---------- Évaluation d'une personne ----------
 
-function IdentityForm({ sheet, data, onClose, onSaved }: { sheet: StaffSheet | null; data: Sheets; onClose: () => void; onSaved: (sheets: Sheets) => void }) {
-  const form = useForm({ titulaire: sheet && sheet.titulaire !== NO_HOLDER ? sheet.titulaire : "", fonction: sheet?.fonction ?? "", superieur: sheet?.superieur ?? "", employeId: sheet?.employeId ?? "", utilisateurId: sheet?.utilisateurId ?? "", modele: "" });
+function EvaluationEditor({ record, canEdit, onChange }: { record: EvaluationRecord; canEdit: boolean; onChange: (record: EvaluationRecord) => void }) {
+  // Sans compte, l'auto-évaluation se fait sur papier et se recopie ici.
+  const paper = !record.compteLie && !record.employeLe && record.campagne.etat === "EN_COURS";
+  const canMark = record.campagne.etat !== "CLOTUREE" && (record.employeLe !== null || record.campagne.etat === "TERMINEE");
+  const editing = canEdit && (paper || canMark);
+  const [marks, setMarks] = useState(paper ? record.notesEmploye : record.notesResponsable);
+  const [comment, setComment] = useState((paper ? record.commentaireEmploye : record.commentaireResponsable) ?? "");
   const action = useAction();
-  const pickEmployee = (id: string) => {
-    const employee = data.employes.find((item) => item.id === id);
-    form.setValues((current) => ({ ...current, employeId: id, titulaire: current.titulaire || (employee ? `${employee.prenom} ${employee.nom}` : ""), fonction: current.fonction || employee?.fonction || "" }));
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void action.run(async () => {
-      const { modele, ...values } = form.values;
-      onSaved(await send<Sheets>(sheet ? `${BASE}/fiches/${sheet.id}` : `${BASE}/fiches`, sheet ? "PATCH" : "POST", sheet ? values : { ...values, modele }, true));
-      toast(sheet ? "Fiche enregistrée." : "Fiche créée.");
+  const missing = missingMarks(marks, record.grille);
+  const own = average(record.notesEmploye, record.grille);
+  const save = (finish: boolean) =>
+    action.run(async () => {
+      onChange(await send<EvaluationRecord>(`${BASE}/evaluations/${record.id}/${paper ? "fiche-papier" : "responsable"}`, "PUT", { notes: marks, commentaire: comment, terminer: finish }, true));
+      toast(finish ? (paper ? "Auto-évaluation enregistrée." : "Évaluation terminée : la personne voit votre note.") : "Brouillon enregistré.");
     });
-  };
   return (
-    <Modal title={sheet ? `Modifier · ${sheet.titulaire === NO_HOLDER ? sheet.fonction : sheet.titulaire}` : "Nouvelle fiche"} onClose={onClose}>
-      <form className="entity-form" onSubmit={submit}>
-        {!sheet && (
-          <label>Partir d&apos;un modèle
-            <select {...form.bind("modele")}><option value="">Fiche vide</option>{data.modeles.map((item) => <option key={item.cle} value={item.cle}>{item.fonction}</option>)}</select>
-          </label>
-        )}
-        <label>Dossier du personnel (facultatif)
-          <select value={form.values.employeId} onChange={(event) => pickEmployee(event.target.value)}><option value="">Aucun</option>{data.employes.map((item) => <option key={item.id} value={item.id}>{item.nom} {item.prenom} · {item.fonction}</option>)}</select>
-        </label>
-        <label>Compte de connexion
-          <select {...form.bind("utilisateurId")}><option value="">Aucun : auto-évaluation sur papier</option>{data.utilisateurs.map((item) => <option key={item.id} value={item.id}>{[item.prenom, item.nom].filter(Boolean).join(" ")} · {item.email}</option>)}</select>
-          <small className="cell-detail">La personne s&apos;évalue elle-même en se connectant avec ce compte.</small>
-        </label>
-        <label>Nom<input required minLength={2} maxLength={120} {...form.bind("titulaire")} /></label>
-        <label>Fonction<input required={Boolean(sheet) || !form.values.modele} maxLength={120} {...form.bind("fonction")} /></label>
-        <label>Sous l&apos;autorité de<input maxLength={120} {...form.bind("superieur")} /></label>
+    <>
+      <p className="panel-subtitle">
+        {campaignTitle(record.campagne)} <CampaignBadge campaign={record.campagne} />{" "}
+        {paper
+          ? "Cette personne n'a pas de compte : recopiez ici les notes de sa fiche papier."
+          : record.employeLe
+            ? `Auto-évaluation envoyée le ${formatDate(record.employeLe)}${own === null ? "" : `, moyenne ${number(own)} / 10`}. À vous de noter.`
+            : canMark ? "La personne ne s'est pas évaluée à temps : vous pouvez noter." : "En attente de son auto-évaluation : vous pourrez noter ensuite."}
+      </p>
+      <MarksGrid sections={record.grille} marks={marks} onChange={editing ? setMarks : undefined} other={paper ? undefined : record.notesEmploye} otherLabel="Sa note" />
+      <div className="entity-form">
+        {!paper && record.commentaireEmploye && <p className="marks-other">Son commentaire : {record.commentaireEmploye}</p>}
+        {(editing || comment) && <label>{paper ? "Commentaire de la personne" : "Commentaire du responsable"}<textarea rows={3} maxLength={2000} disabled={!editing} value={comment} onChange={(event) => setComment(event.target.value)} /></label>}
+        {record.responsableLe && <p className="panel-subtitle">Terminée le {formatDate(record.responsableLe)} par {record.responsableParNom}.</p>}
         {action.error && <p className="form-error">{action.error}</p>}
-        <FormActions busy={action.busy} onCancel={onClose} label={sheet ? "Enregistrer" : "Créer la fiche"} />
-      </form>
-    </Modal>
+        <div className="form-actions">
+          <button type="button" className="secondary-button" onClick={() => void evaluationsPdf([record], !record.employeLe && !record.responsableLe).catch(failed)}><Printer size={15} aria-hidden="true" /> Imprimer</button>
+          {editing && <>
+            <button type="button" className="secondary-button" disabled={action.busy} onClick={() => void save(false)}>Enregistrer le brouillon</button>
+            <button type="button" className="primary-button compact" disabled={action.busy || missing > 0} onClick={() => void save(true)}>{missing ? `${missing} question(s) à noter` : paper ? "Valider l'auto-évaluation" : "Terminer l'évaluation"}</button>
+          </>}
+        </div>
+      </div>
+    </>
   );
 }
 
-function SheetDetail({ sheet, canEdit, onBack, onEdit, onSaved }: { sheet: StaffSheet; canEdit: boolean; onBack: () => void; onEdit: () => void; onSaved: (sheets: Sheets) => void }) {
-  const [kind, setKind] = useState<SheetKind>("poste");
-  const [draft, setDraft] = useState<Sheet["poste"] | null>(null);
+function EvaluationTab({ id, canEdit }: { id: string; canEdit: boolean }) {
+  const record = useLoad<EvaluationRecord>(`${BASE}/evaluations/${id}`);
+  const [version, setVersion] = useState(0);
+  if (!record.data) return record.error ? <p className="form-error">{record.error}</p> : <LoadingBlock />;
+  return <EvaluationEditor key={version} record={record.data} canEdit={canEdit} onChange={(next) => { record.setData(next); setVersion((current) => current + 1); }} />;
+}
+
+// ---------- Fiche d'une personne ----------
+
+function SheetTab({ member, kind, board, canEdit, running, onSaved, onDirty }: { member: Member; kind: SheetKind; board: Board; canEdit: boolean; running: boolean; onSaved: (board: Board) => void; onDirty: (dirty: boolean) => void }) {
+  const [draft, setDraftValue] = useState<Sheet["poste"] | null>(null);
+  const [superior, setSuperior] = useState(member.superieur ?? "");
+  const [model, setModel] = useState("");
   const action = useAction();
-  const open = async (next: SheetKind) => {
-    if (draft && !(await askConfirm({ title: "Abandonner les modifications ?", message: "Elles ne sont pas enregistrées.", confirmLabel: "Abandonner", danger: true }))) return;
-    setDraft(null);
-    setKind(next);
-  };
+  const setDraft = (next: Sheet["poste"] | null) => { setDraftValue(next); onDirty(next !== null); };
+  const save = (body: object, done: string) =>
+    action.run(async () => {
+      onSaved(await send<Board>(`${BASE}/fiches/${member.employeId}`, "PATCH", body, true));
+      setDraft(null);
+      toast(done);
+    });
   const submit = (event: FormEvent) => {
     event.preventDefault();
-    void action.run(async () => {
-      onSaved(await send<Sheets>(`${BASE}/fiches/${sheet.id}`, "PATCH", { [kind]: draft }, true));
-      setDraft(null);
-      toast("Fiche enregistrée.");
-    });
+    void save({ [kind]: draft, ...(kind === "poste" ? { superieur: superior } : {}) }, running ? "Enregistré. La campagne en cours suit la fiche." : "Enregistré.");
   };
+  if (draft)
+    return (
+      <form className="entity-form" onSubmit={submit}>
+        {kind === "poste" && <label>Sous l&apos;autorité de<input maxLength={120} value={superior} onChange={(event) => setSuperior(event.target.value)} /></label>}
+        <SectionsEditor sections={draft} onChange={setDraft} lineLabel={LINE_LABELS[kind]} detailLabel={kind === "objectifs" ? "Indicateur de réussite" : undefined} />
+        {action.error && <p className="form-error">{action.error}</p>}
+        <FormActions busy={action.busy} onCancel={() => setDraft(null)} />
+      </form>
+    );
   return (
     <>
-      <HubBack label="Fiches" onBack={onBack} />
-      <Panel
-        eyebrow={sheet.fonction}
-        title={sheet.titulaire === NO_HOLDER ? <Badge tone="wait">Personne à renseigner</Badge> : sheet.titulaire}
-        subtitle={`${sheet.superieur ? `Sous l'autorité de : ${sheet.superieur} · ` : ""}Modifiée le ${formatDate(sheet.modifieLe)} par ${sheet.modifieParNom}`}
-        actions={<>{canEdit && <button className="outline-button small" onClick={onEdit}><Pencil size={14} aria-hidden="true" /> Identité et compte</button>}<button className="outline-button small" onClick={() => void sheetsPdf([sheet], ["poste", "objectifs"]).catch(failed)}><Printer size={14} aria-hidden="true" /> Poste et objectifs</button></>}
-      >
-        <Tabs label="Fiche" value={kind} onChange={(next) => void open(next)} tabs={KINDS.map((item) => [item, SHEET_TITLES[item]] as [SheetKind, string])} />
-        {draft ? (
-          <form className="entity-form" onSubmit={submit}>
-            <SectionsEditor sections={draft} onChange={setDraft} lineLabel={LINE_LABELS[kind]} detailLabel={kind === "objectifs" ? "Indicateur de réussite" : undefined} />
-            {action.error && <p className="form-error">{action.error}</p>}
-            <FormActions busy={action.busy} onCancel={() => setDraft(null)} />
-          </form>
-        ) : (
-          <>
-            <SectionsView sections={sheet[kind]} />
-            <div className="form-actions">
-              <button type="button" className="secondary-button" onClick={() => void sheetsPdf([sheet], [kind]).catch(failed)}><Printer size={15} aria-hidden="true" /> Imprimer cette fiche</button>
-              {canEdit && <button type="button" className="primary-button compact" onClick={() => setDraft(sheet[kind])}><Pencil size={15} aria-hidden="true" /> Modifier les rubriques</button>}
-            </div>
-          </>
-        )}
+      {filled(member) === 0 && canEdit && (
+        <div className="sheet-start">
+          <span>Fiche vide. Partez d&apos;un modèle, puis modifiez-le :</span>
+          <select className="expense-select" aria-label="Modèle de fiche" value={model} onChange={(event) => setModel(event.target.value)}><option value="">Choisir un modèle</option>{board.modeles.map((item) => <option key={item.cle} value={item.cle}>{item.fonction}</option>)}</select>
+          <button type="button" className="outline-button small" disabled={!model || action.busy} onClick={() => void save({ modele: model }, "Modèle repris : relisez-le et modifiez-le.")}>Utiliser</button>
+        </div>
+      )}
+      {action.error && <p className="form-error">{action.error}</p>}
+      <SectionsView sections={member[kind]} />
+      <div className="form-actions">
+        <button type="button" className="secondary-button" disabled={!member[kind].length} onClick={() => void sheetsPdf([member], [kind]).catch(failed)}><Printer size={15} aria-hidden="true" /> Imprimer</button>
+        {canEdit && <button type="button" className="primary-button compact" onClick={() => setDraft(member[kind])}><Pencil size={15} aria-hidden="true" /> Modifier</button>}
+      </div>
+    </>
+  );
+}
+
+type PersonTab = SheetKind | "evaluation";
+
+function PersonPage({ member, evaluation, board, canEdit, running, onBack, onSaved }: { member: Member; evaluation: Summary | undefined; board: Board; canEdit: boolean; running: boolean; onBack: () => void; onSaved: (board: Board) => void }) {
+  const [tab, setTab] = useState<PersonTab>(evaluation ? "evaluation" : "poste");
+  const [dirty, setDirty] = useState(false);
+  const leave = async (next: () => void) => {
+    if (dirty && !(await askConfirm({ title: "Abandonner les modifications ?", message: "Elles ne sont pas enregistrées.", confirmLabel: "Abandonner", danger: true }))) return;
+    setDirty(false);
+    next();
+  };
+  const tabs: Array<[PersonTab, string]> = [...(evaluation ? ([["evaluation", "Évaluation"]] as Array<[PersonTab, string]>) : []), ...KINDS.map((kind) => [kind, SHEET_TITLES[kind]] as [PersonTab, string])];
+  return (
+    <>
+      <HubBack label="Évaluation du personnel" onBack={() => void leave(onBack)} />
+      <Panel eyebrow={member.fonction} title={member.titulaire} subtitle={member.compteLie ? undefined : "Sans compte : pour qu'elle s'évalue elle-même, liez son compte dans Personnel › sa fiche."}>
+        <Tabs label="Rubrique" value={tab} onChange={(next) => void leave(() => setTab(next))} tabs={tabs} />
+        {tab === "evaluation" && evaluation
+          ? <EvaluationTab id={evaluation.id} canEdit={canEdit} />
+          : tab !== "evaluation" && <SheetTab key={tab} member={member} kind={tab} board={board} canEdit={canEdit} running={running} onSaved={onSaved} onDirty={setDirty} />}
       </Panel>
     </>
   );
 }
 
-function SheetsPanel({ canEdit, refreshSignal }: { canEdit: boolean; refreshSignal: number }) {
-  const list = useLoad<Sheets>(`${BASE}/fiches`, refreshSignal);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [editing, setEditing] = useState<StaffSheet | "new" | null>(null);
-  const action = useAction();
-  const data = list.data;
-  if (!data) return list.error ? <p className="form-error">{list.error}</p> : <LoadingBlock />;
-  const account = (sheet: StaffSheet) => data.utilisateurs.find((item) => item.id === sheet.utilisateurId);
-  const opened = data.fiches.find((item) => item.id === openId);
-  const saved = (next: Sheets) => { list.setData(next); setEditing(null); };
-  const prepare = () => action.run(async () => { list.setData(await send<Sheets>(`${BASE}/fiches/initialiser`, "POST", {}, true)); toast("Les fiches par poste sont prêtes : indiquez la personne de chacune."); });
-  const remove = async (sheet: StaffSheet) => {
-    if (!(await askConfirm({ title: `Retirer la fiche ${sheet.titulaire === NO_HOLDER ? `« ${sheet.fonction} »` : `de ${sheet.titulaire}`} ?`, message: "Si cette personne a déjà été évaluée, ses évaluations passées restent consultables.", confirmLabel: "Retirer", danger: true }))) return;
-    void action.run(async () => list.setData(await send<Sheets>(`${BASE}/fiches/${sheet.id}`, "DELETE", undefined, true)));
-  };
-  return (
-    <>
-      {action.error && <p className="form-error">{action.error}</p>}
-      {opened ? (
-        <SheetDetail key={opened.id} sheet={opened} canEdit={canEdit} onBack={() => setOpenId(null)} onEdit={() => setEditing(opened)} onSaved={list.setData} />
-      ) : (
-        <Panel
-          eyebrow="Fiches"
-          title={`${data.fiches.length} fiche(s)`}
-          subtitle="Pour chacun : fiche de poste, fiche d'objectifs et grille de compétences. Les trois se complètent librement."
-          actions={<>
-            {data.fiches.length > 0 && <button className="outline-button small" onClick={() => void sheetsPdf(data.fiches, ["poste", "objectifs"]).catch(failed)}><Printer size={14} aria-hidden="true" /> Imprimer pour tous</button>}
-            {canEdit && <button className="primary-button compact" onClick={() => setEditing("new")}><Plus size={15} aria-hidden="true" /> Nouvelle fiche</button>}
-          </>}
-        >
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>Personne</th><th>Compte</th><th>Missions</th><th>Objectifs</th><th>Compétences</th><th /></tr></thead>
-              <tbody>
-                {data.fiches.map((sheet) => {
-                  const linked = account(sheet);
-                  return (
-                    <tr key={sheet.id}>
-                      <td className="strong-cell">{sheet.titulaire === NO_HOLDER ? <Badge tone="wait">À renseigner</Badge> : sheet.titulaire}<small className="cell-detail">{sheet.fonction}</small></td>
-                      <td>{linked ? [linked.prenom, linked.nom].filter(Boolean).join(" ") : <Badge tone="wait">Sans compte</Badge>}</td>
-                      {KINDS.map((kind) => <td key={kind}>{sheet[kind].reduce((total, section) => total + section.lignes.length, 0)}</td>)}
-                      <td className="action-group">
-                        <button className="row-action" onClick={() => setOpenId(sheet.id)}>Ouvrir</button>
-                        <button className="row-action" onClick={() => void sheetsPdf([sheet], ["poste", "objectifs"]).catch(failed)}>PDF</button>
-                        {canEdit && <button className="row-action icon-action danger-row-action" title="Retirer" aria-label={`Retirer la fiche de ${sheet.titulaire}`} disabled={action.busy} onClick={() => void remove(sheet)}><Trash2 size={15} aria-hidden="true" /></button>}
-                      </td>
-                    </tr>
-                  );
-                })}
-                {!data.fiches.length && <Empty columns={6}>Aucune fiche pour l&apos;instant.</Empty>}
-              </tbody>
-            </table>
-          </div>
-          {!data.fiches.length && canEdit && (
-            <div className="form-actions"><button className="primary-button compact" disabled={action.busy} onClick={() => void prepare()}>Préparer les fiches par poste</button></div>
-          )}
-        </Panel>
-      )}
-      {editing && <IdentityForm sheet={editing === "new" ? null : editing} data={data} onClose={() => setEditing(null)} onSaved={saved} />}
-    </>
-  );
-}
+// ---------- Campagne ----------
 
-// ---------- Campagnes ----------
-
-function CampaignForm({ campaign, onClose, onSaved }: { campaign: FullCampaign | null; onClose: () => void; onSaved: (list: FullCampaign[]) => void }) {
-  const form = useForm({ periode: campaign?.periode ?? (new Date().getMonth() >= 2 && new Date().getMonth() <= 7 ? "MI_ANNEE" : "FIN_ANNEE"), annee: String(campaign?.annee ?? new Date().getFullYear()), dateDebut: campaign?.dateDebut.slice(0, 10) ?? today(), dateFin: campaign?.dateFin.slice(0, 10) ?? "" });
+function CampaignForm({ campaign, onClose, onSaved }: { campaign: FullCampaign | null; onClose: () => void; onSaved: (board: Board) => void }) {
+  const month = new Date().getMonth();
+  const form = useForm({ periode: campaign?.periode ?? (month >= 2 && month <= 7 ? "MI_ANNEE" : "FIN_ANNEE"), annee: String(campaign?.annee ?? new Date().getFullYear()), dateDebut: campaign?.dateDebut.slice(0, 10) ?? today(), dateFin: campaign?.dateFin.slice(0, 10) ?? "" });
   const action = useAction();
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void action.run(async () => {
       const { dateDebut, dateFin } = form.values;
-      onSaved(await send<FullCampaign[]>(campaign ? `${BASE}/campagnes/${campaign.id}` : `${BASE}/campagnes`, campaign ? "PATCH" : "POST", campaign ? { dateDebut, dateFin } : form.values, true));
+      onSaved(await send<Board>(campaign ? `${BASE}/campagnes/${campaign.id}` : `${BASE}/campagnes`, campaign ? "PATCH" : "POST", campaign ? { dateDebut, dateFin } : form.values, true));
       toast(campaign ? "Dates enregistrées." : "Campagne ouverte.");
     });
   };
@@ -204,7 +171,7 @@ function CampaignForm({ campaign, onClose, onSaved }: { campaign: FullCampaign |
           <label>Date de début<input required type="date" {...form.bind("dateDebut")} /></label>
           <label>Date de fin<input required type="date" min={form.values.dateDebut} {...form.bind("dateFin")} /></label>
         </div>
-        <p className="panel-subtitle">Entre ces deux dates comprises, chacun remplit son auto-évaluation. Ensuite, elle se ferme toute seule.</p>
+        <p className="panel-subtitle">Entre ces dates, chacun remplit son auto-évaluation. Elle se ferme ensuite toute seule.</p>
         {action.error && <p className="form-error">{action.error}</p>}
         <FormActions busy={action.busy} onCancel={onClose} label={campaign ? "Enregistrer" : "Ouvrir la campagne"} />
       </form>
@@ -212,163 +179,85 @@ function CampaignForm({ campaign, onClose, onSaved }: { campaign: FullCampaign |
   );
 }
 
-function EvaluationEditor({ record, canEdit, onChange }: { record: EvaluationRecord; canEdit: boolean; onChange: (record: EvaluationRecord) => void }) {
-  const closed = record.campagne.etat === "CLOTUREE";
-  // Sans compte, l'auto-évaluation se fait sur papier et se recopie ici.
-  const paper = !record.compteLie && !record.employeLe && record.campagne.etat === "EN_COURS";
-  const canMark = canEdit && !closed && (record.employeLe !== null || record.campagne.etat === "TERMINEE");
-  const editing = canEdit && (paper || canMark);
-  const [marks, setMarks] = useState(paper ? record.notesEmploye : record.notesResponsable);
-  const [comment, setComment] = useState((paper ? record.commentaireEmploye : record.commentaireResponsable) ?? "");
-  const [grid, setGrid] = useState<EvaluationRecord["grille"] | null>(null);
-  const action = useAction();
-  const missing = missingMarks(marks, record.grille);
-  const save = (finish: boolean) =>
-    action.run(async () => {
-      onChange(await send<EvaluationRecord>(`${BASE}/evaluations/${record.id}/${paper ? "fiche-papier" : "responsable"}`, "PUT", { notes: marks, commentaire: comment, terminer: finish }, true));
-      toast(finish ? (paper ? "Auto-évaluation enregistrée." : "Évaluation terminée : la personne voit votre note.") : "Brouillon enregistré.");
-    });
-  const saveGrid = (event: FormEvent) => {
-    event.preventDefault();
-    void action.run(async () => {
-      onChange(await send<EvaluationRecord>(`${BASE}/evaluations/${record.id}/grille`, "PUT", { grille: grid }, true));
-      toast("Grille enregistrée pour cette personne.");
-    });
-  };
-  const own = average(record.notesEmploye, record.grille);
-  return (
-    <Panel
-      eyebrow={campaignTitle(record.campagne)}
-      title={<>{record.titulaire} <CampaignBadge campaign={record.campagne} /></>}
-      subtitle={
-        paper ? "Cette personne n'a pas de compte : recopiez les notes de sa fiche papier."
-          : record.employeLe ? `${record.fonction} · auto-évaluation envoyée le ${formatDate(record.employeLe)}${own === null ? "" : ` · sa moyenne : ${number(own)} / 10`}`
-            : `${record.fonction} · auto-évaluation pas encore envoyée`
-      }
-      actions={<>
-        {canEdit && !closed && !grid && <button className="outline-button small" onClick={() => setGrid(record.grille)}><Pencil size={14} aria-hidden="true" /> Ajouter des questions</button>}
-        <button className="outline-button small" onClick={() => void evaluationsPdf([record], true).catch(failed)}><Printer size={14} aria-hidden="true" /> Vierge</button>
-        <button className="outline-button small" disabled={!record.employeLe && !record.responsableLe} onClick={() => void evaluationsPdf([record], false).catch(failed)}><Printer size={14} aria-hidden="true" /> Remplie</button>
-      </>}
-    >
-      {grid ? (
-        <form className="entity-form" onSubmit={saveGrid}>
-          <p className="panel-subtitle">Ces changements ne concernent que cette personne, dans cette campagne. Une question ajoutée rouvre son auto-évaluation : elle devra la noter.</p>
-          <SectionsEditor sections={grid} onChange={setGrid} lineLabel="Question" />
-          {action.error && <p className="form-error">{action.error}</p>}
-          <FormActions busy={action.busy} onCancel={() => setGrid(null)} label="Enregistrer la grille" />
-        </form>
-      ) : (
-        <>
-          <MarksGrid sections={record.grille} marks={marks} onChange={editing ? setMarks : undefined} other={paper ? undefined : record.notesEmploye} otherLabel="Sa note" />
-          <div className="entity-form">
-            {!paper && record.commentaireEmploye && <p className="marks-other">Son commentaire : {record.commentaireEmploye}</p>}
-            {(editing || comment) && <label>{paper ? "Commentaire de la personne" : "Commentaire du responsable"}<textarea rows={3} maxLength={2000} disabled={!editing} value={comment} onChange={(event) => setComment(event.target.value)} /></label>}
-            {record.responsableLe && <p className="panel-subtitle">Évaluation terminée le {formatDate(record.responsableLe)} par {record.responsableParNom}.</p>}
-            {action.error && <p className="form-error">{action.error}</p>}
-            {editing && (
-              <div className="form-actions">
-                <button type="button" className="secondary-button" disabled={action.busy} onClick={() => void save(false)}>Enregistrer le brouillon</button>
-                <button type="button" className="primary-button compact" disabled={action.busy || missing > 0} title={missing ? `${missing} question(s) sans note` : undefined} onClick={() => void save(true)}>{missing ? `${missing} question(s) à noter` : paper ? "Valider l'auto-évaluation" : "Terminer l'évaluation"}</button>
-              </div>
-            )}
-          </div>
-        </>
-      )}
-    </Panel>
-  );
-}
-
-function EvaluationDetail({ id, canEdit, onBack }: { id: string; canEdit: boolean; onBack: () => void }) {
-  const record = useLoad<EvaluationRecord>(`${BASE}/evaluations/${id}`);
-  const [version, setVersion] = useState(0);
-  return (
-    <>
-      <HubBack label="Campagnes" onBack={onBack} />
-      {record.error && <p className="form-error">{record.error}</p>}
-      {!record.data && !record.error && <LoadingBlock />}
-      {record.data && <EvaluationEditor key={version} record={record.data} canEdit={canEdit} onChange={(next) => { record.setData(next); setVersion((current) => current + 1); }} />}
-    </>
-  );
-}
-
-function CampaignsPanel({ canEdit, refreshSignal }: { canEdit: boolean; refreshSignal: number }) {
-  const list = useLoad<FullCampaign[]>(`${BASE}/campagnes`, refreshSignal);
+// Le personnel, sa fiche et son évaluation : tout sur une seule liste.
+export function StaffEvaluationPage({ user, refreshSignal }: { user: User | null; refreshSignal: number }) {
+  const list = useLoad<Board>(BASE, refreshSignal);
   const [openId, setOpenId] = useState<string | null>(null);
+  const [campaignId, setCampaignId] = useState("");
   const [editing, setEditing] = useState<FullCampaign | "new" | null>(null);
   const action = useAction();
-  if (openId) return <EvaluationDetail id={openId} canEdit={canEdit} onBack={() => { setOpenId(null); list.reload(); }} />;
-  const post = (campaign: FullCampaign, path: string, done: string) =>
-    action.run(async () => { list.setData(await send<FullCampaign[]>(`${BASE}/campagnes/${campaign.id}/${path}`, "POST", {}, true)); toast(done); });
-  const close = async (campaign: FullCampaign) => {
-    const waiting = campaign.evaluations.filter((item) => !item.responsableLe).length;
-    if (!(await askConfirm({ title: `Clôturer « ${campaignTitle(campaign)} » ?`, message: waiting ? `${waiting} évaluation(s) ne sont pas terminées. Plus aucune note ne pourra changer.` : "Plus aucune note ne pourra changer.", confirmLabel: "Clôturer", danger: true }))) return;
-    void post(campaign, "cloturer", "Campagne clôturée.");
-  };
-  const printAll = (campaign: FullCampaign, blank: boolean) =>
+  const canEdit = hasAccess(user, "evaluations", "edit");
+  const board = list.data;
+  const campaign = board?.campagnes.find((item) => item.id === campaignId) ?? board?.campagnes[0];
+  const evaluationOf = (employeId: string) => campaign?.evaluations.find((item) => item.employeId === employeId);
+  const opened = board?.personnel.find((item) => item.employeId === openId);
+  const ready = board?.personnel.filter((item) => filled(item) > 0) ?? [];
+  const active = campaign && campaign.etat !== "CLOTUREE";
+  const printSheets = () => void sheetsPdf(ready, ["poste", "objectifs"]).catch(failed);
+  const printEvaluations = (from: FullCampaign) =>
     void printTask("Préparation des évaluations…", async () => {
-      const records = await apiFetch<EvaluationRecord[]>(`${BASE}/campagnes/${campaign.id}/evaluations`, { skipCache: true });
-      const kept = blank ? records : records.filter((item) => item.employeLe || item.responsableLe);
-      if (!kept.length) throw new Error("Aucune évaluation remplie pour l'instant.");
-      await evaluationsPdf(kept, blank);
+      await evaluationsPdf(await apiFetch<EvaluationRecord[]>(`${BASE}/campagnes/${from.id}/evaluations`, { skipCache: true }), "auto");
     }).catch(failed);
+  const toggle = async (target: FullCampaign) => {
+    const closing = target.etat !== "CLOTUREE";
+    const waiting = target.evaluations.filter((item) => !item.responsableLe).length;
+    if (closing && !(await askConfirm({ title: `Clôturer « ${campaignTitle(target)} » ?`, message: waiting ? `${waiting} évaluation(s) ne sont pas terminées. Plus aucune note ne pourra changer.` : "Plus aucune note ne pourra changer.", confirmLabel: "Clôturer", danger: true }))) return;
+    void action.run(async () => list.setData(await send<Board>(`${BASE}/campagnes/${target.id}/${closing ? "cloturer" : "rouvrir"}`, "POST", {}, true)));
+  };
+  if (board && opened)
+    return (
+      <div className="content-scroll">
+        <PersonPage key={opened.employeId} member={opened} evaluation={evaluationOf(opened.employeId)} board={board} canEdit={canEdit} running={Boolean(campaign && ["A_VENIR", "EN_COURS"].includes(campaign.etat))} onBack={() => { setOpenId(null); list.reload(); }} onSaved={list.setData} />
+      </div>
+    );
   return (
-    <>
+    <div className="content-scroll">
+      <PageIntro eyebrow="Ressources humaines" title="Évaluation du personnel" text="Ouvrez une personne pour remplir sa fiche de poste, ses objectifs et ses questions, ou pour la noter pendant une campagne.">
+        {canEdit && !active && board && <button className="primary-button compact" disabled={!ready.length} title={ready.length ? undefined : "Remplissez d'abord une fiche"} onClick={() => setEditing("new")}>Ouvrir une campagne</button>}
+      </PageIntro>
       {(list.error || action.error) && <p className="form-error">{action.error || list.error}</p>}
-      {canEdit && <div className="report-toolbar"><button className="primary-button compact" onClick={() => setEditing("new")}><Plus size={15} aria-hidden="true" /> Ouvrir une campagne</button></div>}
-      {!list.data && !list.error && <LoadingBlock />}
-      {list.data && !list.data.length && <Panel title="Aucune campagne"><p className="empty-state">Ouvrez une campagne en milieu et en fin d&apos;année : chacun pourra alors s&apos;évaluer.</p></Panel>}
-      {list.data?.map((campaign) => (
+      {!board && !list.error && <LoadingBlock />}
+      {board && campaign && (
         <Panel
-          key={campaign.id}
-          eyebrow={`Du ${formatDate(campaign.dateDebut)} au ${formatDate(campaign.dateFin)}`}
+          eyebrow="Campagne"
           title={<>{campaignTitle(campaign)} <CampaignBadge campaign={campaign} /></>}
-          subtitle={`${campaign.evaluations.filter((item) => item.employeLe).length} auto-évaluation(s) reçue(s) et ${campaign.evaluations.filter((item) => item.responsableLe).length} évaluation(s) terminée(s) sur ${campaign.evaluations.length}`}
+          subtitle={`Du ${formatDate(campaign.dateDebut)} au ${formatDate(campaign.dateFin)} · ${campaign.evaluations.filter((item) => item.employeLe).length} auto-évaluation(s) reçue(s), ${campaign.evaluations.filter((item) => item.responsableLe).length} terminée(s) sur ${campaign.evaluations.length}`}
           actions={<>
-            <button className="outline-button small" onClick={() => printAll(campaign, true)}><Printer size={14} aria-hidden="true" /> Grilles vierges</button>
-            <button className="outline-button small" onClick={() => printAll(campaign, false)}><Printer size={14} aria-hidden="true" /> Grilles remplies</button>
-            {canEdit && campaign.statut !== "CLOTUREE" && <>
-              <button className="outline-button small" onClick={() => setEditing(campaign)}>Dates</button>
-              <button className="outline-button small" disabled={action.busy} title="Ajoute à la campagne les personnes dont la fiche a été créée depuis" onClick={() => void post(campaign, "completer", "Les nouvelles fiches ont rejoint la campagne.")}>Ajouter les nouveaux</button>
-              <button className="outline-button small" disabled={action.busy} onClick={() => void close(campaign)}>Clôturer</button>
-            </>}
-            {canEdit && campaign.statut === "CLOTUREE" && <button className="outline-button small" disabled={action.busy} onClick={() => void post(campaign, "rouvrir", "Campagne rouverte.")}>Rouvrir</button>}
+            {board.campagnes.length > 1 && <select className="expense-select" aria-label="Campagne affichée" value={campaign.id} onChange={(event) => setCampaignId(event.target.value)}>{board.campagnes.map((item) => <option key={item.id} value={item.id}>{campaignTitle(item)}</option>)}</select>}
+            <button className="outline-button small" onClick={() => printEvaluations(campaign)}><Printer size={14} aria-hidden="true" /> Imprimer les évaluations</button>
+            {canEdit && active && <button className="outline-button small" onClick={() => setEditing(campaign)}>Dates</button>}
+            {canEdit && <button className="outline-button small" disabled={action.busy} onClick={() => void toggle(campaign)}>{active ? "Clôturer" : "Rouvrir"}</button>}
           </>}
-        >
+        >{null}</Panel>
+      )}
+      {board && (
+        <Panel eyebrow="Personnel" title={`${board.personnel.length} personne(s)`} subtitle="Le personnel actif enregistré dans Personnel, hors vacataires." actions={ready.length ? <button className="outline-button small" onClick={printSheets}><Printer size={14} aria-hidden="true" /> Imprimer les fiches</button> : undefined}>
           <div className="table-wrap">
             <table>
-              <thead><tr><th>Personne</th><th>Questions</th><th>Auto-évaluation</th><th>Responsable</th><th /></tr></thead>
+              <thead><tr><th>Personne</th><th>Fiches</th>{campaign && <><th>Auto-évaluation</th><th>Responsable</th></>}<th /></tr></thead>
               <tbody>
-                {campaign.evaluations.map((item) => (
-                  <tr key={item.id}>
-                    <td className="strong-cell">{item.titulaire}<small className="cell-detail">{item.fonction}{item.compteLie ? "" : " · sans compte"}</small></td>
-                    <td>{item.questions}</td>
-                    <td>{item.employeLe ? <Badge tone="ok">{number(item.moyenneEmploye)} / 10</Badge> : <Badge tone="wait">En attente</Badge>}</td>
-                    <td>{item.responsableLe ? <Badge tone="ok">{number(item.moyenneResponsable)} / 10</Badge> : <Badge tone={item.employeLe ? "bad" : "off"}>{item.employeLe ? "À noter" : "En attente"}</Badge>}</td>
-                    <td className="action-group"><button className="row-action" onClick={() => setOpenId(item.id)}>Ouvrir</button></td>
-                  </tr>
-                ))}
+                {board.personnel.map((member) => {
+                  const done = filled(member);
+                  const evaluation = evaluationOf(member.employeId);
+                  return (
+                    <tr key={member.employeId}>
+                      <td className="strong-cell">{member.titulaire}<small className="cell-detail">{member.fonction}</small></td>
+                      <td>{done === 3 ? <Badge tone="ok">Remplies</Badge> : <Badge tone="wait">{done ? `${done} sur 3` : "À remplir"}</Badge>}</td>
+                      {campaign && <>
+                        <td>{!evaluation ? "—" : evaluation.employeLe ? <Badge tone="ok">{number(evaluation.moyenneEmploye)} / 10</Badge> : <Badge tone="wait">En attente</Badge>}</td>
+                        <td>{!evaluation ? "—" : evaluation.responsableLe ? <Badge tone="ok">{number(evaluation.moyenneResponsable)} / 10</Badge> : evaluation.employeLe ? <Badge tone="bad">À noter</Badge> : "—"}</td>
+                      </>}
+                      <td className="action-group"><button className="row-action" onClick={() => setOpenId(member.employeId)}>Ouvrir</button></td>
+                    </tr>
+                  );
+                })}
+                {!board.personnel.length && <Empty columns={campaign ? 5 : 3}>Aucun personnel actif. Ajoutez-le dans Personnel.</Empty>}
               </tbody>
             </table>
           </div>
         </Panel>
-      ))}
-      {editing && <CampaignForm campaign={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(next) => { list.setData(next); setEditing(null); }} />}
-    </>
-  );
-}
-
-type Tab = "fiches" | "campagnes";
-
-// Fiches de poste et d'objectifs du personnel, et campagnes d'évaluation.
-export function StaffEvaluationPage({ user, refreshSignal }: { user: User | null; refreshSignal: number }) {
-  const [tab, setTab] = useState<Tab>("fiches");
-  const canEdit = hasAccess(user, "evaluations", "edit");
-  return (
-    <div className="content-scroll">
-      <PageIntro eyebrow="Ressources humaines" title="Évaluation du personnel" text="Les fiches de poste et d'objectifs de chacun, puis deux campagnes par an : la personne se note de 1 à 10, le responsable donne sa note et son commentaire." />
-      <Tabs label="Rubrique" value={tab} onChange={setTab} tabs={[["fiches", "Fiches"], ["campagnes", "Campagnes d'évaluation"]]} />
-      {tab === "fiches" ? <SheetsPanel canEdit={canEdit} refreshSignal={refreshSignal} /> : <CampaignsPanel canEdit={canEdit} refreshSignal={refreshSignal} />}
+      )}
+      {editing && <CampaignForm campaign={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(next) => { list.setData(next); setCampaignId(""); setEditing(null); }} />}
     </div>
   );
 }

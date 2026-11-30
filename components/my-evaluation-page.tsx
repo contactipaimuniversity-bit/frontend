@@ -68,7 +68,7 @@ export function MyEvaluationPage({ refreshSignal }: { refreshSignal: number }) {
       <PageIntro eyebrow="Mon espace" title="Mon évaluation" text="Votre fiche de poste, vos objectifs et votre évaluation. Vous êtes la seule personne à voir cette page, avec votre responsable." />
       {mine.error && <p className="form-error">{mine.error}</p>}
       {!mine.data && !mine.error && <LoadingBlock />}
-      {mine.data && !sheet && <Panel title="Aucune fiche à votre nom"><p className="empty-state">Votre responsable n&apos;a pas encore rattaché de fiche à votre compte.</p></Panel>}
+      {mine.data && !sheet && <Panel title="Aucune fiche à votre nom"><p className="empty-state">Votre compte n&apos;est pas lié à votre dossier du personnel, ou votre fiche n&apos;est pas encore remplie. Voyez avec votre responsable.</p></Panel>}
       {sheet && mine.data && (
         <>
           <Tabs label="Rubrique" value={tab} onChange={setTab} tabs={[["evaluation", "Évaluation"], ["poste", "Fiche de poste"], ["objectifs", "Fiche d'objectifs"]]} />
