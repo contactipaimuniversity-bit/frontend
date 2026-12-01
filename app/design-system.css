@@ -1481,3 +1481,5 @@ button.payment-alert { cursor: pointer; }
 .unpaid-count { color: #991b1b; background: #fee2e2; }
 .sheet-start { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; padding: 13px 16px; border: 1px solid var(--line); border-radius: var(--radius-sm); font-size: var(--text-base); }
 .monthly-payments tr.is-unpaid .status { color: #991b1b; background: #fee2e2; border-color: #f0a6a6; }
+.monthly-payments th, .monthly-payments td { padding-left: 10px; padding-right: 10px; }
+.monthly-payments td:nth-child(2) { max-width: 190px; white-space: normal; }
