@@ -7,7 +7,8 @@ import { Badge, FormActions, Modal, PageIntro, messageOf, send, today, useAction
 import { hasAccess } from "@/lib/access";
 import { type Cell, type SheetColumn, officeLogo, saveOffice, xlsxFile } from "@/lib/office-docs";
 import { tablePdf } from "@/lib/pdf-docs";
-import { PAYMENT_MODE_LABELS, User, formatDate, formatMoney } from "@/lib/types";
+import { navigateTo, pathForView } from "@/lib/routes";
+import { PAYMENT_MODE_LABELS, User, ViewName, formatDate, formatMoney } from "@/lib/types";
 
 type Operation = { id: string; date: string; sens: "ENTREE" | "SORTIE"; nature: string; libelle: string; detail: string | null; mode: string | null; reference: string | null; parNom: string | null; montant: number; aConfirmer: boolean; nonRecu: boolean };
 type Journal = {
@@ -19,8 +20,9 @@ type Journal = {
   soldeFin: number | null;
   depart: { date: string; caisse: number; autres: number; saisiParNom: string } | null;
   aConfirmer: number;
-  depensesNonPayees: { nombre: number; aValider: number; montant: number };
+  depensesNonPayees: { nombre: number; aValider: number; montant: number; liste: Unpaid[] };
 };
+type Unpaid = { id: string; numero: string; objet: string; statut: string; categorie: string; livraisonRequise: boolean; demandeParNom: string; date: string; montant: number; reste: number };
 type Scale = "jour" | "semaine" | "mois" | "annee";
 
 const SCALES: Array<[Scale, string]> = [["jour", "Jour"], ["semaine", "Semaine"], ["mois", "Mois"], ["annee", "Année"]];
@@ -52,6 +54,45 @@ function step(scale: Scale, date: string, by: number) {
   if (scale === "annee") return `${day.getFullYear() + by}-01-01`;
   return iso(day);
 }
+// Où en est une dépense, et l'écran où on la fait avancer.
+const UNPAID_STEPS: Record<string, [string, ViewName]> = {
+  SOUMISE: ["À valider", "Validation des dépenses"],
+  VALIDATION_FINALE: ["À valider (validation finale)", "Validation des dépenses"],
+  VALIDEE: ["Validée · à réceptionner ou facturer", "Exécution des dépenses"],
+  RECEPTIONNEE: ["Livrée · à facturer", "Exécution des dépenses"],
+  FACTUREE: ["Facturée · à payer", "Exécution des dépenses"],
+  PAYEE_PARTIELLEMENT: ["Payée en partie", "Exécution des dépenses"],
+};
+
+// Les dépenses demandées mais pas encore payées, d'un clic depuis l'alerte.
+function UnpaidExpenses({ items, total, onClose }: { items: Unpaid[]; total: number; onClose: () => void }) {
+  return (
+    <Modal wide title={`${items.length} dépense(s) pas encore payée(s) · ${formatMoney(total)}`} onClose={onClose}>
+      <p className="panel-subtitle">Elles entreront dans les dépenses du journal une fois payées. « Ouvrir » mène à l&apos;écran où on la fait avancer.</p>
+      <div className="table-wrap">
+        <table>
+          <thead><tr><th>N°</th><th>Objet</th><th>Demandée</th><th>Où elle en est</th><th className="ledger-amount">Reste à payer</th><th /></tr></thead>
+          <tbody>
+            {items.map((item) => {
+              const [step, view] = UNPAID_STEPS[item.statut] ?? [item.statut, "États de besoin" as ViewName];
+              return (
+                <tr key={item.id}>
+                  <td>{item.numero}</td>
+                  <td className="strong-cell">{item.objet}<small className="cell-detail">{item.categorie}</small></td>
+                  <td>{formatDate(item.date)}<small className="cell-detail">par {item.demandeParNom}</small></td>
+                  <td><Badge tone={view === "Validation des dépenses" ? "wait" : "run"}>{step}</Badge></td>
+                  <td className="ledger-amount strong-cell">{formatMoney(item.reste)}</td>
+                  <td className="action-group"><button className="row-action" onClick={() => navigateTo(`${pathForView(view)}?depense=${encodeURIComponent(item.id)}`)}>Ouvrir</button></td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Modal>
+  );
+}
+
 const modeLabel = (mode: string | null) => (mode ? PAYMENT_MODE_LABELS[mode] ?? mode : "—");
 
 // L'argent au départ : le journal reporte les soldes à partir de lui.
@@ -114,6 +155,7 @@ export function MoneyJournalPage({ user, refreshSignal }: { user: User | null; r
   const [cash, setCash] = useState(false);
   const [opening, setOpening] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [unpaidOpen, setUnpaidOpen] = useState(false);
   const { debut, fin, label } = period(scale, date);
   const journal = useLoad<Journal>(`/rapports/journal-operations?debut=${debut}&fin=${fin}${cash ? "&especes=1" : ""}`, refreshSignal);
   const data = journal.data;
@@ -218,14 +260,15 @@ export function MoneyJournalPage({ user, refreshSignal }: { user: User | null; r
         {data?.depart && data.report !== null && <p className="panel-subtitle">Calculé à partir du solde de départ du {formatDate(data.depart.date)}.{data.aConfirmer ? ` Dont ${formatMoney(data.aConfirmer)} d'encaissements à confirmer par les finances.` : ""}</p>}
       </div>
       {Boolean(data?.depensesNonPayees.nombre) && data && (
-        <p className="payment-alert" role="status">
-          {data.depensesNonPayees.nombre} dépense(s) demandée(s), {formatMoney(data.depensesNonPayees.montant)}, ne sont pas encore payées{data.depensesNonPayees.aValider ? ` (${data.depensesNonPayees.aValider} à valider)` : ""}. Elles entreront dans les dépenses une fois payées.
-        </p>
+        <button type="button" className="payment-alert" onClick={() => setUnpaidOpen(true)}>
+          {data.depensesNonPayees.nombre} dépense(s) demandée(s), {formatMoney(data.depensesNonPayees.montant)}, ne sont pas encore payées{data.depensesNonPayees.aValider ? ` (${data.depensesNonPayees.aValider} à valider)` : ""}. Elles entreront dans les dépenses une fois payées. <b>Voir la liste</b>
+        </button>
       )}
       <div className="ledger">
         <Side title="Entrées" tone="in" items={entries} total={data?.totalEntrees ?? 0} />
         <Side title="Dépenses" tone="out" items={expenses} total={data?.totalSorties ?? 0} />
       </div>
+      {unpaidOpen && data && <UnpaidExpenses items={data.depensesNonPayees.liste} total={data.depensesNonPayees.montant} onClose={() => setUnpaidOpen(false)} />}
       {opening && <OpeningForm current={data?.depart ?? null} onClose={() => setOpening(false)} onSaved={() => { setOpening(false); journal.reload(); }} />}
     </div>
   );
