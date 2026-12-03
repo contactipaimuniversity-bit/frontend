@@ -623,8 +623,8 @@ export default function Home() {
         <StaffEvaluationPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Mon évaluation" ? (
         <MyEvaluationPage refreshSignal={refreshKey} />
-      ) : activeView === "Journal des entrées et sorties" ? (
-        <MoneyJournalPage refreshSignal={refreshKey} />
+      ) : activeView === "Journal des entrées et dépenses" ? (
+        <MoneyJournalPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Comptabilité" ? (
         <AccountingPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Sauvegardes" ? (

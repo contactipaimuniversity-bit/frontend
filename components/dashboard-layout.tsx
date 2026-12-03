@@ -107,7 +107,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
     items: [
       { label: "Paiements", icon: "payments" },
       { label: "Validation des encaissements", icon: "handover" },
-      { label: "Journal des entrées et sorties", icon: "moneyJournal" },
+      { label: "Journal des entrées et dépenses", icon: "moneyJournal" },
       { label: "États de besoin", icon: "expenses", title: "Dépenses", views: EXPENSE_VIEWS },
       { label: "Budget", icon: "budget" },
       { label: "Comptabilité", icon: "accounting" },

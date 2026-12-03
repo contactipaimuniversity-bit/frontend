@@ -86,7 +86,7 @@ export const VIEW_ACCESS: Partial<Record<ViewName, AccessArea | AccessArea[]>> =
   "Site vitrine": "website",
   // « Mon évaluation » est ouverte à tous : chacun n'y voit que sa fiche.
   "Évaluation du personnel": "evaluations",
-  "Journal des entrées et sorties": ["accounting", "payment-validation"],
+  "Journal des entrées et dépenses": ["accounting", "payment-validation"],
   Comptabilité: "accounting",
   "Tableau de bord académique": ["academics", "teaching", "grades", "deliberations", "academic-stats"],
   "Structure académique": "academics",

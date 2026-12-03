@@ -40,7 +40,7 @@ export const MANUALS: Record<ManualSection, Manual> = {
       { view: "Validation des dépenses", role: "Les responsables acceptent ou refusent les états de besoin. La validation finale émet le bon de commande." },
       { view: "Exécution des dépenses", role: "Après validation : réception de la livraison, saisie de la facture, puis paiement du fournisseur." },
       { view: "Budget", role: "Le budget voté par catégorie, comparé à ce qui est réservé, engagé et réellement payé." },
-      { view: "Journal des entrées et sorties", role: "Tout l'argent entré et sorti, pour un jour ou un mois, avec les totaux." },
+      { view: "Journal des entrées et dépenses", role: "Tout l'argent entré et sorti, pour un jour ou un mois, avec les totaux." },
       { view: "Comptabilité", role: "Le journal, la balance, le grand livre et les états financiers. Les écritures se créent seules à partir des opérations." },
       { view: "Paramètres finances", role: "Les règles du circuit (seuil, budget bloquant), les catégories, les fournisseurs et les exercices." },
     ],

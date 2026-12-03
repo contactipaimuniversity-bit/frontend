@@ -135,7 +135,7 @@ export async function tablePdf(options: { title: string; subtitle: string; colum
     }
     if (rowIndex % 2) pdf.setFillColor(244, 247, 252).rect(x, y, total, rowHeight, "F");
     // Une ligne de total ressort en gras.
-    pdf.setFont("helvetica", row.includes("TOTAL") ? "bold" : "normal");
+    pdf.setFont("helvetica", row.some((cell) => /^(TOTAL|SOLDE)/.test(String(cell ?? ""))) ? "bold" : "normal");
     let left = x;
     cells.forEach((lines, index) => {
       pdf.text(lines, position(columns[index], left), y + 4, { align: columns[index].align ?? "left" });

@@ -331,20 +331,23 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
     tips: ["Rien n'est transmis à votre responsable tant que vous n'avez pas envoyé."],
     faq: [{ question: "Aucune fiche à mon nom, que faire ?", answer: "Demandez à un administrateur de lier votre compte dans Personnel, et à votre responsable de remplir votre fiche." }],
   },
-  "Journal des entrées et sorties": {
-    summary: "Toutes les opérations d'argent, entrées et sorties, pour un jour ou un mois.",
-    purpose: ["Voir au même endroit inscriptions, scolarité, dépenses, salaires et remboursements.", "Lire le total des entrées, le total des sorties et la différence."],
+  "Journal des entrées et dépenses": {
+    summary: "L'argent qui entre à gauche, celui qui sort à droite, et le solde, pour un jour, une semaine, un mois ou une année.",
+    purpose: ["Voir au même endroit inscriptions, scolarité, dépenses payées, salaires et remboursements.", "Suivre le solde : solde au début + entrées − dépenses = solde à la fin.", "Tenir le brouillard de caisse : vue Jour, « Espèces seulement »."],
     steps: [
-      { title: "Choisir la période", detail: "« Un jour » ou « Un mois », puis la date. Les flèches passent à la période voisine." },
-      { title: "Filtrer et imprimer", detail: "Affichez seulement les entrées ou les sorties, puis « Imprimer »." },
+      { title: "Saisir le solde de départ (une seule fois)", detail: "« Solde de départ » : la date, l'argent en caisse et l'argent en banque et mobile money ce matin-là. Les soldes de toutes les périodes suivantes en partent." },
+      { title: "Choisir la période", detail: "Jour, Semaine (du lundi au dimanche), Mois ou Année, puis un jour de la période. Les flèches passent à la période voisine." },
+      { title: "La caisse du jour", detail: "Vue Jour et « Espèces seulement » : comptez l'argent le soir et comparez-le au solde à la fin." },
+      { title: "Imprimer", detail: "« Imprimer » sort les deux colonnes côte à côte en PDF ; « Excel » donne une feuille Entrées et une feuille Dépenses." },
     ],
-    tips: ["Les opérations s'ajoutent toutes seules : rien n'est à saisir ici.", "« À confirmer » : encaissement que la chargée des finances n'a pas encore validé. Il est compté dans les entrées."],
+    tips: ["Rien n'est à saisir ici : les opérations arrivent toutes seules.", "Une dépense n'entre qu'une fois payée."],
     faq: [
-      { question: "Une dépense n'apparaît pas, pourquoi ?", answer: "Une dépense entre au journal quand elle est payée, pas quand elle est demandée ou validée." },
+      { question: "Pourquoi « Non calculé » ?", answer: "Le solde de départ n'est pas saisi, ou la période commence avant lui." },
       { question: "Pourquoi un montant négatif dans les entrées ?", answer: "C'est l'annulation d'un encaissement saisi par erreur : elle se déduit des entrées." },
       ACCESS_FAQ,
     ],
   },
+
   "Site vitrine": {
     summary: "Le site public de l'université : le carrousel d'ouverture, les actualités et les questions fréquentes, chacun dans son onglet.",
     purpose: [
