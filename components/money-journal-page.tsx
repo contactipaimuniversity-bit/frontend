@@ -7,8 +7,8 @@ import { Badge, FormActions, Modal, PageIntro, messageOf, send, today, useAction
 import { hasAccess } from "@/lib/access";
 import { type Cell, type SheetColumn, officeLogo, saveOffice, xlsxFile } from "@/lib/office-docs";
 import { tablePdf } from "@/lib/pdf-docs";
-import { navigateTo, pathForView } from "@/lib/routes";
-import { PAYMENT_MODE_LABELS, User, ViewName, formatDate, formatMoney } from "@/lib/types";
+import { ExpenseModals } from "@/components/expenses-pages";
+import { type ExpenseDetail, PAYMENT_MODE_LABELS, User, formatDate, formatMoney } from "@/lib/types";
 
 type Operation = { id: string; date: string; sens: "ENTREE" | "SORTIE"; nature: string; libelle: string; detail: string | null; mode: string | null; reference: string | null; parNom: string | null; montant: number; aConfirmer: boolean; nonRecu: boolean };
 type Journal = {
@@ -54,42 +54,45 @@ function step(scale: Scale, date: string, by: number) {
   if (scale === "annee") return `${day.getFullYear() + by}-01-01`;
   return iso(day);
 }
-// Où en est une dépense, et l'écran où on la fait avancer.
-const UNPAID_STEPS: Record<string, [string, ViewName]> = {
-  SOUMISE: ["À valider", "Validation des dépenses"],
-  VALIDATION_FINALE: ["À valider (validation finale)", "Validation des dépenses"],
-  VALIDEE: ["Validée · à réceptionner ou facturer", "Exécution des dépenses"],
-  RECEPTIONNEE: ["Livrée · à facturer", "Exécution des dépenses"],
-  FACTUREE: ["Facturée · à payer", "Exécution des dépenses"],
-  PAYEE_PARTIELLEMENT: ["Payée en partie", "Exécution des dépenses"],
+// Où en est une dépense.
+const UNPAID_STEPS: Record<string, [string, "wait" | "run"]> = {
+  SOUMISE: ["À valider", "wait"],
+  VALIDATION_FINALE: ["Validation finale", "wait"],
+  VALIDEE: ["Validée", "run"],
+  RECEPTIONNEE: ["Livrée", "run"],
+  FACTUREE: ["Facturée", "run"],
+  PAYEE_PARTIELLEMENT: ["Payée en partie", "run"],
 };
 
-// Les dépenses demandées mais pas encore payées, d'un clic depuis l'alerte.
-function UnpaidExpenses({ items, total, onClose }: { items: Unpaid[]; total: number; onClose: () => void }) {
+// Les dépenses demandées mais pas encore payées : la liste reste ouverte sous la dépense consultée.
+function UnpaidExpenses({ items, total, onClose, onChanged }: { items: Unpaid[]; total: number; onClose: () => void; onChanged: () => void }) {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<ExpenseDetail | "new" | null>(null);
   return (
-    <Modal wide title={`${items.length} dépense(s) pas encore payée(s) · ${formatMoney(total)}`} onClose={onClose}>
-      <p className="panel-subtitle">Elles entreront dans les dépenses du journal une fois payées. « Ouvrir » mène à l&apos;écran où on la fait avancer.</p>
-      <div className="table-wrap">
-        <table>
-          <thead><tr><th>N°</th><th>Objet</th><th>Demandée</th><th>Où elle en est</th><th className="ledger-amount">Reste à payer</th><th /></tr></thead>
-          <tbody>
-            {items.map((item) => {
-              const [step, view] = UNPAID_STEPS[item.statut] ?? [item.statut, "États de besoin" as ViewName];
-              return (
-                <tr key={item.id}>
-                  <td>{item.numero}</td>
-                  <td className="strong-cell">{item.objet}<small className="cell-detail">{item.categorie}</small></td>
-                  <td>{formatDate(item.date)}<small className="cell-detail">par {item.demandeParNom}</small></td>
-                  <td><Badge tone={view === "Validation des dépenses" ? "wait" : "run"}>{step}</Badge></td>
-                  <td className="ledger-amount strong-cell">{formatMoney(item.reste)}</td>
-                  <td className="action-group"><button className="row-action" onClick={() => navigateTo(`${pathForView(view)}?depense=${encodeURIComponent(item.id)}`)}>Ouvrir</button></td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    </Modal>
+    <>
+      <Modal wide title={`${items.length} dépense(s) pas encore payée(s) · ${formatMoney(total)}`} onClose={onClose}>
+        <p className="panel-subtitle">Elles entreront dans les dépenses du journal une fois payées. Cliquez une dépense pour la voir et la faire avancer.</p>
+        <div className="table-wrap">
+          <table className="unpaid-expenses">
+            <thead><tr><th>Dépense</th><th>Demandée</th><th>Où elle en est</th><th className="ledger-amount">Reste à payer</th></tr></thead>
+            <tbody>
+              {items.map((item) => {
+                const [step, tone] = UNPAID_STEPS[item.statut] ?? [item.statut, "run"];
+                return (
+                  <tr key={item.id} className="clickable-row" tabIndex={0} onClick={() => setOpenId(item.id)} onKeyDown={(event) => { if (event.key === "Enter") setOpenId(item.id); }}>
+                    <td className="strong-cell">{item.objet}<small className="cell-detail">{item.numero} · {item.categorie}</small></td>
+                    <td>{formatDate(item.date)}<small className="cell-detail">par {item.demandeParNom}</small></td>
+                    <td><Badge tone={tone}>{step}</Badge></td>
+                    <td className="ledger-amount strong-cell">{formatMoney(item.reste)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Modal>
+      <ExpenseModals openId={openId} editing={editing} setOpenId={setOpenId} setEditing={setEditing} onChanged={onChanged} />
+    </>
   );
 }
 
@@ -103,14 +106,14 @@ function OpeningForm({ current, onClose, onSaved }: { current: Journal["depart"]
     event.preventDefault();
     void action.run(async () => {
       await send("/rapports/journal-operations/solde-depart", "PUT", form.values, true);
-      toast("Solde de départ enregistré.");
+      toast("Argent de départ enregistré : les soldes sont calculés.");
       onSaved();
     });
   };
   return (
-    <Modal title="Solde de départ" onClose={onClose}>
+    <Modal title="Argent de départ" onClose={onClose}>
       <form className="entity-form" onSubmit={submit}>
-        <p className="panel-subtitle">L&apos;argent que l&apos;université avait le matin de ce jour, avant toute opération. Les soldes des périodes suivantes en partent.</p>
+        <p className="panel-subtitle">Combien l&apos;université avait le matin de ce jour, avant toute opération : comptez l&apos;argent en caisse et regardez le relevé de la banque et du mobile money. À faire une seule fois.</p>
         <label>Date<input required type="date" max={today()} {...form.bind("date")} /></label>
         <div className="form-grid">
           <label>En caisse (espèces)<input required type="number" min="0" step="1" inputMode="numeric" {...form.bind("caisse")} /></label>
@@ -163,7 +166,7 @@ export function MoneyJournalPage({ user, refreshSignal }: { user: User | null; r
   const entries = (data?.operations ?? []).filter((item) => item.sens === "ENTREE");
   const expenses = (data?.operations ?? []).filter((item) => item.sens === "SORTIE");
   const scope = cash ? "Espèces seulement" : "Caisse, banque et mobile money";
-  const balance = (value: number | null) => (value === null ? "Non calculé" : formatMoney(value));
+  const balance = (value: number | null) => (value === null ? "À définir" : formatMoney(value));
   const summary = data ? `Solde au début ${balance(data.report)} · entrées ${formatMoney(data.totalEntrees)} · dépenses ${formatMoney(data.totalSorties)} · solde à la fin ${balance(data.soldeFin)}` : "";
   const fileName = `journal-${scale}-${debut}${cash ? "-especes" : ""}`;
   const run = async (task: () => Promise<void>) => {
@@ -222,7 +225,7 @@ export function MoneyJournalPage({ user, refreshSignal }: { user: User | null; r
   return (
     <div className="content-scroll">
       <PageIntro eyebrow="Finances" title="Journal des entrées et dépenses" text="Les entrées à gauche, les dépenses à droite. Elles s'ajoutent toutes seules : inscriptions, scolarité, dépenses payées, salaires.">
-        {canEdit && <button className="secondary-button compact" onClick={() => setOpening(true)}><Wallet size={15} aria-hidden="true" /> Solde de départ</button>}
+        {canEdit && <button className="secondary-button compact" onClick={() => setOpening(true)}><Wallet size={15} aria-hidden="true" /> Argent de départ</button>}
       </PageIntro>
       <div className="report-toolbar ledger-toolbar">
         <div className="segmented compact">
@@ -253,8 +256,10 @@ export function MoneyJournalPage({ user, refreshSignal }: { user: User | null; r
         </div>
         {data && data.report === null && (
           <p className="panel-subtitle">
-            {data.depart ? `Le solde de départ est au ${formatDate(data.depart.date)} : choisissez une période qui commence après.` : "Saisissez le solde de départ (l'argent que vous aviez un jour donné) pour voir les soldes."}
-            {!data.depart && canEdit && <> <button type="button" className="text-button" onClick={() => setOpening(true)}>Saisir le solde de départ</button></>}
+            {data.depart
+              ? `Le point de départ est le ${formatDate(data.depart.date)} : les soldes se calculent pour les périodes qui commencent ce jour-là ou après.`
+              : "Pour connaître l'argent disponible au début et à la fin, le système doit savoir combien l'université avait un jour donné (en caisse, en banque et sur le mobile money). Indiquez-le une seule fois : il calcule ensuite tout seul."}
+            {!data.depart && canEdit && <> <button type="button" className="text-button" onClick={() => setOpening(true)}>Indiquer l&apos;argent de départ</button></>}
           </p>
         )}
         {data?.depart && data.report !== null && <p className="panel-subtitle">Calculé à partir du solde de départ du {formatDate(data.depart.date)}.{data.aConfirmer ? ` Dont ${formatMoney(data.aConfirmer)} d'encaissements à confirmer par les finances.` : ""}</p>}
@@ -268,7 +273,7 @@ export function MoneyJournalPage({ user, refreshSignal }: { user: User | null; r
         <Side title="Entrées" tone="in" items={entries} total={data?.totalEntrees ?? 0} />
         <Side title="Dépenses" tone="out" items={expenses} total={data?.totalSorties ?? 0} />
       </div>
-      {unpaidOpen && data && <UnpaidExpenses items={data.depensesNonPayees.liste} total={data.depensesNonPayees.montant} onClose={() => setUnpaidOpen(false)} />}
+      {unpaidOpen && data && <UnpaidExpenses items={data.depensesNonPayees.liste} total={data.depensesNonPayees.montant} onClose={() => setUnpaidOpen(false)} onChanged={journal.reload} />}
       {opening && <OpeningForm current={data?.depart ?? null} onClose={() => setOpening(false)} onSaved={() => { setOpening(false); journal.reload(); }} />}
     </div>
   );

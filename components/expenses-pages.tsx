@@ -736,7 +736,7 @@ function ExpenseTable({ expenses, empty, extra, onOpen }: { expenses: ExpenseSum
 }
 
 // Fiche et formulaire partagés par les trois pages du circuit.
-function ExpenseModals({ openId, editing, setOpenId, setEditing, onChanged }: { openId: string | null; editing: ExpenseDetail | "new" | null; setOpenId: (id: string | null) => void; setEditing: (value: ExpenseDetail | "new" | null) => void; onChanged: () => void }) {
+export function ExpenseModals({ openId, editing, setOpenId, setEditing, onChanged }: { openId: string | null; editing: ExpenseDetail | "new" | null; setOpenId: (id: string | null) => void; setEditing: (value: ExpenseDetail | "new" | null) => void; onChanged: () => void }) {
   return (
     <>
       {openId && (

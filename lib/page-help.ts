@@ -335,14 +335,14 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
     summary: "L'argent qui entre à gauche, celui qui sort à droite, et le solde, pour un jour, une semaine, un mois ou une année.",
     purpose: ["Voir au même endroit inscriptions, scolarité, dépenses payées, salaires et remboursements.", "Suivre le solde : solde au début + entrées − dépenses = solde à la fin.", "Tenir le brouillard de caisse : vue Jour, « Espèces seulement »."],
     steps: [
-      { title: "Saisir le solde de départ (une seule fois)", detail: "« Solde de départ » : la date, l'argent en caisse et l'argent en banque et mobile money ce matin-là. Les soldes de toutes les périodes suivantes en partent." },
+      { title: "Indiquer l'argent de départ (une seule fois)", detail: "« Argent de départ » : la date, l'argent en caisse et l'argent en banque et mobile money ce matin-là. Les soldes de toutes les périodes suivantes en partent." },
       { title: "Choisir la période", detail: "Jour, Semaine (du lundi au dimanche), Mois ou Année, puis un jour de la période. Les flèches passent à la période voisine." },
       { title: "La caisse du jour", detail: "Vue Jour et « Espèces seulement » : comptez l'argent le soir et comparez-le au solde à la fin." },
       { title: "Imprimer", detail: "« Imprimer » sort les deux colonnes côte à côte en PDF ; « Excel » donne une feuille Entrées et une feuille Dépenses." },
     ],
     tips: ["Rien n'est à saisir ici : les opérations arrivent toutes seules.", "Une dépense n'entre qu'une fois payée."],
     faq: [
-      { question: "Pourquoi « Non calculé » ?", answer: "Le solde de départ n'est pas saisi, ou la période commence avant lui." },
+      { question: "Pourquoi « À définir » ?", answer: "L'argent de départ n'est pas encore indiqué, ou la période commence avant sa date." },
       { question: "Pourquoi un montant négatif dans les entrées ?", answer: "C'est l'annulation d'un encaissement saisi par erreur : elle se déduit des entrées." },
       ACCESS_FAQ,
     ],

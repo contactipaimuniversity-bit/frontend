@@ -1514,3 +1514,6 @@ button.payment-alert { cursor: pointer; }
 .ledger-in .ledger-total strong { color: #15803d; }
 .ledger-out .ledger-total strong { color: #b91c1c; }
 @media (max-width: 1100px) { .ledger { grid-template-columns: minmax(0, 1fr); } }
+.unpaid-expenses tr.clickable-row { cursor: pointer; }
+.unpaid-expenses tr.clickable-row:hover > td, .unpaid-expenses tr.clickable-row:focus-visible > td { background: #eef3fb; }
+.unpaid-expenses .status { white-space: nowrap; }
