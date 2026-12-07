@@ -290,6 +290,11 @@ export function DashboardLayout({ activeView, activeManual, activeSpace, setActi
         </div>
       </aside>
       <main className="content-area">{children}</main>
+      {user && activeView !== "Assistant" && (
+        <button type="button" className="assistant-fab" onClick={() => setActiveView("Assistant")} aria-label="Poser une question à l'assistant" title="Poser une question à l'assistant">
+          <BotMessageSquare size={24} aria-hidden="true" focusable="false" />
+        </button>
+      )}
       <InstallAppModal />
       {logoutOpen && <div className="modal-backdrop" onMouseDown={() => setLogoutOpen(false)}><section className="modal confirm-modal" role="alertdialog" aria-modal="true" aria-label="Se déconnecter" onMouseDown={(event) => event.stopPropagation()}><div className="confirm-icon">↪</div><h3>Se déconnecter ?</h3><p>Votre session actuelle sera fermée.</p><div className="form-actions"><button className="secondary-button" onClick={() => setLogoutOpen(false)}>Annuler</button><button className="danger-solid-button" onClick={confirmLogout}>Confirmer la déconnexion</button></div></section></div>}
     </div>
