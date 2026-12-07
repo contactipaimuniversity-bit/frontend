@@ -28,6 +28,7 @@ const VIEW_PATHS: Record<Exclude<ViewName, "Fiche dossier" | "Aide de la page" |
   "Site vitrine": "/site-vitrine",
   "Évaluation du personnel": "/evaluation-personnel",
   "Mon évaluation": "/mon-evaluation",
+  Assistant: "/assistant",
   "Journal des entrées et dépenses": "/journal",
   Prospects: "/prospects",
   "Futurs étudiants": "/futurs-etudiants",

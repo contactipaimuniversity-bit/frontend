@@ -321,6 +321,17 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
       ACCESS_FAQ,
     ],
   },
+  Assistant: {
+    summary: "Posez une question sur les données de l'établissement et obtenez une réponse chiffrée, dans la limite de votre poste.",
+    purpose: ["Obtenir un chiffre ou une liste sans chercher l'écran qui le donne.", "Parcourir les questions possibles, rangées par domaine."],
+    steps: [
+      { title: "Demander", detail: "Écrivez votre question en quelques mots, ou choisissez-la dans les suggestions et dans le catalogue." },
+      { title: "Préciser", detail: "Certaines questions demandent une classe, un mois ou le nom d'un étudiant avant de répondre." },
+      { title: "Approfondir", detail: "« Ouvrir » mène à l'écran concerné pour le détail complet." },
+    ],
+    tips: ["Les chiffres sont toujours calculés à partir des données ; l'assistant ne modifie rien.", "Seules les questions permises à votre poste vous sont proposées."],
+    faq: [{ question: "Pourquoi une question m'est refusée ?", answer: "Elle relève d'une fonctionnalité qui n'est pas attribuée à votre poste. Adressez-vous à la personne qui en a la charge ou à un administrateur." }],
+  },
   "Mon évaluation": {
     summary: "Votre fiche de poste, vos objectifs et votre évaluation.",
     purpose: ["Lire et imprimer votre fiche de poste et votre fiche d'objectifs.", "Vous évaluer pendant une campagne, puis lire la note de votre responsable."],

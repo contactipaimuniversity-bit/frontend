@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode, useEffect, useState } from "react";
-import { ArrowLeftRight, ClipboardCheck, UserRoundCheck, Award, Megaphone, KeyRound, BadgeCheck, Banknote, BookMarked, CalendarCheck2, ScanLine, ClipboardList, Sparkles, BriefcaseBusiness, ChartColumn, HandCoins, Landmark, PiggyBank, Printer, ReceiptText, BookOpenCheck, CalendarDays, Calculator, ChartPie, DatabaseBackup, IdCard, Coins, NotebookPen, Scale, School, FileBadge, GraduationCap, Globe, Info, LayoutDashboard, LayoutGrid, LogOut, type LucideIcon, Menu, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, UserRound, Users, Wallet, ArrowLeft, House } from "lucide-react";
+import { ArrowLeftRight, ClipboardCheck, UserRoundCheck, Award, Megaphone, KeyRound, BadgeCheck, Banknote, BookMarked, CalendarCheck2, ScanLine, ClipboardList, Sparkles, BriefcaseBusiness, ChartColumn, HandCoins, Landmark, PiggyBank, Printer, ReceiptText, BookOpenCheck, CalendarDays, Calculator, ChartPie, DatabaseBackup, IdCard, Coins, NotebookPen, Scale, School, FileBadge, GraduationCap, Globe, Info, LayoutDashboard, LayoutGrid, LogOut, type LucideIcon, Menu, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, UserRound, Users, Wallet, ArrowLeft, House, BotMessageSquare } from "lucide-react";
 import { User, ViewName } from "@/lib/types";
 import { BrandLogo } from "@/components/brand-logo";
 import { UserAvatar } from "@/components/student-photo";
@@ -59,6 +59,7 @@ const icons: Record<string, LucideIcon> = {
   evaluation: ClipboardCheck,
   myEvaluation: UserRoundCheck,
   moneyJournal: ArrowLeftRight,
+  assistant: BotMessageSquare,
 };
 
 type NavItem = { label: ViewName; icon: string; title?: string; views?: ViewName[] };
@@ -73,6 +74,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { label: "Vue d'ensemble", icon: "home" },
       { label: "Résumé de la journée", icon: "daily" },
       { label: "Rapports", icon: "reports" },
+      { label: "Assistant", icon: "assistant" },
       { label: "Mon évaluation", icon: "myEvaluation" },
     ],
   },

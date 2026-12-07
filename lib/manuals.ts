@@ -674,6 +674,7 @@ export const MANUALS: Record<ManualSection, Manual> = {
     summary: "Suivre l'activité de l'établissement en un coup d'œil et sortir les états de synthèse pour la direction.",
     screens: [
       { view: "Vue d'ensemble", role: "Les chiffres clés, les derniers dossiers et ce qui demande votre attention." },
+      { view: "Assistant", role: "Une question en quelques mots, une réponse chiffrée selon vos droits." },
       { view: "Mon évaluation", role: "Votre fiche de poste, vos objectifs et votre auto-évaluation." },
       { view: "Rapports", role: "Pièces manquantes, recouvrement des retards et activité d'une période, en PDF." },
     ],

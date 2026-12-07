@@ -1517,3 +1517,29 @@ button.payment-alert { cursor: pointer; }
 .unpaid-expenses tr.clickable-row { cursor: pointer; }
 .unpaid-expenses tr.clickable-row:hover > td, .unpaid-expenses tr.clickable-row:focus-visible > td { background: #eef3fb; }
 .unpaid-expenses .status { white-space: nowrap; }
+
+/* Assistant : une barre de question, des suggestions cliquables, une réponse chiffrée. */
+.assistant-ask { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; padding: 6px 6px 6px 16px; border: 1px solid var(--line); border-radius: 999px; color: var(--brand-blue); background: var(--surface, #fff); }
+.assistant-ask:focus-within { border-color: var(--brand-blue); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand-blue) 18%, transparent); }
+.assistant-ask svg { flex: 0 0 auto; }
+.assistant-ask input { flex: 1; min-width: 0; min-height: 40px; border: 0; outline: 0; color: var(--ink); background: transparent; font-size: var(--text-base); }
+:root .assistant-ask input:focus-visible { outline: 0; }
+.assistant-ask .primary-button { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0; border-radius: 999px; }
+.assistant-suggestions { display: grid; gap: 6px; margin: 0 0 12px; padding: 0; list-style: none; }
+.assistant-suggestions button { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--surface, #fff); font-size: var(--text-sm); text-align: left; cursor: pointer; }
+.assistant-suggestions button:hover, .assistant-suggestions button:focus-visible { border-color: color-mix(in srgb, var(--brand-blue) 45%, var(--line)); background: var(--surface-blue, #eef2f8); }
+.assistant-suggestions small { flex: 0 0 auto; color: var(--muted); font-size: var(--text-xs); }
+.assistant-catalogue { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); margin: 0; }
+.assistant-note { margin: 0 0 16px; color: var(--muted); font-size: var(--text-sm); }
+.assistant-answer { margin: 0 0 14px; color: var(--ink); font-size: var(--text-lg, 17px); line-height: 1.5; }
+.assistant-figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 10px; margin-bottom: 16px; }
+.assistant-figures > div { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface, #fff); }
+.assistant-figures span { color: var(--muted); font-size: var(--text-sm); }
+.assistant-figures strong { color: var(--ink); font-size: var(--text-xl); }
+.assistant-precision { display: flex; flex-wrap: wrap; gap: 10px; }
+.assistant-precision input, .assistant-precision select { flex: 1 1 260px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--radius-sm); color: var(--ink); background: var(--surface, #fff); font-size: var(--text-base); }
+.assistant-precision .primary-button { width: auto; margin: 0; }
+.assistant-domains { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
+.assistant-domains button { padding: 7px 12px; border: 1px solid var(--line); border-radius: 999px; color: var(--muted); background: var(--surface, #fff); font-size: var(--text-sm); cursor: pointer; }
+.assistant-domains button.active { border-color: var(--brand-navy); color: #fff; background: var(--brand-navy); }
+.assistant-domains small { margin-left: 4px; opacity: .75; }

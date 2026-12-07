@@ -52,6 +52,7 @@ import { AnnouncementsPage } from "@/components/announcements-page";
 import { StudentAccessPage } from "@/components/student-access-page";
 import { StaffEvaluationPage } from "@/components/staff-evaluation-page";
 import { MyEvaluationPage } from "@/components/my-evaluation-page";
+import { AssistantPage } from "@/components/assistant-page";
 import { MoneyJournalPage } from "@/components/money-journal-page";
 import { WebsitePage } from "@/components/website-page";
 import { MANUAL_BY_GROUP, MANUALS } from "@/lib/manuals";
@@ -621,6 +622,8 @@ export default function Home() {
         <PayrollPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Évaluation du personnel" ? (
         <StaffEvaluationPage user={user} refreshSignal={refreshKey} />
+      ) : activeView === "Assistant" ? (
+        <AssistantPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Mon évaluation" ? (
         <MyEvaluationPage refreshSignal={refreshKey} />
       ) : activeView === "Journal des entrées et dépenses" ? (
