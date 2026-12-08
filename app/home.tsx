@@ -11,6 +11,10 @@ import { DashboardLayout, AppHeader, groupOfView } from "@/components/dashboard-
 import { SpacePage } from "@/components/space-page";
 import { ProfilePage, SettingsPage } from "@/components/account-pages";
 import { LoginScreen } from "@/components/login-screen";
+import { EntryScreen } from "@/components/entry-screen";
+
+// Durée de l'écran d'entrée après la connexion.
+const ENTRY_DURATION = 6000;
 import { DossierDetailsPage, OperationsPage } from "@/components/operations-page";
 import { DeletionInfoPage } from "@/components/deletion-info-page";
 import { TrashPage } from "@/components/trash-page";
@@ -407,7 +411,7 @@ export default function Home() {
 
   useEffect(() => {
     if (!enteringApp) return;
-    const timeoutId = window.setTimeout(() => setEnteringApp(false), 6000);
+    const timeoutId = window.setTimeout(() => setEnteringApp(false), ENTRY_DURATION);
     return () => window.clearTimeout(timeoutId);
   }, [enteringApp]);
 
@@ -480,21 +484,7 @@ export default function Home() {
 
   if (enteringApp)
     return (
-      <main className="entry-loading" role="status" aria-live="polite">
-        <div className="entry-loading-content">
-          <div className="entry-loading-icon" aria-hidden="true">
-            <svg viewBox="0 0 64 64" fill="none">
-              <rect x="12" y="12" width="40" height="30" rx="3" />
-              <path d="M7 49h50l-4 5H11l-4-5Z" />
-              <path d="M25 49h14" />
-            </svg>
-            <span className="entry-loading-spinner" />
-          </div>
-          <p className="eyebrow">IPAIM</p>
-          <h1>Préparation de votre espace</h1>
-          <p>Chargement de vos dossiers et de vos données hors ligne.</p>
-        </div>
-      </main>
+      <EntryScreen user={user} duration={ENTRY_DURATION} />
     );
 
   const badges = workBadges(work);
@@ -522,6 +512,7 @@ export default function Home() {
         user={user}
         onRefresh={refresh}
         space={pageSpace}
+        bare={activeView === "Vue d'ensemble"}
         onHelp={activeView === "Aide de la page" || activeView === "Manuel d'utilisation" || activeView === "Espace" ? undefined : () => navigateTo(pathForHelp(activeView, pathname))}
       />
       <OfflineSync onOpenPage={() => setView("Synchronisation")} />

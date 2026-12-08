@@ -192,18 +192,20 @@ export function subscribeToTypography(onChange: () => void) {
 // <html> : revenir à « Classique » retire la couche, rien d'autre n'est modifié.
 
 export const UI_STYLES = [
-  { id: "classic", label: "Classique", hint: "Panneaux à bordure sur fond teinté · par défaut", font: "geist" },
+  { id: "studio", label: "Studio", hint: "Fond neutre, cartes blanches, menu clair et accents sombres · par défaut", font: "geist" },
+  { id: "classic", label: "Classique", hint: "Panneaux à bordure sur fond teinté, menu bleu nuit", font: "geist" },
   { id: "airy", label: "Aéré", hint: "Cartes sans bordure, ombres légères, plus d'espace, police Inter", font: "inter" },
 ] as const satisfies ReadonlyArray<{ id: string; label: string; hint: string; font: FontId }>;
 export type UiStyleId = (typeof UI_STYLES)[number]["id"];
 
-const uiStyleStorageKey = "ipaim-ui-style";
+// Clé v2 : la refonte « Studio » s'applique à tous, chacun peut revenir à l'ancien style.
+const uiStyleStorageKey = "ipaim-ui-style-v2";
 const uiStyleChangeEvent = "ipaim-ui-style-change";
 
 export function readUiStyle(): UiStyleId {
-  if (typeof window === "undefined") return "classic";
+  if (typeof window === "undefined") return "studio";
   const saved = window.localStorage.getItem(uiStyleStorageKey);
-  return UI_STYLES.find((style) => style.id === saved)?.id ?? "classic";
+  return UI_STYLES.find((style) => style.id === saved)?.id ?? "studio";
 }
 
 export function applyUiStyle(id: UiStyleId, persist = true) {

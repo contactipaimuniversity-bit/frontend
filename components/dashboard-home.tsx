@@ -13,6 +13,18 @@ import { navigateTo, pathForView } from "@/lib/routes";
 import { MyWorkPanel } from "@/components/my-work";
 import { AccessArea, DASHBOARD_WORKLIST_AREAS, canAccessView, hasAccess } from "@/lib/access";
 import { Work } from "@/lib/work";
+import { BrandLogo } from "@/components/brand-logo";
+import { ArrowRight, ArrowUpRight, Award, ChartColumn, FileWarning, GraduationCap, HandCoins, Hourglass, type LucideIcon, Plus, UserPlus, Users, Wallet } from "lucide-react";
+
+const KPI_ICONS: Partial<Record<AccessArea, LucideIcon>> = {
+  "dashboard-prospects": UserPlus,
+  "dashboard-applications": Award,
+  "dashboard-applications-open": Hourglass,
+  "dashboard-people": Users,
+  "dashboard-enrollments": GraduationCap,
+  "dashboard-collected": Wallet,
+  "dashboard-receivables": HandCoins,
+};
 
 // Tâches des admissions détaillées, avec les noms, par la liste de travail.
 const ADMISSIONS_WORK: Array<[string, AccessArea]> = [
@@ -50,7 +62,7 @@ export function DashboardHome({
       label: "Prospects actifs",
       value: summary?.prospectsActifs ?? "--",
       detail: "À relancer ou déjà relancés",
-      tone: "orange",
+      tone: "sand",
     },
     {
       area: "dashboard-applications",
@@ -106,218 +118,214 @@ export function DashboardHome({
       ? scholarshipTypes
       : scholarshipCounts.flatMap((item) => item.typeBourseId ? [{ id: item.typeBourseId, nom: item.typeBourse }] : []);
   const trend = summary?.tendance ?? [];
-  // Échelle en nombres entiers : un pas rond et quatre intervalles réguliers.
+  const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
+  // Histogramme groupé : un pas rond et quatre intervalles réguliers.
   const tickStep = Math.max(1, Math.ceil(Math.max(...trend.flatMap((item) => [item.demandes, item.inscriptions]), 1) / 4));
   const maxTrend = tickStep * 4;
-  const CHART_LEFT = 44;
-  const CHART_RIGHT = 740;
-  const chartY = (value: number) => 142 - (value / maxTrend) * 118;
-  const chartX = (index: number) => trend.length > 1 ? CHART_LEFT + 30 + (index * (CHART_RIGHT - CHART_LEFT - 60)) / (trend.length - 1) : (CHART_LEFT + CHART_RIGHT) / 2;
+  const CHART_LEFT = 40;
+  const CHART_RIGHT = 750;
+  const CHART_TOP = 16;
+  const CHART_BOTTOM = 176;
+  const chartY = (value: number) => CHART_BOTTOM - (value / maxTrend) * (CHART_BOTTOM - CHART_TOP);
+  const slot = trend.length ? (CHART_RIGHT - CHART_LEFT) / trend.length : 0;
+  const barWidth = Math.min(30, slot / 3.2);
   const chartTicks = [0, 1, 2, 3, 4].map((index) => index * tickStep);
-  const plural = (count: number, word: string) => `${count} ${word}${count > 1 ? "s" : ""}`;
+  const firstName = user ? (user.prenom || user.nom) : "";
+  const todayLabel = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
+  const pending = loading && !summary;
+  const showRail = sees("dashboard-recent-enrollments") || sees("dashboard-incomplete-note");
   return (
-    <div className="content-scroll">
-      <section className="welcome-row">
-        <div>
-          <p className="eyebrow">Vue générale</p>
-          <h2>Bonjour {user ? `${user.prenom ? `${user.prenom} ` : ""}${user.nom}` : "votre équipe"}, votre activité.</h2>
-          <p>
-            Voici ce qui se passe dans votre établissement aujourd&apos;hui.
-          </p>
+    <div className="content-scroll home-studio">
+      <section className="home-hero">
+        <div className="home-hero-copy">
+          <p className="home-hero-date">{todayLabel}</p>
+          <h2>Bonjour{firstName ? ` ${firstName}` : ""}, voici votre établissement aujourd&apos;hui.</h2>
+          <p>Le travail qui vous attend, les chiffres clés des admissions et des finances, et les derniers dossiers enregistrés.</p>
+          <div className="home-hero-actions">
+            {sees("daily-summary") && <button type="button" className="hero-button light" onClick={onOpenDaily}>Récapitulatif de la journée <ArrowRight size={16} aria-hidden="true" /></button>}
+            {hasAccess(user, "scholarships", "edit") && <button type="button" className="hero-button" onClick={() => onOpen("Demandes de bourse")}><Plus size={16} aria-hidden="true" /> Nouvelle demande</button>}
+          </div>
         </div>
-        <div className="welcome-actions">
-          {sees("daily-summary") && <button className="daily-summary-trigger" onClick={onOpenDaily}>Voir le récapitulatif de la journée <span>→</span></button>}
-          {hasAccess(user, "scholarships", "edit") && <button className="primary-button compact" onClick={() => onOpen("Demandes de bourse")}>+ Nouvelle demande</button>}
+        <div className="home-hero-art" aria-hidden="true">
+          <span className="hero-ring r1" /><span className="hero-ring r2" /><span className="hero-ring r3" />
+          <span className="hero-logo"><BrandLogo compact /></span>
         </div>
       </section>
+
       {nothingAssigned && <p className="empty-state">Aucun élément de la vue d&apos;ensemble n&apos;est attribué à votre poste. Utilisez le menu pour accéder à vos rubriques.</p>}
-      {/* Les tâches des admissions sont détaillées, avec les noms, juste en dessous. */}
-      {sees("dashboard-my-work") && <MyWorkPanel work={work} hidden={ADMISSIONS_WORK.filter(([, area]) => sees(area)).map(([key]) => key)} />}
-      {DASHBOARD_WORKLIST_AREAS.some(sees) && <WorklistPanel refreshSignal={refreshSignal} />}
-      {sees("dashboard-trend") && <section className="panel trend-panel">
-        <div className="panel-heading">
-          <div><p className="eyebrow">Évolution · 6 derniers mois</p><h3>Nombre de nouveaux dossiers par mois</h3><p className="trend-caption">Chaque point représente le nombre de demandes ou d&apos;inscriptions enregistrées pendant le mois.</p></div>
-          <div className="trend-legend"><span className="trend-key applications-key">Demandes de bourse</span><span className="trend-key enrollments-key">Inscriptions</span></div>
-        </div>
-        {trend.length ? (
-          <div className="trend-chart">
-            <svg viewBox="0 0 760 206" role="img" aria-label="Évolution mensuelle du nombre de demandes de bourse et d'inscriptions">
-              <text className="trend-axis-title" x="0" y="10">Dossiers</text>
-              {chartTicks.map((tick) => (
-                <g key={tick}>
-                  <line x1={CHART_LEFT} y1={chartY(tick)} x2={CHART_RIGHT} y2={chartY(tick)} />
-                  <text className="trend-tick" x={CHART_LEFT - 8} y={chartY(tick) + 4} textAnchor="end">{tick}</text>
-                </g>
-              ))}
-              <polyline className="trend-line applications-line" points={trend.map((item, index) => `${chartX(index)},${chartY(item.demandes)}`).join(" ")} />
-              <polyline className="trend-line enrollments-line" points={trend.map((item, index) => `${chartX(index)},${chartY(item.inscriptions)}`).join(" ")} />
-              {trend.map((item, index) => (
-                <g key={item.label}>
-                  <circle className="trend-point applications-point" cx={chartX(index)} cy={chartY(item.demandes)} r="4"><title>{`${item.label} : ${plural(item.demandes, "demande")} de bourse`}</title></circle>
-                  <circle className="trend-point enrollments-point" cx={chartX(index)} cy={chartY(item.inscriptions)} r="4"><title>{`${item.label} : ${plural(item.inscriptions, "inscription")}`}</title></circle>
-                  {/* Mois et valeurs dans le même repère que les points : ils restent alignés à toute largeur. */}
-                  <text className="trend-month" x={chartX(index)} y="166" textAnchor="middle">{item.label}</text>
-                  <text className="trend-value applications-value" x={chartX(index)} y="183" textAnchor="middle">{plural(item.demandes, "demande")}</text>
-                  <text className="trend-value enrollments-value" x={chartX(index)} y="198" textAnchor="middle">{plural(item.inscriptions, "inscription")}</text>
-                </g>
-              ))}
-            </svg>
-          </div>
-        ) : <p className="empty-state">Aucune tendance disponible.</p>}
-      </section>}
-      {cards.length > 0 && <section className="stats-grid">
-        {cards.map((card) => (
-          <article className={`stat-card ${card.tone}`} key={card.label}>
-            <div className="stat-top">
-              <span>{card.label}</span>
-              <span className="stat-arrow">↗</span>
-            </div>
-            <strong>{loading && !summary ? <span className="skeleton-bar skeleton-value" aria-label="Chargement" /> : card.value}</strong>
-            <p>{card.detail}</p>
-          </article>
-        ))}
-      </section>}
-      {sees("dashboard-scholarship-types") && <section className="panel scholarship-type-panel">
-        <div className="panel-heading">
-          <div>
-            <p className="eyebrow">Répartition des étudiants</p>
-            <h3>Effectifs par type de bourse</h3>
-          </div>
-        </div>
-          {displayedScholarshipTypes.length ? (
-          <div className="scholarship-type-grid">
-              {displayedScholarshipTypes.map((type) => {
-              const count = scholarshipCounts.find((item) => item.typeBourseId === type.id);
-              const inscrits = count?.inscrits ?? count?.total ?? 0;
-              const acceptesEnAttente = count?.acceptesEnAttente ?? 0;
-              return (
-                <button
-                  className="scholarship-type-card"
-                  key={type.id}
-                  disabled={!canOpenEnrollments}
-                  onClick={() => onOpenScholarship(type.id)}
-                  aria-label={`${type.nom} : ${inscrits} inscrit(s), ${acceptesEnAttente} accepté(s) en attente d'inscription`}
-                >
-                  <span>{type.nom}</span>
-                  <div className="scholarship-type-metrics">
-                    <div><strong>{loading && !summary ? <span className="skeleton-bar skeleton-value" aria-label="Chargement" /> : inscrits}</strong><small>{inscrits === 1 ? "inscrit" : "inscrits"}</small></div>
-                    <div><strong>{loading && !summary ? <span className="skeleton-bar skeleton-value" aria-label="Chargement" /> : acceptesEnAttente}</strong><small>acceptés · en attente d’inscription</small></div>
-                  </div>
-                  <span className="scholarship-card-arrow" aria-hidden="true">→</span>
-                </button>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="empty-state">Aucun type de bourse n&apos;est configuré dans les référentiels.</p>
-        )}
-      </section>}
-      {(sees("dashboard-recent-applications") || sees("dashboard-recent-enrollments")) && <section className="dashboard-grid">
-        {sees("dashboard-recent-applications") && <article className="panel applications-panel">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">Derniers dossiers</p>
-              <h3>Demandes de bourse</h3>
-            </div>
-            {canAccessView(user, "Demandes de bourse") && <button
-              className="text-button"
-              onClick={() => onOpen("Demandes de bourse")}
-            >
-              Voir tout <span>→</span>
-            </button>}
-          </div>
-          <div className="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th>Candidat</th>
-                  <th>Filière</th>
-                  <th>Statut</th>
-                  <th>Date</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentApplications.map((item) => (
-                  <tr key={item.id}>
-                    <td>
-                      <div className="person-cell">
-                        <span className="person-avatar">
-                          {fullName(item.personne).slice(0, 1)}
-                        </span>
-                        {fullName(item.personne)}
-                      </div>
-                    </td>
-                    <td>{item.filiereSouhaitee}</td>
-                    <td>
-                      <span
-                        className={`status status-${item.statut.toLowerCase()}`}
-                      >
-                        {statusLabels[item.statut]}
-                      </span>
-                    </td>
-                    <td>{formatDate(item.dateDepot)}</td>
-                  </tr>
-                ))}
-                {!recentApplications.length && (
-                  <tr>
-                    <td colSpan={4} className="empty-state">
-                      Aucune demande à afficher.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-        </article>}
-        {sees("dashboard-recent-enrollments") && <article className="panel activity-panel">
-          <div className="panel-heading">
-            <div>
-              <p className="eyebrow">Suivi rapide</p>
-              <h3>Inscriptions récentes</h3>
-            </div>
-            <span className="panel-dot">●</span>
-          </div>
-          <div className="activity-list">
-            {recentEnrollments.map((item) => (
-              <div className="activity-item" key={item.id}>
-                <span className="activity-avatar">
-                  {fullName(item.personne).slice(0, 1)}
-                </span>
-                <div>
-                  <strong>{fullName(item.personne)}</strong>
-                  <p>
-                    {item.filiere} · {item.anneeScolaire}
-                  </p>
-                </div>
-                <span className="activity-date">
-                  {formatDate(item.dateInscription)}
-                </span>
+
+      {cards.length > 0 && <section className="kpi-grid" aria-label="Chiffres clés">
+        {cards.map((card) => {
+          const Icon = KPI_ICONS[card.area] ?? ChartColumn;
+          const series = card.area === "dashboard-applications" ? trend.map((item) => item.demandes) : card.area === "dashboard-enrollments" ? trend.map((item) => item.inscriptions) : null;
+          const peak = series ? Math.max(...series, 1) : 1;
+          return (
+            <article className={`kpi-card tone-${card.tone}`} key={card.label}>
+              <div className="kpi-top">
+                <span className="kpi-icon"><Icon size={18} aria-hidden="true" /></span>
+                <span className="kpi-label">{card.label}</span>
               </div>
-            ))}
-            {!recentEnrollments.length && (
-              <p className="empty-state">Aucune inscription à afficher.</p>
+              <strong className="kpi-value">{pending ? <span className="skeleton-bar skeleton-value" aria-label="Chargement" /> : card.value}</strong>
+              {series && series.length > 0 ? (
+                <div className="kpi-spark" role="img" aria-label={`${card.label} par mois : ${trend.map((item, index) => `${item.label} ${series[index]}`).join(", ")}`}>
+                  {series.map((value, index) => <i key={trend[index].label} className={index === series.length - 1 ? "current" : ""} style={{ height: `${Math.max(6, (value / peak) * 100)}%` }} title={`${trend[index].label} : ${value}`} />)}
+                </div>
+              ) : null}
+              <p className="kpi-detail">{series && series.length > 0 ? <><span className="kpi-dot" />{card.detail} · barres : 6 derniers mois</> : card.detail}</p>
+            </article>
+          );
+        })}
+      </section>}
+
+      <div className={`home-columns ${showRail ? "" : "no-rail"}`}>
+        <div className="home-main">
+          {/* Les tâches des admissions sont détaillées, avec les noms, juste en dessous. */}
+          {sees("dashboard-my-work") && <MyWorkPanel work={work} hidden={ADMISSIONS_WORK.filter(([, area]) => sees(area)).map(([key]) => key)} />}
+          {DASHBOARD_WORKLIST_AREAS.some(sees) && <WorklistPanel refreshSignal={refreshSignal} />}
+
+          {sees("dashboard-trend") && <section className="panel trend-panel">
+            <div className="panel-heading">
+              <div><p className="eyebrow">Évolution · 6 derniers mois</p><h3>Nouveaux dossiers par mois</h3><p className="trend-caption">Demandes de bourse et inscriptions enregistrées chaque mois.</p></div>
+              <div className="trend-legend"><span className="trend-key applications-key">Demandes de bourse</span><span className="trend-key enrollments-key">Inscriptions</span></div>
+            </div>
+            {trend.length ? (
+              <div className="trend-chart bars">
+                <svg viewBox="0 0 760 206" role="img" aria-label={`Nouveaux dossiers par mois : ${trend.map((item) => `${item.label}, ${plural(item.demandes, "demande")} de bourse et ${plural(item.inscriptions, "inscription")}`).join(" ; ")}`}>
+                  {chartTicks.map((tick) => (
+                    <g key={tick}>
+                      <line className="trend-grid" x1={CHART_LEFT} y1={chartY(tick)} x2={CHART_RIGHT} y2={chartY(tick)} />
+                      <text className="trend-tick" x={CHART_LEFT - 10} y={chartY(tick) + 4} textAnchor="end">{tick}</text>
+                    </g>
+                  ))}
+                  {trend.map((item, index) => {
+                    const center = CHART_LEFT + slot * index + slot / 2;
+                    const bars: Array<[number, string, string]> = [[item.demandes, "applications-bar", `${plural(item.demandes, "demande")} de bourse`], [item.inscriptions, "enrollments-bar", plural(item.inscriptions, "inscription")]];
+                    return (
+                      <g key={item.label} className={index === trend.length - 1 ? "current-month" : ""}>
+                        {bars.map(([value, css, text], barIndex) => {
+                          const x = center + (barIndex === 0 ? -barWidth - 3 : 3);
+                          const y = chartY(value);
+                          return (
+                            <g key={css}>
+                              <rect className={`trend-bar ${css}`} x={x} y={value ? y : CHART_BOTTOM - 2} width={barWidth} height={value ? CHART_BOTTOM - y : 2} rx="6"><title>{`${item.label} : ${text}`}</title></rect>
+                              {value > 0 && <text className="trend-bar-value" x={x + barWidth / 2} y={y - 6} textAnchor="middle">{value}</text>}
+                            </g>
+                          );
+                        })}
+                        <text className="trend-month" x={center} y="198" textAnchor="middle">{item.label}</text>
+                      </g>
+                    );
+                  })}
+                </svg>
+              </div>
+            ) : <p className="empty-state">Aucune tendance disponible.</p>}
+          </section>}
+
+          {sees("dashboard-scholarship-types") && <section className="panel scholarship-type-panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">Répartition des étudiants</p>
+                <h3>Effectifs par type de bourse</h3>
+              </div>
+            </div>
+            {displayedScholarshipTypes.length ? (
+              <div className="scholarship-type-grid">
+                {displayedScholarshipTypes.map((type) => {
+                  const count = scholarshipCounts.find((item) => item.typeBourseId === type.id);
+                  const inscrits = count?.inscrits ?? count?.total ?? 0;
+                  const acceptesEnAttente = count?.acceptesEnAttente ?? 0;
+                  return (
+                    <button
+                      className="scholarship-type-card"
+                      key={type.id}
+                      disabled={!canOpenEnrollments}
+                      onClick={() => onOpenScholarship(type.id)}
+                      aria-label={`${type.nom} : ${inscrits} inscrit(s), ${acceptesEnAttente} accepté(s) en attente d'inscription`}
+                    >
+                      <span>{type.nom}</span>
+                      <div className="scholarship-type-metrics">
+                        <div><strong>{pending ? <span className="skeleton-bar skeleton-value" aria-label="Chargement" /> : inscrits}</strong><small>{inscrits === 1 ? "inscrit" : "inscrits"}</small></div>
+                        <div><strong>{pending ? <span className="skeleton-bar skeleton-value" aria-label="Chargement" /> : acceptesEnAttente}</strong><small>acceptés · en attente d’inscription</small></div>
+                      </div>
+                      <span className="scholarship-card-arrow" aria-hidden="true"><ArrowUpRight size={16} /></span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="empty-state">Aucun type de bourse n&apos;est configuré dans les référentiels.</p>
             )}
-          </div>
-          {canOpenEnrollments && <button
-            className="outline-button"
-            onClick={() => onOpen("Inscriptions")}
-          >
-            Gérer les inscriptions <span>→</span>
-          </button>}
-        </article>}
-      </section>}
-      {sees("dashboard-incomplete-note") && <section className="bottom-note">
-        <span className="note-icon">!</span>
-        <div>
-          <strong>Gardez un œil sur les dossiers incomplets</strong>
-          <p>
-            Le rapport des pièces manquantes vous aide à prioriser les relances.
-          </p>
+          </section>}
+
+          {sees("dashboard-recent-applications") && <section className="panel applications-panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">Derniers dossiers</p>
+                <h3>Demandes de bourse</h3>
+              </div>
+              {canAccessView(user, "Demandes de bourse") && <button className="text-button" onClick={() => onOpen("Demandes de bourse")}>Voir tout <ArrowRight size={15} aria-hidden="true" /></button>}
+            </div>
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Candidat</th>
+                    <th>Filière</th>
+                    <th>Statut</th>
+                    <th>Date de dépôt</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentApplications.map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <div className="person-cell">
+                          <span className="person-avatar">{fullName(item.personne).slice(0, 1)}</span>
+                          {fullName(item.personne)}
+                        </div>
+                      </td>
+                      <td>{item.filiereSouhaitee}</td>
+                      <td><span className={`status status-${item.statut.toLowerCase()}`}>{statusLabels[item.statut]}</span></td>
+                      <td>{formatDate(item.dateDepot)}</td>
+                    </tr>
+                  ))}
+                  {!recentApplications.length && (
+                    <tr><td colSpan={4} className="empty-state">Aucune demande à afficher.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>}
         </div>
-        {canAccessView(user, "Rapports") && <button className="text-button" onClick={() => navigateTo(`${pathForView("Rapports")}?vue=pieces`)}>
-          Ouvrir le rapport des pièces manquantes <span>→</span>
-        </button>}
-      </section>}
+
+        {showRail && <aside className="home-rail">
+          {sees("dashboard-recent-enrollments") && <section className="panel rail-panel">
+            <div className="panel-heading">
+              <div>
+                <p className="eyebrow">Suivi rapide</p>
+                <h3>Inscriptions récentes</h3>
+              </div>
+            </div>
+            <ol className="rail-timeline">
+              {recentEnrollments.map((item, index) => (
+                <li key={item.id} className={`stripe-${index % 4}`}>
+                  <small>{formatDate(item.dateInscription)}</small>
+                  <strong>{fullName(item.personne)}</strong>
+                  <span>{item.filiere} · {item.anneeScolaire}</span>
+                </li>
+              ))}
+            </ol>
+            {!recentEnrollments.length && <p className="empty-state">Aucune inscription à afficher.</p>}
+            {canOpenEnrollments && <button className="outline-button" onClick={() => onOpen("Inscriptions")}>Gérer les inscriptions <ArrowRight size={15} aria-hidden="true" /></button>}
+          </section>}
+          {sees("dashboard-incomplete-note") && <section className="rail-note">
+            <span className="rail-note-icon"><FileWarning size={18} aria-hidden="true" /></span>
+            <strong>Gardez un œil sur les dossiers incomplets</strong>
+            <p>Le rapport des pièces manquantes vous aide à prioriser les relances.</p>
+            {canAccessView(user, "Rapports") && <button className="text-button" onClick={() => navigateTo(`${pathForView("Rapports")}?vue=pieces`)}>Ouvrir le rapport <ArrowRight size={15} aria-hidden="true" /></button>}
+          </section>}
+        </aside>}
+      </div>
     </div>
   );
 }

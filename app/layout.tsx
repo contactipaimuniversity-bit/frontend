@@ -3,6 +3,7 @@ import { Geist, Geist_Mono, Inter, Lora, Nunito, Poppins, Source_Sans_3 } from "
 import "./globals.css";
 import "./design-system.css";
 import "./ui-styles.css";
+import "./studio.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

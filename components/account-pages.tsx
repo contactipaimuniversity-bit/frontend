@@ -153,7 +153,7 @@ export function SettingsPage({
   const colorMode = useSyncExternalStore(subscribeToColorMode, readColorMode, () => "light" as ColorMode);
   const font = useSyncExternalStore(subscribeToTypography, readFont, () => "geist" as FontId);
   const textSize = useSyncExternalStore(subscribeToTypography, readTextSize, () => "normal" as TextSizeId);
-  const uiStyle = useSyncExternalStore(subscribeToUiStyle, readUiStyle, () => "classic" as UiStyleId);
+  const uiStyle = useSyncExternalStore(subscribeToUiStyle, readUiStyle, () => "studio" as UiStyleId);
   const isAdmin = currentUser?.role === "admin";
   // Les rubriques d'administration ne s'ouvrent qu'aux administrateurs.
   const page = section === "apparence" || section === "mise-en-route" || (section && isAdmin) ? section : null;
@@ -329,7 +329,7 @@ export function SettingsPage({
           <div>
             <p className="eyebrow">Mise en page</p>
             <h3>Style d&apos;interface</h3>
-            <p className="panel-subtitle">Un style change la mise en page et sa police, pas vos données. Revenez à « Classique » à tout moment.</p>
+            <p className="panel-subtitle">Un style change la mise en page et sa police, pas vos données. « Studio » est le style par défaut ; « Classique » garde l&apos;ancienne présentation.</p>
           </div>
         </div>
         <div className="ui-style-grid" role="radiogroup" aria-label="Style d'interface">

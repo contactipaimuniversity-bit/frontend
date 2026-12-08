@@ -1,7 +1,7 @@
 "use client";
 
-import { ReactNode, useEffect, useState } from "react";
-import { ArrowLeftRight, ClipboardCheck, UserRoundCheck, Award, Megaphone, KeyRound, BadgeCheck, Banknote, BookMarked, CalendarCheck2, ScanLine, ClipboardList, Sparkles, BriefcaseBusiness, ChartColumn, HandCoins, Landmark, PiggyBank, Printer, ReceiptText, BookOpenCheck, CalendarDays, Calculator, ChartPie, DatabaseBackup, IdCard, Coins, NotebookPen, Scale, School, FileBadge, GraduationCap, Globe, Info, LayoutDashboard, LayoutGrid, LogOut, type LucideIcon, Menu, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, UserRound, Users, Wallet, ArrowLeft, House, BotMessageSquare } from "lucide-react";
+import { ReactNode, useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowLeftRight, ClipboardCheck, UserRoundCheck, Award, Megaphone, KeyRound, BadgeCheck, Banknote, BookMarked, CalendarCheck2, ScanLine, ClipboardList, Sparkles, BriefcaseBusiness, ChartColumn, HandCoins, Landmark, PiggyBank, Printer, ReceiptText, BookOpenCheck, CalendarDays, Calculator, ChartPie, DatabaseBackup, IdCard, Coins, NotebookPen, Scale, School, FileBadge, GraduationCap, Globe, Info, LayoutDashboard, LayoutGrid, LogOut, type LucideIcon, Menu, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, Users, Wallet, ArrowLeft, House, BotMessageSquare, Moon, Sun, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { User, ViewName } from "@/lib/types";
 import { BrandLogo } from "@/components/brand-logo";
 import { UserAvatar } from "@/components/student-photo";
@@ -9,7 +9,8 @@ import { GlobalSearch } from "@/components/global-search";
 import { InstallAppButton, InstallAppModal } from "@/components/install-app";
 import { canAccessView } from "@/lib/access";
 import { MANUAL_BY_GROUP } from "@/lib/manuals";
-import { ManualSection, navigateTo, pathForManual, pathForSpace } from "@/lib/routes";
+import { ManualSection, navigateTo, pathForManual, pathForSpace, pathForView } from "@/lib/routes";
+import { applyColorMode, ColorMode, readColorMode, subscribeToColorMode } from "@/lib/theme";
 
 const MENU_EVENT = "ipaim-menu-toggle";
 
@@ -238,7 +239,7 @@ export function DashboardLayout({ activeView, activeManual, activeSpace, setActi
       >
         <div className="sidebar-top">
           <span className="sidebar-logo"><BrandLogo compact /></span>
-          <span className="brand-name"><small>Institut polytechnique</small>IPAIM<em>Gestion scolaire</em></span>
+          <span className="brand-name">IPAIM<small>Gestion scolaire</small></span>
           <button
             type="button"
             className="collapse-button"
@@ -250,7 +251,7 @@ export function DashboardLayout({ activeView, activeManual, activeSpace, setActi
               event.currentTarget.blur();
             }}
           >
-            {sidebarCollapsed ? "›" : "‹"}
+            {sidebarCollapsed ? <PanelLeftOpen size={18} aria-hidden="true" focusable="false" /> : <PanelLeftClose size={18} aria-hidden="true" focusable="false" />}
           </button>
         </div>
         {/* Le menu ne montre que les sections : chacune ouvre son espace, en cartes. */}
@@ -261,6 +262,7 @@ export function DashboardLayout({ activeView, activeManual, activeSpace, setActi
             {homeCount > 0 && <span className="nav-count" aria-label={`${homeCount} à traiter`}>{homeCount > 99 ? "99+" : homeCount}</span>}
           </button>
           <span className="nav-separator" aria-hidden="true" />
+          <p className="nav-label">Espaces</p>
           {groups.map((group) => {
             const active = currentGroup === group.label && !home;
             const count = group.items.reduce((total, item) => total + item.views.reduce((sum, view) => sum + (badges[view] ?? 0), 0), 0);
@@ -274,6 +276,7 @@ export function DashboardLayout({ activeView, activeManual, activeSpace, setActi
           })}
           {/* Les outils suivent directement les sections : une seule liste, sans défilement séparé. */}
           <span className="nav-separator" aria-hidden="true" />
+          <p className="nav-label">Outils</p>
           <InstallAppButton onDone={() => setMenuOpen(false)} />
           <button type="button" title="Manuel d'utilisation de cette section" className={`nav-item ${activeView === "Manuel d'utilisation" ? "active" : ""}`} onClick={() => go(() => navigateTo(pathForManual(manualSection)))}><span className="nav-icon"><BookMarked size={19} strokeWidth={1.7} aria-hidden="true" focusable="false" /></span><span className="nav-text">Manuel d&apos;utilisation</span></button>
           {user && <button type="button" title="Paramètres" className={`nav-item ${activeView === "Paramètres" ? "active" : ""}`} onClick={() => go(onSettings)}><span className="nav-icon"><Settings size={19} strokeWidth={1.7} aria-hidden="true" focusable="false" /></span><span className="nav-text">Paramètres</span></button>}
@@ -281,11 +284,7 @@ export function DashboardLayout({ activeView, activeManual, activeSpace, setActi
         <div className="sidebar-bottom">
           <div className={`sidebar-user ${activeView === "Profil" ? "active" : ""}`}>
             <button type="button" title="Mon compte" className="profile-card" onClick={() => go(onProfile)}><UserAvatar user={user} /><span className="profile-text"><strong>{name}</strong><small>{user?.poste?.nom ?? (user?.role === "admin" ? "Administrateur" : "Équipe")}</small></span></button>
-            <div className="sidebar-user-links">
-              <button type="button" onClick={() => go(onProfile)}><UserRound size={15} aria-hidden="true" focusable="false" /> <span>Mon compte</span></button>
-              <button type="button" title="Se déconnecter" onClick={() => setLogoutOpen(true)}><LogOut size={15} aria-hidden="true" focusable="false" /> <span>Se déconnecter</span></button>
-            </div>
-            <span className="sidebar-brand-stripe" aria-hidden="true" />
+            <button type="button" className="sidebar-logout" title="Se déconnecter" aria-label="Se déconnecter" onClick={() => setLogoutOpen(true)}><LogOut size={17} aria-hidden="true" focusable="false" /></button>
           </div>
         </div>
       </aside>
@@ -301,35 +300,43 @@ export function DashboardLayout({ activeView, activeManual, activeSpace, setActi
   );
 }
 
-// En-tête d'un écran. Un écran rangé dans une section affiche « Retour » vers
-// l'espace de cette section, et le fil Section — Écran.
-export function AppHeader({ title, user, onRefresh, onHelp, space }: { title: string; user: User | null; onRefresh: () => void; onHelp?: () => void; space?: { label: string; section: ManualSection; current: boolean } | null }) {
+// En-tête d'un écran : une barre fine (menu, fil, recherche, raccourcis) puis
+// le titre. Un écran rangé dans une section affiche « Retour » vers l'espace de
+// cette section, et le fil Section — Écran.
+export function AppHeader({ title, user, onRefresh, onHelp, space, bare }: { bare?: boolean; title: string; user: User | null; onRefresh: () => void; onHelp?: () => void; space?: { label: string; section: ManualSection; current: boolean } | null }) {
+  const mode = useSyncExternalStore(subscribeToColorMode, readColorMode, () => "light" as ColorMode);
+  const [spinning, setSpinning] = useState(false);
+  const refresh = () => {
+    setSpinning(true);
+    window.setTimeout(() => setSpinning(false), 700);
+    onRefresh();
+  };
+  const name = [user?.prenom, user?.nom].filter(Boolean).join(" ") || "Administrateur";
   return (
-    <header className={`topbar ${space?.current ? "topbar-space" : ""}`}>
-      <button type="button" className="menu-button" aria-label="Ouvrir le menu" onClick={() => window.dispatchEvent(new Event(MENU_EVENT))}>
-        <Menu aria-hidden="true" focusable="false" />
-      </button>
-      <div>
-        {space ? (
-          <nav className="page-trail" aria-label="Fil d'Ariane">
-            <button type="button" className="trail-back" onClick={() => navigateTo(space.current ? "/" : pathForSpace(space.section))}><ArrowLeft size={17} aria-hidden="true" focusable="false" /> Retour</button>
-            <span className="trail-pill">
-              <button type="button" className="trail-home" title={space.current ? "Accueil" : `Espace ${space.label}`} aria-label={space.current ? "Accueil" : `Espace ${space.label}`} onClick={() => navigateTo(space.current ? "/" : pathForSpace(space.section))}><LayoutGrid size={16} aria-hidden="true" focusable="false" /></button>
-              {!space.current && <><span className="trail-line" aria-hidden="true" /><button type="button" className="trail-step" onClick={() => navigateTo(pathForSpace(space.section))}>{space.label}</button></>}
-              <span className="trail-line" aria-hidden="true" />
-              <span className="trail-current" aria-current="page"><span className="trail-dot" aria-hidden="true" />{title}</span>
-            </span>
-          </nav>
-        ) : (
-          <p className="breadcrumb">Tableau de bord <span>/</span> {title}</p>
-        )}
-        <h1>{title}</h1>
+    <>
+      <header className={`topbar ${space?.current ? "topbar-space" : ""}`}>
+        <button type="button" className="menu-button" aria-label="Ouvrir le menu" onClick={() => window.dispatchEvent(new Event(MENU_EVENT))}>
+          <Menu aria-hidden="true" focusable="false" />
+        </button>
+        <nav className="topbar-crumbs" aria-label="Fil d'Ariane">
+          <button type="button" onClick={() => navigateTo("/")}>Tableau de bord</button>
+          {space && !space.current && <><span aria-hidden="true">/</span><button type="button" onClick={() => navigateTo(pathForSpace(space.section))}>{space.label}</button></>}
+          <span aria-hidden="true">/</span>
+          <strong aria-current="page">{title}</strong>
+        </nav>
+        <div className="topbar-actions">
+          <GlobalSearch user={user} />
+          {onHelp && <button type="button" className="topbar-icon page-help-button" onClick={onHelp} title="Info sur la page" aria-label="Info sur la page"><Info size={18} aria-hidden="true" focusable="false" /></button>}
+          <button type="button" className={`topbar-icon refresh-button ${spinning ? "spinning" : ""}`} onClick={refresh} title="Actualiser" aria-label="Actualiser"><RefreshCw size={18} aria-hidden="true" focusable="false" /></button>
+          <button type="button" className="topbar-icon" onClick={() => applyColorMode(mode === "dark" ? "light" : "dark")} title={mode === "dark" ? "Mode clair" : "Mode sombre"} aria-label={mode === "dark" ? "Passer en mode clair" : "Passer en mode sombre"}>{mode === "dark" ? <Sun size={18} aria-hidden="true" focusable="false" /> : <Moon size={18} aria-hidden="true" focusable="false" />}</button>
+          {user && <button type="button" className="topbar-user" onClick={() => navigateTo(pathForView("Profil"))} title="Mon compte"><UserAvatar user={user} /><span><strong>{name}</strong><small>{user.poste?.nom ?? (user.role === "admin" ? "Administrateur" : "Équipe")}</small></span></button>}
+        </div>
+      </header>
+      {/* L'accueil porte son propre bandeau ; un espace, son propre en-tête : le titre reste lu par les lecteurs d'écran. */}
+      <div className={`page-head ${bare ? "sr-only" : ""}`}>
+        {space && !bare && <button type="button" className="trail-back" onClick={() => navigateTo(space.current ? "/" : pathForSpace(space.section))}><ArrowLeft size={16} aria-hidden="true" focusable="false" /> {space.current ? "Accueil" : space.label}</button>}
+        <h1 className={space?.current ? "sr-only" : undefined}>{title}</h1>
       </div>
-      <div className="topbar-actions">
-        <GlobalSearch user={user} />
-        {onHelp && <button type="button" className="page-help-button" onClick={onHelp}><Info size={16} aria-hidden="true" focusable="false" /> Info sur la page</button>}
-        <button className="refresh-button" onClick={onRefresh}>Actualiser <span>↻</span></button>
-      </div>
-    </header>
+    </>
   );
 }
