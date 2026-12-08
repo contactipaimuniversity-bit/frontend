@@ -38,6 +38,7 @@ const VIEW_PATHS: Record<Exclude<ViewName, "Fiche dossier" | "Aide de la page" |
   Synchronisation: "/synchronisation",
   Rapports: "/rapports",
   Corbeille: "/corbeille",
+  Suggestions: "/suggestions",
   Impressions: "/impressions",
   "Tableau de bord académique": "/academique/tableau-de-bord",
   "Structure académique": "/academique/structure",

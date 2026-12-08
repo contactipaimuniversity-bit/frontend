@@ -612,6 +612,22 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
       { question: "Une purge est-elle réversible ?", answer: "Non. Après la purge, seule une sauvegarde permettrait de retrouver les données." },
     ],
   },
+  Suggestions: {
+    summary: "Les remarques envoyées par l'équipe depuis le bouton « suggestion » présent sur chaque page.",
+    purpose: [
+      "Lire ce que les utilisateurs proposent ou signalent, page par page.",
+      "Savoir qui a écrit, depuis quel écran et quand.",
+    ],
+    steps: [
+      { title: "Parcourir", detail: "La liste montre les suggestions les plus récentes en premier ; un point bleu marque celles que vous n'avez pas encore ouvertes." },
+      { title: "Lire", detail: "Cliquez une suggestion pour lire son contenu en entier ; elle est alors marquée comme lue." },
+      { title: "Aller à la page", detail: "« Ouvrir la page concernée » vous emmène sur l'écran dont parle la suggestion." },
+    ],
+    faq: [
+      { question: "Qui peut envoyer une suggestion ?", answer: "Tout utilisateur connecté, depuis le bouton à côté de l'Assistant." },
+      { question: "Qui voit cette page ?", answer: "Les administrateurs uniquement." },
+    ],
+  },
   Impressions: {
     summary: "L'historique de chaque document imprimé ou exporté en PDF.",
     purpose: [

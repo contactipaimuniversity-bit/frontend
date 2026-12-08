@@ -1,12 +1,13 @@
 "use client";
 
 import { ReactNode, useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowLeftRight, ClipboardCheck, UserRoundCheck, Award, Megaphone, KeyRound, BadgeCheck, Banknote, BookMarked, CalendarCheck2, ScanLine, ClipboardList, Sparkles, BriefcaseBusiness, ChartColumn, HandCoins, Landmark, PiggyBank, Printer, ReceiptText, BookOpenCheck, CalendarDays, Calculator, ChartPie, DatabaseBackup, IdCard, Coins, NotebookPen, Scale, School, FileBadge, GraduationCap, Globe, Info, LayoutDashboard, LayoutGrid, LogOut, type LucideIcon, Menu, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, Users, Wallet, ArrowLeft, House, BotMessageSquare, Moon, Sun, PanelLeftClose, PanelLeftOpen } from "lucide-react";
+import { ArrowLeftRight, ClipboardCheck, UserRoundCheck, Award, Megaphone, KeyRound, BadgeCheck, Banknote, BookMarked, CalendarCheck2, ScanLine, ClipboardList, Sparkles, BriefcaseBusiness, ChartColumn, HandCoins, Landmark, PiggyBank, Printer, ReceiptText, BookOpenCheck, CalendarDays, Calculator, ChartPie, DatabaseBackup, IdCard, Coins, NotebookPen, Scale, School, FileBadge, GraduationCap, Globe, Info, LayoutDashboard, LayoutGrid, LogOut, type LucideIcon, Menu, RefreshCw, Settings, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, Users, Wallet, ArrowLeft, House, BotMessageSquare, MessageSquareText, Moon, Sun, PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { User, ViewName } from "@/lib/types";
 import { BrandLogo } from "@/components/brand-logo";
 import { UserAvatar } from "@/components/student-photo";
 import { GlobalSearch } from "@/components/global-search";
 import { InstallAppButton, InstallAppModal } from "@/components/install-app";
+import { SuggestionButton } from "@/components/suggestion-box";
 import { canAccessView } from "@/lib/access";
 import { MANUAL_BY_GROUP } from "@/lib/manuals";
 import { ManualSection, navigateTo, pathForManual, pathForSpace, pathForView } from "@/lib/routes";
@@ -39,6 +40,7 @@ const icons: Record<string, LucideIcon> = {
   audit: ShieldCheck,
   trash: Trash2,
   prints: Printer,
+  suggestions: MessageSquareText,
   academicToday: ClipboardList,
   structure: School,
   classes: GraduationCap,
@@ -135,6 +137,7 @@ export const navGroups: { label: string; items: NavItem[] }[] = [
       { label: "Synchronisation", icon: "sync" },
       { label: "Corbeille", icon: "trash" },
       { label: "Audit", icon: "audit" },
+      { label: "Suggestions", icon: "suggestions" },
       { label: "Impressions", icon: "prints" },
       { label: "Sauvegardes", icon: "backups" },
       { label: "À propos du SGI", icon: "about" },
@@ -164,7 +167,7 @@ export type VisibleNavItem = NavItem & { views: ViewName[] };
 export function visibleNavGroups(user: User | null) {
   const canSee = (label: ViewName) =>
     label === "À propos du SGI" ||
-    (label === "Corbeille" || label === "Audit" || label === "Impressions" || label === "Sauvegardes" ? user?.role === "admin" : canAccessView(user, label));
+    (label === "Corbeille" || label === "Audit" || label === "Suggestions" || label === "Impressions" || label === "Sauvegardes" ? user?.role === "admin" : canAccessView(user, label));
   return navGroups
     .map((group) => ({
       ...group,
@@ -289,10 +292,15 @@ export function DashboardLayout({ activeView, activeManual, activeSpace, setActi
         </div>
       </aside>
       <main className="content-area">{children}</main>
-      {user && activeView !== "Assistant" && (
-        <button type="button" className="assistant-fab" onClick={() => setActiveView("Assistant")} aria-label="Poser une question à l'assistant" title="Poser une question à l'assistant">
-          <BotMessageSquare size={24} aria-hidden="true" focusable="false" />
-        </button>
+      {user && (
+        <div className="fab-dock">
+          {activeView !== "Assistant" && (
+            <button type="button" className="assistant-fab" onClick={() => setActiveView("Assistant")} aria-label="Poser une question à l'assistant" title="Poser une question à l'assistant">
+              <BotMessageSquare size={24} aria-hidden="true" focusable="false" />
+            </button>
+          )}
+          {activeView !== "Suggestions" && <SuggestionButton screen={activeView} />}
+        </div>
       )}
       <InstallAppModal />
       {logoutOpen && <div className="modal-backdrop" onMouseDown={() => setLogoutOpen(false)}><section className="modal confirm-modal" role="alertdialog" aria-modal="true" aria-label="Se déconnecter" onMouseDown={(event) => event.stopPropagation()}><div className="confirm-icon">↪</div><h3>Se déconnecter ?</h3><p>Votre session actuelle sera fermée.</p><div className="form-actions"><button className="secondary-button" onClick={() => setLogoutOpen(false)}>Annuler</button><button className="danger-solid-button" onClick={confirmLogout}>Confirmer la déconnexion</button></div></section></div>}

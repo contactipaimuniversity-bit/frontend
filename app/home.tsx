@@ -18,6 +18,7 @@ const ENTRY_DURATION = 7500;
 import { DossierDetailsPage, OperationsPage } from "@/components/operations-page";
 import { DeletionInfoPage } from "@/components/deletion-info-page";
 import { TrashPage } from "@/components/trash-page";
+import { SuggestionsPage } from "@/components/suggestions-page";
 import { AuditPage } from "@/components/audit-page";
 import { PrintsPage } from "@/components/prints-page";
 import { AcademicStructurePage } from "@/components/academic-structure-page";
@@ -218,7 +219,7 @@ export default function Home() {
     },
     () => false,
   );
-  const adminOnlyView = view === "Audit" || view === "Corbeille" || view === "Impressions" || view === "Sauvegardes";
+  const adminOnlyView = view === "Audit" || view === "Suggestions" || view === "Corbeille" || view === "Impressions" || view === "Sauvegardes";
   const allowed = route.personId ? canOpenPersonFile(user) : canAccessView(user, view);
   const activeView = !allowed || (adminOnlyView && user?.role !== "admin") ? "Vue d'ensemble" : view;
   // Le travail en attente est recompté à chaque changement d'écran : les pastilles du menu suivent.
@@ -627,6 +628,8 @@ export default function Home() {
         <PrintsPage refreshSignal={refreshKey} />
       ) : activeView === "Corbeille" ? (
         <TrashPage />
+      ) : activeView === "Suggestions" ? (
+        <SuggestionsPage refreshSignal={refreshKey} />
       ) : activeView === "Synchronisation" ? (
         <OfflineSyncPage
           needsOnlineAuthentication={!token && Boolean(offlineAccount)}
