@@ -598,6 +598,18 @@
       linear-gradient(135deg, var(--st-brand-1), var(--st-brand-2));
     box-shadow: 0 16px 40px rgb(10 42 120 / .28);
   }
+  /* Photo à droite du bandeau : un voile sombre translucide part du texte et s'efface vers la photo. */
+  & .home-hero { min-height: 230px; }
+  & .home-hero::after {
+    position: absolute; inset: 0; z-index: 0; content: ""; pointer-events: none;
+    background: linear-gradient(90deg, rgb(4 12 40 / .78) 0%, rgb(4 12 40 / .55) 42%, rgb(4 12 40 / .12) 72%, rgb(4 12 40 / .3) 100%);
+  }
+  & .home-hero-copy { z-index: 2; max-width: min(640px, 58%); }
+  & .home-hero-photo {
+    position: absolute; top: 0; right: 0; bottom: 0; z-index: 0; width: min(46%, 560px); overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 34%); mask-image: linear-gradient(90deg, transparent 0%, #000 34%);
+  }
+  & .home-hero-photo img { object-fit: cover; object-position: 50% 18%; filter: saturate(.92) contrast(1.04); }
   & .hero-button.light { color: var(--st-brand-2); }
   & .hero-button.light:hover { background: #e8efff; }
 
@@ -626,6 +638,8 @@
     & .app-shell .topbar-user span { display: none; }
     & .app-shell .topbar-user { padding: 3px; }
     & .home-hero-art { display: none; }
+    & .home-hero-photo { width: 40%; opacity: .5; }
+    & .home-hero-copy { max-width: 100%; }
   }
   @media (min-width: 761px) and (max-width: 900px) {
     & .app-shell .sidebar.sidebar-panel { width: 78px; flex-basis: 78px; padding-right: 10px; padding-left: 10px; }

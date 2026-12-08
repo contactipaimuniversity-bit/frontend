@@ -13,7 +13,7 @@ import { navigateTo, pathForView } from "@/lib/routes";
 import { MyWorkPanel } from "@/components/my-work";
 import { AccessArea, DASHBOARD_WORKLIST_AREAS, canAccessView, hasAccess } from "@/lib/access";
 import { Work } from "@/lib/work";
-import { BrandLogo } from "@/components/brand-logo";
+import Image from "next/image";
 import { ArrowRight, ArrowUpRight, Award, ChartColumn, FileWarning, GraduationCap, HandCoins, Hourglass, type LucideIcon, Plus, UserPlus, Users, Wallet } from "lucide-react";
 
 const KPI_ICONS: Partial<Record<AccessArea, LucideIcon>> = {
@@ -146,9 +146,9 @@ export function DashboardHome({
             {hasAccess(user, "scholarships", "edit") && <button type="button" className="hero-button" onClick={() => onOpen("Demandes de bourse")}><Plus size={16} aria-hidden="true" /> Nouvelle demande</button>}
           </div>
         </div>
-        <div className="home-hero-art" aria-hidden="true">
-          <span className="hero-ring r1" /><span className="hero-ring r2" /><span className="hero-ring r3" />
-          <span className="hero-logo"><BrandLogo compact /></span>
+        {/* Photo d'illustration à droite, fondue dans le bandeau sous un voile sombre. */}
+        <div className="home-hero-photo" aria-hidden="true">
+          <Image src="/accueil/etudiante.webp" alt="" fill sizes="(max-width: 1100px) 40vw, 560px" priority />
         </div>
       </section>
 
