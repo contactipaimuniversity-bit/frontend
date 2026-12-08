@@ -3,7 +3,7 @@
 import { createElement, FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight, ArrowUp, Award, Bot, Calculator, CalendarDays, CircleHelp, Coins, Database, GraduationCap, IdCard, Info, LayoutDashboard,
-  LayoutGrid, Lock, type LucideIcon, NotebookPen, Plus, ReceiptText, School, ShieldCheck, Sparkles, UserPlus, Users, Wallet, X,
+  LayoutGrid, Lock, type LucideIcon, NotebookPen, Plus, ReceiptText, School, ShieldCheck, Sparkles, TriangleAlert, UserPlus, Users, Wallet, X,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { canAccessView } from "@/lib/access";
@@ -18,13 +18,15 @@ type Parametre = { type: "classe" | "mois" | "filiere" | "nom"; libelle: string;
 type Fiche = { id: string; domaine: string; question: string; parametre: Parametre | null; ecran: { libelle: string; chemin: string } | null };
 type Catalogue = { total: number; modele: boolean; questions: Fiche[] };
 type Reponse = { texte: string; chiffres?: Array<{ libelle: string; valeur: string }>; liste?: { colonnes: string[]; lignes: string[][]; autres?: number } };
-type Resultat = { question: Fiche; parametre: string | null; reponse: Reponse; formulation: string | null };
-type Demande = { trouve: boolean; source?: string; refus?: boolean; message?: string; besoinParametre?: boolean; question?: Fiche; suggestions: Fiche[] } & Partial<Resultat>;
+type Resultat = { question: Fiche; parametre: string | null; periode?: string | null; reponse: Reponse; formulation: string | null; comprise?: string };
+// Ce que l'assistant a compris : renvoyé avec la demande suivante (« et en L2 ? »).
+type Suite = { demande: string; traitement: string };
+type Demande = { trouve: boolean; source?: string; refus?: boolean; message?: string; besoinParametre?: boolean; question?: Fiche; suggestions: Fiche[]; suite?: Suite } & Partial<Resultat>;
 type Option = { valeur: string; libelle: string };
 
 type Message =
   | { id: string; de: "moi"; texte: string }
-  | { id: string; de: "ia"; sorte: "reponse"; resultat: Resultat; source: string; heure: string; suggestions: Fiche[] }
+  | { id: string; de: "ia"; sorte: "reponse"; resultat: Resultat; source: string; heure: string; suggestions: Fiche[]; suite?: Suite }
   | { id: string; de: "ia"; sorte: "precision"; question: Fiche; choisi?: string }
   | { id: string; de: "ia"; sorte: "refus" | "incertain" | "erreur"; texte: string; suggestions: Fiche[] };
 
@@ -48,6 +50,10 @@ const ICONES_DOMAINE: Record<string, LucideIcon> = {
 function IconeDomaine({ domaine, size }: { domaine: string; size: number }) {
   return createElement(ICONES_DOMAINE[domaine] ?? Sparkles, { size, "aria-hidden": true });
 }
+
+// Une question libre peut demander plusieurs échanges avec le modèle : délai
+// plus long que les autres lectures, et rien n'est gardé pour le mode hors ligne.
+const LECTURE_ASSISTANT = { timeoutMs: 40000, skipCache: true };
 
 let compteur = 0;
 const nouvelId = () => `${Date.now().toString(36)}-${(compteur += 1)}`;
@@ -114,7 +120,7 @@ function Puces({ questions, onChoose, titre }: { questions: Fiche[]; onChoose: (
 function BulleIA({ children, ton }: { children: ReactNode; ton?: "refus" | "erreur" }) {
   return (
     <div className="assistant-row ia">
-      <span className={`assistant-avatar${ton ? ` ${ton}` : ""}`}>{ton ? <Lock size={16} aria-hidden="true" /> : <Bot size={17} aria-hidden="true" />}</span>
+      <span className={`assistant-avatar${ton ? ` ${ton}` : ""}`}>{ton === "refus" ? <Lock size={16} aria-hidden="true" /> : ton === "erreur" ? <TriangleAlert size={16} aria-hidden="true" /> : <Bot size={17} aria-hidden="true" />}</span>
       <div className={`assistant-bubble ia${ton ? ` ${ton}` : ""}`}>{children}</div>
     </div>
   );
@@ -129,7 +135,7 @@ function ReponseIA({ user, message, onDetail, onChoose }: { user: User | null; m
   return (
     <BulleIA>
       <div className="assistant-answer-head">
-        <span><IconeDomaine domaine={resultat.question.domaine} size={13} /> {resultat.question.domaine}</span>
+        <span><IconeDomaine domaine={resultat.question.domaine} size={13} /> {resultat.question.domaine}{resultat.periode ? ` · ${resultat.periode}` : ""}</span>
         <button type="button" className="assistant-icon-button small" onClick={onDetail} aria-label="Détails de la réponse" title="Détails de la réponse"><Info size={15} aria-hidden="true" /></button>
       </div>
       <p className="assistant-answer">{reformulee ?? reponse.texte}</p>
@@ -236,7 +242,7 @@ export function AssistantPage({ user, refreshSignal }: { user: User | null; refr
     try {
       ajouter(await travail());
     } catch (failure) {
-      ajouter({ id: nouvelId(), de: "ia", sorte: "erreur", texte: messageOf(failure, "La réponse n'a pas pu être obtenue."), suggestions: [] });
+      ajouter({ id: nouvelId(), de: "ia", sorte: "erreur", texte: failure instanceof DOMException && (failure.name === "TimeoutError" || failure.name === "AbortError") ? "La réponse a pris trop de temps. Réessayez dans un instant." : messageOf(failure, "La réponse n'a pas pu être obtenue."), suggestions: [] });
     } finally {
       setBusy(false);
       champ.current?.focus();
@@ -244,7 +250,7 @@ export function AssistantPage({ user, refreshSignal }: { user: User | null; refr
   };
 
   const reponse = async (question: Fiche, valeur: string | null, source = "catalogue", suggestionsServeur: Fiche[] = []): Promise<Message> => {
-    const resultat = await apiFetch<Resultat>(`/assistant/questions/${encodeURIComponent(question.id)}/reponse${valeur ? `?parametre=${encodeURIComponent(valeur)}` : ""}`);
+    const resultat = await apiFetch<Resultat>(`/assistant/questions/${encodeURIComponent(question.id)}/reponse${valeur ? `?parametre=${encodeURIComponent(valeur)}` : ""}`, LECTURE_ASSISTANT);
     const voisines = suggestionsServeur.length ? suggestionsServeur : questions.filter((item) => item.domaine === question.domaine && item.id !== question.id && !item.parametre);
     return { id: nouvelId(), de: "ia", sorte: "reponse", resultat, source, heure: heureActuelle(), suggestions: voisines.slice(0, 3) };
   };
@@ -271,14 +277,15 @@ export function AssistantPage({ user, refreshSignal }: { user: User | null; refr
   const demander = (event: FormEvent) => {
     event.preventDefault();
     const demande = texte.trim();
-    if (demande.length < 3 || busy) return;
+    if (demande.length < 2 || busy) return;
     setTexte("");
     ajouter({ id: nouvelId(), de: "moi", texte: demande });
     void lancer(async () => {
-      const resultat = await apiFetch<Demande>(`/assistant/demander?texte=${encodeURIComponent(demande)}`);
+      const suite = [...messages].reverse().find((message): message is Extract<Message, { sorte: "reponse" }> => message.de === "ia" && message.sorte === "reponse")?.suite;
+      const resultat = await apiFetch<Demande>(`/assistant/demander?texte=${encodeURIComponent(demande)}${suite ? `&suite=${encodeURIComponent(JSON.stringify(suite))}` : ""}`, LECTURE_ASSISTANT);
       if (resultat.besoinParametre && resultat.question) return { id: nouvelId(), de: "ia", sorte: "precision", question: resultat.question };
       if (resultat.reponse && resultat.question)
-        return { id: nouvelId(), de: "ia", sorte: "reponse", resultat: resultat as Resultat, source: resultat.source ?? "recherche", heure: heureActuelle(), suggestions: resultat.suggestions.slice(0, 3) };
+        return { id: nouvelId(), de: "ia", sorte: "reponse", resultat: resultat as Resultat, source: resultat.source ?? "recherche", heure: heureActuelle(), suggestions: resultat.suggestions.slice(0, 3), suite: resultat.suite };
       return { id: nouvelId(), de: "ia", sorte: resultat.refus ? "refus" : "incertain", texte: resultat.message ?? "", suggestions: resultat.suggestions };
     });
   };
@@ -354,10 +361,10 @@ export function AssistantPage({ user, refreshSignal }: { user: User | null; refr
           )}
           <div className="assistant-composer-box">
             <button type="button" className="assistant-icon-button" onClick={nouvelleConversation} disabled={!messages.length || busy} aria-label="Nouvelle conversation" title="Nouvelle conversation"><Plus size={19} aria-hidden="true" /></button>
-            <input ref={champ} type="text" autoFocus maxLength={300} placeholder="Posez votre question…" aria-label="Votre question" value={texte} onChange={(event) => setTexte(event.target.value)} />
+            <input ref={champ} type="text" autoFocus maxLength={400} placeholder="Demandez ce que vous voulez, avec vos mots…" aria-label="Votre question" value={texte} onChange={(event) => setTexte(event.target.value)} />
             <button type="button" className="assistant-icon-button" onClick={() => setFenetre({ type: "catalogue" })} aria-label="Parcourir les questions" title="Parcourir les questions"><LayoutGrid size={18} aria-hidden="true" /></button>
             <button type="button" className="assistant-icon-button" onClick={() => setFenetre({ type: "aide" })} aria-label="Comment fonctionne l'assistant ?" title="Comment fonctionne l'assistant ?"><CircleHelp size={18} aria-hidden="true" /></button>
-            <button type="submit" className="assistant-send" disabled={busy || texte.trim().length < 3} aria-label="Demander" title="Demander"><ArrowUp size={18} aria-hidden="true" /></button>
+            <button type="submit" className="assistant-send" disabled={busy || texte.trim().length < 2} aria-label="Demander" title="Demander"><ArrowUp size={18} aria-hidden="true" /></button>
           </div>
         </form>
       </div>
@@ -367,7 +374,7 @@ export function AssistantPage({ user, refreshSignal }: { user: User | null; refr
           <ul className="assistant-explain">
             <li><ShieldCheck size={18} aria-hidden="true" /><div><strong>Selon vos droits</strong><p>Seules les questions des fonctionnalités de votre poste vous sont proposées : {donnees.questions.length} sur {donnees.total}.</p></div></li>
             <li><Database size={18} aria-hidden="true" /><div><strong>Des chiffres calculés, jamais inventés</strong><p>Chaque réponse est calculée à partir des données au moment où vous posez la question. L&apos;assistant ne modifie rien.</p></div></li>
-            <li><Sparkles size={18} aria-hidden="true" /><div><strong>{donnees.modele ? "Écrivez comme vous parlez" : "Écrivez avec des mots simples"}</strong><p>{donnees.modele ? "Un modèle de langage reconnaît votre question et peut rendre la réponse plus naturelle. Il ne reçoit jamais les listes de personnes." : "Votre question est rapprochée du catalogue par ses mots. Les suggestions apparaissent pendant que vous tapez."}</p></div></li>
+            <li><Sparkles size={18} aria-hidden="true" /><div><strong>{donnees.modele ? "Écrivez comme vous parlez" : "Écrivez avec des mots simples"}</strong><p>{donnees.modele ? "Fautes, abréviations, plusieurs critères à la fois : l'assistant comprend l'intention, et aussi la suite d'un échange (« et en L2 ? », « affiche leurs noms »). Il ne reçoit jamais les données : le serveur fait les calculs." : "Votre question est rapprochée du catalogue par ses mots. Les suggestions apparaissent pendant que vous tapez."}</p></div></li>
             <li><Lock size={18} aria-hidden="true" /><div><strong>Hors de vos habilitations</strong><p>Une question qui relève d&apos;un autre poste est refusée poliment : adressez-vous à la personne qui en a la charge ou à un administrateur.</p></div></li>
           </ul>
         </FenetreIA>
@@ -403,7 +410,9 @@ export function AssistantPage({ user, refreshSignal }: { user: User | null; refr
       {fenetre?.type === "detail" && (
         <FenetreIA icone={Info} titre="Détails de la réponse" onClose={() => setFenetre(null)}>
           <dl className="assistant-details">
+            {fenetre.message.resultat.comprise && <div><dt>Demande comprise</dt><dd>{fenetre.message.resultat.comprise}</dd></div>}
             <div><dt>Question reconnue</dt><dd>{fenetre.message.resultat.question.question}</dd></div>
+            {fenetre.message.resultat.periode && <div><dt>Période</dt><dd>{fenetre.message.resultat.periode}</dd></div>}
             <div><dt>Domaine</dt><dd>{fenetre.message.resultat.question.domaine}</dd></div>
             {fenetre.message.resultat.parametre && <div><dt>Précision</dt><dd>{fenetre.message.resultat.parametre}</dd></div>}
             <div><dt>Calculée à</dt><dd>{fenetre.message.heure}, à partir des données</dd></div>

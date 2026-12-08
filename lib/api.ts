@@ -259,6 +259,8 @@ type RequestOptions<T> = RequestInit & {
   silent?: boolean;
   /** Lecture ponctuelle (recherche) : ne pas la conserver pour le mode hors ligne. */
   skipCache?: boolean;
+  /** Délai propre à une lecture longue (assistant), en millisecondes. */
+  timeoutMs?: number;
   onCached?: (value: T) => void;
 };
 
@@ -331,9 +333,10 @@ export async function apiFetch<T>(
     delete (fetchOptions as RequestInit & { bypassOffline?: boolean }).bypassOffline;
     delete (fetchOptions as RequestInit & { silent?: boolean }).silent;
     delete (fetchOptions as RequestInit & { skipCache?: boolean }).skipCache;
+    delete (fetchOptions as RequestInit & { timeoutMs?: number }).timeoutMs;
     delete (fetchOptions as RequestInit & { onCached?: (value: T) => void }).onCached;
     if (method === "GET") {
-      const timeoutSignal = AbortSignal.timeout(GET_TIMEOUT_MS);
+      const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? GET_TIMEOUT_MS);
       fetchOptions.signal = fetchOptions.signal
         ? AbortSignal.any([fetchOptions.signal, timeoutSignal])
         : timeoutSignal;
