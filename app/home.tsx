@@ -14,7 +14,7 @@ import { LoginScreen } from "@/components/login-screen";
 import { EntryScreen } from "@/components/entry-screen";
 
 // Durée de l'écran d'entrée après la connexion.
-const ENTRY_DURATION = 6000;
+const ENTRY_DURATION = 7500;
 import { DossierDetailsPage, OperationsPage } from "@/components/operations-page";
 import { DeletionInfoPage } from "@/components/deletion-info-page";
 import { TrashPage } from "@/components/trash-page";
