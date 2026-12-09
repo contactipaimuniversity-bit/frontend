@@ -58,6 +58,7 @@ import {
   TuitionPlan,
   tuitionExceptionLabel,
 } from "@/lib/types";
+import { LOGO_DATA_URL } from "@/lib/brand-logo-data";
 
 function Modal({
   title,
@@ -1580,7 +1581,7 @@ function receiptFileName(payment: PaymentTransaction) {
 
 async function loadReceiptLogo() {
   const image = new Image();
-  image.src = "/WhatsApp%20Image%202026-07-17%20at%2018.26.50.jpeg";
+  image.src = LOGO_DATA_URL;
   await image.decode();
   return image;
 }

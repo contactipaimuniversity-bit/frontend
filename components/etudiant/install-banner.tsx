@@ -122,7 +122,7 @@ export function InstallModal() {
   return (
     <div className="stu-modal-backdrop" role="presentation">
       <section className="stu-modal" role="dialog" aria-modal="true" aria-labelledby="stu-install-title">
-        <Image className="stu-modal-app-icon" src="/etudiant/icon-192.png" alt="" width={64} height={64} />
+        <Image className="stu-modal-app-icon" src="/etudiant/icon-192.png" alt="" width={64} height={64} unoptimized />
         <h2 id="stu-install-title">Installe l&apos;application</h2>
         <p>IPAIM Étudiant s&apos;ouvre alors comme une vraie application, depuis l&apos;écran d&apos;accueil : plus rapide, en plein écran, même sans connexion, et avec les notifications.</p>
 
@@ -159,7 +159,7 @@ export function InstallBanner() {
   if (!install.available || install.dismissed) return null;
   return (
     <aside className="stu-install" aria-label="Installer l'application">
-      <Image src="/etudiant/icon-192.png" alt="" width={36} height={36} />
+      <Image src="/etudiant/icon-192.png" alt="" width={36} height={36} unoptimized />
       <div>
         <strong>Installer IPAIM Étudiant</strong>
         {install.canPrompt ? <p>Accès direct depuis l&apos;écran d&apos;accueil, même sans connexion.</p> : <p>Touche <Share size={13} aria-label="Partager" /> puis « Sur l&apos;écran d&apos;accueil ».</p>}

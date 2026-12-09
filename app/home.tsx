@@ -11,6 +11,7 @@ import { DashboardLayout, AppHeader, groupOfView } from "@/components/dashboard-
 import { SpacePage } from "@/components/space-page";
 import { ProfilePage, SettingsPage } from "@/components/account-pages";
 import { LoginScreen } from "@/components/login-screen";
+import { BrandLogo } from "@/components/brand-logo";
 import { watchAppVersion } from "@/lib/app-version";
 import { EntryScreen } from "@/components/entry-screen";
 
@@ -113,7 +114,13 @@ const useStoredValue = (key: string) =>
     () => null,
   );
 
+// Faux côté serveur et au tout premier rendu, vrai dès que le navigateur a la main :
+// la session (sessionStorage) n'est lisible qu'à ce moment-là.
+const noSubscription = () => () => undefined;
+const useHydrated = () => useSyncExternalStore(noSubscription, () => true, () => false);
+
 export default function Home() {
+  const hydrated = useHydrated();
   const storedToken = useStoredValue("ipaim-token");
   const storedUser = useStoredValue("ipaim-user");
   const storedOfflineSession = useStoredValue("ipaim-offline-session");
@@ -479,6 +486,14 @@ export default function Home() {
     notifySessionChanged();
   };
   const refresh = () => setRefreshKey((value) => value + 1);
+  // Tant que la session n'est pas lue, un écran neutre : sinon un rechargement
+  // montrerait un instant la page de connexion avant de revenir à l'écran courant.
+  if (!hydrated)
+    return (
+      <main className="boot-screen" aria-busy="true" aria-label="Chargement">
+        <span className="boot-logo"><BrandLogo compact /></span>
+      </main>
+    );
   if (!token && !offlineAccount)
     return (
       <LoginScreen

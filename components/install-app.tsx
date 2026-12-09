@@ -67,7 +67,7 @@ export function InstallAppModal() {
     <div className="modal-backdrop" onMouseDown={close}>
       <section className="modal install-app-modal" role="dialog" aria-modal="true" aria-labelledby="install-app-title" onMouseDown={(event) => event.stopPropagation()}>
         <div className="install-app-head">
-          <Image src="/etudiant/icon-192.png" alt="" width={64} height={64} />
+          <Image src="/etudiant/icon-192.png" alt="" width={64} height={64} unoptimized />
           <div>
             <p className="eyebrow">Application IPAIM</p>
             <h3 id="install-app-title">Installer IPAIM sur cet appareil</h3>

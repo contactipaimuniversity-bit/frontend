@@ -1,5 +1,6 @@
 // Fichiers Excel (.xlsx) et Word (.docx) écrits directement, sans bibliothèque :
 // ce sont des archives zip de fichiers XML.
+import { LOGO_DATA_URL } from "@/lib/brand-logo-data";
 
 export type Cell = string | number | null | undefined;
 
@@ -204,10 +205,10 @@ export function xlsxFile(options: { title: string; subtitle: string; total: stri
   return zip(files);
 }
 
-/** Le logo, ou rien s'il ne se charge pas : le document sort quand même. */
+/** Le logo (intégré au code, donc aussi sans réseau), ou rien en cas d'échec : le document sort quand même. */
 export async function officeLogo(): Promise<Uint8Array | null> {
   try {
-    const response = await fetch("/WhatsApp%20Image%202026-07-17%20at%2018.26.50.jpeg");
+    const response = await fetch(LOGO_DATA_URL);
     if (!response.ok || !response.headers.get("content-type")?.includes("jpeg")) return null;
     return new Uint8Array(await response.arrayBuffer());
   } catch {

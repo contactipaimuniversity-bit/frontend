@@ -113,7 +113,7 @@ export function CardScreen({ profile, photo }: { profile: StudentProfile | null;
                     <strong>IPAIM University</strong>
                     <span>Carte d&apos;étudiant · {data.anneeScolaire}</span>
                   </div>
-                  <Image src="/etudiant/icon-192.png" alt="" width={32} height={32} />
+                  <Image src="/etudiant/icon-192.png" alt="" width={32} height={32} unoptimized />
                 </div>
                 <div className="stu-idcard-id">
                   <Avatar photo={photo} name={student ? `${student.prenom} ${student.nom}` : ""} size={76} />

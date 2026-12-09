@@ -32,7 +32,7 @@ export function ReceiptSheet({ payment, student, dossier, onClose }: { payment: 
         </div>
         <article className="stu-receipt">
           <header className="stu-receipt-head">
-            <Image src="/etudiant/icon-192.png" alt="" width={48} height={48} />
+            <Image src="/etudiant/icon-192.png" alt="" width={48} height={48} unoptimized />
             <div>
               <strong>IPAIM UNIVERSITY</strong>
               <span>Innover · Former · Transformer</span>

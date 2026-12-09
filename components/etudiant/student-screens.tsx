@@ -156,7 +156,7 @@ export function HomeScreen({ profile }: { profile: StudentResource<StudentProfil
         </div>
         <div className="stu-home-actions">
           <MessagesBell />
-          <Image src="/etudiant/icon-192.png" alt="IPAIM University" width={44} height={44} />
+          <Image src="/etudiant/icon-192.png" alt="IPAIM University" width={44} height={44} unoptimized />
         </div>
       </header>
 

@@ -53,7 +53,7 @@ export function StudentLogin() {
   return (
     <main className="stu-login">
       <div className="stu-login-top">
-        <Image src="/etudiant/icon-192.png" alt="IPAIM University" width={56} height={56} priority />
+        <Image src="/etudiant/icon-192.png" alt="IPAIM University" width={56} height={56} priority unoptimized />
       </div>
 
       <div className="stu-login-body">

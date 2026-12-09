@@ -2,6 +2,7 @@ import { cityOf } from "@/lib/cities";
 import { generatedByLine } from "@/lib/session";
 import { printStarted, savePdf } from "@/lib/print-progress";
 import { formatDate, formatMoney, paymentModeLabel, pdfSafe, statusLabels } from "@/lib/types";
+import { LOGO_DATA_URL } from "@/lib/brand-logo-data";
 
 // Documents officiels en PDF : bulletins de notes, procès-verbaux de délibération, bulletins de paie.
 
@@ -960,20 +961,9 @@ export type EnrollmentCertificate = {
 
 export const enrollmentCertificateNumber = (data: EnrollmentCertificate) => `CS-${data.annee.slice(2, 4)}${data.annee.slice(7)}-${data.etudiant.matricule ?? "SANS-MATRICULE"}`;
 
-// Logo de l'établissement pour les documents ; absent hors navigateur ou sans réseau.
+// Logo de l'établissement pour les documents : intégré au code, disponible même sans réseau.
 async function logoData(): Promise<string | null> {
-  if (typeof window === "undefined") return null;
-  try {
-    const blob = await (await fetch("/WhatsApp%20Image%202026-07-17%20at%2018.26.50.jpeg")).blob();
-    return await new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = reject;
-      reader.readAsDataURL(blob);
-    });
-  } catch {
-    return null;
-  }
+  return typeof window === "undefined" ? null : LOGO_DATA_URL;
 }
 
 // Atteste qu'un étudiant est inscrit et affecté à une classe pour l'année en cours.

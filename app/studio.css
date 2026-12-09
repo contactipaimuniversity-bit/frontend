@@ -292,38 +292,38 @@
   & .content-area .stat-card p { color: var(--st-muted); font-size: 12.5px; }
 
   /* ---------- Boutons ---------- */
-  & .app-shell :is(.primary-button, .primary-button.compact) {
+  & :is(.app-shell, body > .modal-backdrop) :is(.primary-button, .primary-button.compact) {
     gap: 8px; min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--st-radius-sm); color: var(--st-on-dark);
     background: linear-gradient(180deg, var(--st-dark-1), var(--st-dark-2));
     box-shadow: inset 0 1px 0 rgb(255 255 255 / .14), 0 1px 2px rgb(0 0 0 / .18); font-size: 13.5px; font-weight: 600;
   }
-  & .app-shell .primary-button:hover { filter: brightness(1.12); }
-  & .app-shell :is(.secondary-button, .outline-button.small, .outline-button) {
+  & :is(.app-shell, body > .modal-backdrop) .primary-button:hover { filter: brightness(1.12); }
+  & :is(.app-shell, body > .modal-backdrop) :is(.secondary-button, .outline-button.small, .outline-button) {
     min-height: 38px; border: 1px solid var(--st-line); border-radius: var(--st-radius-sm); color: var(--st-ink); background: var(--st-surface);
     box-shadow: var(--st-shadow-sm); font-size: 13.5px; font-weight: 600;
   }
-  & .app-shell .outline-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
-  & .app-shell .outline-button.small { min-height: 34px; padding: 6px 12px; font-size: 13px; }
-  & .app-shell :is(.secondary-button, .outline-button):hover:not(:disabled) { border-color: color-mix(in srgb, var(--st-ink) 35%, var(--st-line)); background: var(--st-surface-2); }
-  & .app-shell .danger-solid-button { min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--st-radius-sm); color: #fff; background: #c42b37; font-weight: 600; }
-  & .app-shell .danger-button { border-radius: var(--st-radius-sm); }
-  & .app-shell .text-button { display: inline-flex; align-items: center; gap: 6px; color: var(--st-ink); font-size: 13px; font-weight: 600; }
-  & .app-shell .text-button:hover { color: var(--st-accent); }
-  & .app-shell .content-area .row-action { color: var(--st-ink-2); font-weight: 600; }
-  & .app-shell .content-area .row-action:hover { color: var(--st-ink); background: var(--st-hover); }
-  & .app-shell .content-area .row-action.danger-row-action, & .app-shell .content-area .row-action.debt-action { color: var(--st-bad); }
+  & :is(.app-shell, body > .modal-backdrop) .outline-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  & :is(.app-shell, body > .modal-backdrop) .outline-button.small { min-height: 34px; padding: 6px 12px; font-size: 13px; }
+  & :is(.app-shell, body > .modal-backdrop) :is(.secondary-button, .outline-button):hover:not(:disabled) { border-color: color-mix(in srgb, var(--st-ink) 35%, var(--st-line)); background: var(--st-surface-2); }
+  & :is(.app-shell, body > .modal-backdrop) .danger-solid-button { min-height: 40px; padding: 0 16px; border: 0; border-radius: var(--st-radius-sm); color: #fff; background: #c42b37; font-weight: 600; }
+  & :is(.app-shell, body > .modal-backdrop) .danger-button { border-radius: var(--st-radius-sm); }
+  & :is(.app-shell, body > .modal-backdrop) .text-button { display: inline-flex; align-items: center; gap: 6px; color: var(--st-ink); font-size: 13px; font-weight: 600; }
+  & :is(.app-shell, body > .modal-backdrop) .text-button:hover { color: var(--st-accent); }
+  & :is(.app-shell, body > .modal-backdrop) .content-area .row-action { color: var(--st-ink-2); font-weight: 600; }
+  & :is(.app-shell, body > .modal-backdrop) .content-area .row-action:hover { color: var(--st-ink); background: var(--st-hover); }
+  & :is(.app-shell, body > .modal-backdrop) .content-area .row-action.danger-row-action, & .app-shell .content-area .row-action.debt-action { color: var(--st-bad); }
 
   /* ---------- Champs ---------- */
-  & .app-shell :is(.entity-form input, .entity-form select, .entity-form textarea, .search-form input, .toolbar select, .choice-trigger, .choice-search input, .report-period-form input, .finance-inline-form input, .finance-inline-form select, .report-search input) {
+  & :is(.app-shell, body > .modal-backdrop) :is(.entity-form input, .entity-form select, .entity-form textarea, .search-form input, .toolbar select, .choice-trigger, .choice-search input, .report-period-form input, .finance-inline-form input, .finance-inline-form select, .report-search input) {
     border: 1px solid var(--st-line); border-radius: var(--st-radius-sm); color: var(--st-ink); background: var(--st-surface);
     transition: border-color .15s ease, box-shadow .15s ease;
   }
-  & .app-shell :is(.entity-form input, .entity-form select, .entity-form textarea, .search-form input, .toolbar select, .choice-trigger, .choice-search input, .finance-inline-form input, .finance-inline-form select):focus {
+  & :is(.app-shell, body > .modal-backdrop) :is(.entity-form input, .entity-form select, .entity-form textarea, .search-form input, .toolbar select, .choice-trigger, .choice-search input, .finance-inline-form input, .finance-inline-form select):focus {
     border-color: var(--st-accent); outline: 0; box-shadow: 0 0 0 3px var(--st-accent-soft);
   }
-  & .app-shell .entity-form label, & .app-shell .login-form label { color: var(--st-ink-2); font-size: 13px; font-weight: 600; }
-  & .app-shell .search-form input { min-height: 36px; padding-left: 12px; }
-  & .app-shell .toolbar select { min-height: 36px; }
+  & :is(.app-shell, body > .modal-backdrop) .entity-form label, & .app-shell .login-form label { color: var(--st-ink-2); font-size: 13px; font-weight: 600; }
+  & :is(.app-shell, body > .modal-backdrop) .search-form input { min-height: 36px; padding-left: 12px; }
+  & :is(.app-shell, body > .modal-backdrop) .toolbar select { min-height: 36px; }
 
   /* ---------- Tableaux ---------- */
   & .content-area .table-wrap { border: 1px solid var(--st-line-soft); border-radius: 12px; }
@@ -367,17 +367,73 @@
   & .content-area .certificate-tabs { border-bottom-color: var(--st-line); }
   & .content-area .certificate-tabs button.active { border-bottom-color: var(--st-ink); }
 
-  /* ---------- Fenêtres ---------- */
-  & .modal-backdrop { z-index: 40; background: rgb(18 18 17 / .42); backdrop-filter: blur(3px); }
+  /* ---------- Fenêtres ----------
+     Voile bleu nuit flouté ; carte blanche à grands rayons qui entre en douceur ;
+     en-tête teinté et barre d'actions fixes quand la fenêtre défile. */
+  & .modal-backdrop {
+    z-index: 40; padding: 24px; background: rgb(6 18 52 / .48); backdrop-filter: blur(6px) saturate(1.1);
+    animation: st-fade .18s ease both;
+  }
   & .modal-backdrop.choice-backdrop { z-index: 45; }
   & :is(.sync-modal-backdrop, .assistant-modal-backdrop) { z-index: 42; }
   & .session-expired-backdrop { z-index: 80; }
   & .modal-backdrop.app-dialog-backdrop { z-index: 70; }
-  & .modal { padding: 24px; border: 1px solid var(--st-line); border-radius: 20px; color: var(--st-ink); background: var(--st-surface); box-shadow: var(--st-shadow-lg); }
-  & .modal-header { margin-bottom: 18px; }
-  & .modal-header h3 { font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
-  & .modal-close { display: grid; width: 32px; height: 32px; place-items: center; border-radius: 9px; font-size: 22px; }
-  & .modal-close:hover { color: var(--st-ink); background: var(--st-hover); }
+  & .modal {
+    --m-pad: 26px;
+    max-height: min(88dvh, 900px); padding: var(--m-pad); border: 1px solid color-mix(in srgb, var(--st-line) 70%, transparent);
+    border-radius: 24px; color: var(--st-ink); background: var(--st-surface);
+    box-shadow: 0 1px 0 rgb(255 255 255 / .6) inset, 0 2px 6px rgb(10 30 90 / .08), 0 32px 80px rgb(6 18 52 / .32);
+    animation: st-pop .26s cubic-bezier(.2,.8,.2,1) both; scrollbar-width: thin;
+  }
+  /* En-tête : bande teintée, reste en haut quand le contenu défile. */
+  & .modal > .modal-header:first-child {
+    position: sticky; top: calc(-1 * var(--m-pad)); z-index: 3; align-items: center; gap: 14px;
+    margin: calc(-1 * var(--m-pad)) calc(-1 * var(--m-pad)) 22px; padding: 18px var(--m-pad);
+    border-bottom: 1px solid var(--st-line);
+    background:
+      radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--st-accent) 14%, transparent), transparent 60%),
+      color-mix(in srgb, var(--st-surface-2) 70%, var(--st-surface));
+    backdrop-filter: blur(8px);
+  }
+  & .modal-header h3 { position: relative; margin: 0; padding-left: 14px; color: var(--st-ink); font-size: 18px; font-weight: 750; letter-spacing: -.02em; line-height: 1.25; }
+  & .modal-header h3::before { position: absolute; top: .2em; bottom: .2em; left: 0; width: 4px; border-radius: 4px; content: ""; background: linear-gradient(180deg, var(--st-accent), var(--st-brand-2)); }
+  & .modal-close {
+    display: grid; flex: none; width: 34px; height: 34px; place-items: center; padding: 0; border: 1px solid var(--st-line); border-radius: 50%;
+    color: var(--st-muted); background: var(--st-surface); font-size: 20px; line-height: 1; transition: background .15s ease, color .15s ease, transform .15s ease;
+  }
+  & .modal-close:hover { color: var(--st-ink); background: var(--st-surface-2); transform: rotate(90deg); }
+  /* Barre d'actions en bas des fenêtres à en-tête : toujours visible. */
+  & .modal:has(> .modal-header) :is(.modal > .form-actions:last-child, .modal > form > .form-actions:last-child, .modal .entity-form > .form-actions:last-child) {
+    position: sticky; bottom: calc(-1 * var(--m-pad)); z-index: 2; justify-content: flex-end; gap: 10px;
+    margin: 24px calc(-1 * var(--m-pad)) calc(-1 * var(--m-pad)); padding: 14px var(--m-pad);
+    border-top: 1px solid var(--st-line); background: color-mix(in srgb, var(--st-surface-2) 85%, var(--st-surface)); backdrop-filter: blur(8px);
+  }
+  & .modal .form-actions :is(.primary-button, .secondary-button, .danger-solid-button) { min-height: 42px; padding: 0 18px; border-radius: 12px; font-weight: 700; }
+  & .modal .entity-form { gap: 16px; }
+  & .modal .entity-form label { color: var(--st-ink); font-size: 13px; font-weight: 650; }
+
+  /* Confirmations et petites boîtes de dialogue : centrées, pictogramme en halo. */
+  & :is(.confirm-modal, .app-dialog) { padding: 30px 28px 26px; text-align: center; }
+  & .confirm-modal h3, & .app-dialog h3 { margin: 16px 0 8px; color: var(--st-ink); font-size: 20px; font-weight: 750; letter-spacing: -.02em; }
+  & .confirm-modal p, & .app-dialog > p { color: var(--st-muted); font-size: 14.5px; line-height: 1.6; }
+  & .confirm-icon {
+    width: 56px; height: 56px; color: var(--st-bad); background: var(--st-bad-soft); font-size: 24px;
+    box-shadow: 0 0 0 8px color-mix(in srgb, var(--st-bad-soft) 55%, transparent);
+  }
+  & :is(.confirm-modal, .app-dialog) .form-actions { display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; gap: 10px; margin-top: 26px; }
+  & :is(.confirm-modal, .app-dialog) .form-actions > * { width: 100%; justify-content: center; }
+  & .danger-solid-button { border-radius: 12px; background: linear-gradient(180deg, #d4473f, #b3261e); box-shadow: 0 8px 18px rgb(179 38 30 / .25); }
+  & .danger-solid-button:hover:not(:disabled) { filter: brightness(1.08); }
+  & .app-dialog label { text-align: left; }
+
+  /* Petit écran : la fenêtre monte du bas, comme une feuille. */
+  @media (max-width: 620px) {
+    & .modal-backdrop { align-items: end; padding: 0; }
+    & .modal { --m-pad: 18px; width: 100%; max-height: 92dvh; border-radius: 24px 24px 0 0; animation-name: st-sheet; }
+    & .modal::before { display: block; width: 40px; height: 4px; margin: -8px auto 10px; border-radius: 4px; content: ""; background: var(--st-line); }
+    & .modal:has(> .modal-header)::before { display: none; }
+    & :is(.confirm-modal, .app-dialog) .form-actions { grid-auto-flow: row; }
+  }
   & .toast { border-color: var(--st-line); border-radius: 12px; color: var(--st-ink); background: var(--st-surface); }
 
   /* ---------- Messages ---------- */
@@ -664,6 +720,9 @@
   }
 }
 
+@keyframes st-fade { from { opacity: 0; } }
+@keyframes st-pop { from { opacity: 0; transform: translateY(10px) scale(.97); } }
+@keyframes st-sheet { from { transform: translateY(40px); opacity: .4; } }
 @keyframes st-spin { to { transform: rotate(360deg); } }
 
 /* ---------- Connexion ---------- */
@@ -904,3 +963,17 @@
   .entry-screen *, .entry-screen *::before { animation-duration: .01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
   .entry-progress span { animation-duration: var(--entry-duration, 7.5s) !important; }
 }
+
+/* ---------- Démarrage : le temps de lire la session, avant la connexion ou le tableau de bord ---------- */
+.boot-screen {
+  display: grid; min-height: 100dvh; place-items: center;
+  background: radial-gradient(120% 90% at 20% 0%, #3a78f5 0%, transparent 55%), linear-gradient(160deg, #1757dc, #0a2a78);
+}
+.boot-logo {
+  display: grid; width: 64px; height: 64px; place-items: center; overflow: hidden; border-radius: 18px; background: #fff;
+  box-shadow: 0 18px 40px rgb(3 16 60 / .35); animation: boot-pulse 1.4s ease-in-out infinite;
+}
+.boot-logo .brand-logo { width: 56px; height: 56px; border-radius: 12px; }
+@keyframes boot-pulse { 50% { transform: scale(.94); opacity: .85; } }
+@media (prefers-reduced-motion: reduce) { .boot-logo { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .modal, .modal-backdrop { animation: none !important; } .modal-close:hover { transform: none !important; } }

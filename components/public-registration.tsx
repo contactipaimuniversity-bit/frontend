@@ -4,6 +4,7 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { Check, GraduationCap, HeartHandshake, School, UserRound } from "lucide-react";
 import { API_URL } from "@/lib/connectivity";
+import { LOGO_DATA_URL } from "@/lib/brand-logo-data";
 
 type Fields = {
   prenom: string;
@@ -249,7 +250,7 @@ export function PublicRegistration() {
         <ol className="reg-dots" aria-label={step >= 1 && step <= 4 ? `Étape ${step} sur 4` : step >= 5 ? "Les 4 étapes sont remplies" : "4 étapes"}>
           {[1, 2, 3, 4].map((item) => <li key={item} className={step >= item ? "on" : ""} aria-current={step === item ? "step" : undefined} />)}
         </ol>
-        <img src="/WhatsApp%20Image%202026-07-17%20at%2018.26.50.jpeg" alt="IPAIM University" width={40} height={40} />
+        <img src={LOGO_DATA_URL} alt="IPAIM University" width={40} height={40} />
       </header>
 
       <section className="reg-card" ref={card} aria-live="polite">

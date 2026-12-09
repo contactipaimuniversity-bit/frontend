@@ -12,6 +12,7 @@ import { currentOfflineSession } from "@/lib/offline";
 import { logPrint, PrintRecord } from "@/lib/print-log";
 import { DateOrderControl } from "@/components/date-order-control";
 import { Application, ApplicationFinance, DateOrder, Enrollment, formatDate, formatMoney, fullName, pdfSafe } from "@/lib/types";
+import { LOGO_DATA_URL } from "@/lib/brand-logo-data";
 
 type Paginated<T> = { data: T[]; meta: { totalPages: number } };
 type Balance = {
@@ -71,7 +72,7 @@ function safeFileName(value: string) {
 
 async function loadLogo() {
   const image = new Image();
-  image.src = "/WhatsApp%20Image%202026-07-17%20at%2018.26.50.jpeg";
+  image.src = LOGO_DATA_URL;
   await image.decode();
   return image;
 }

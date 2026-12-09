@@ -7,6 +7,7 @@ import { BrandLogo } from "@/components/brand-logo";
 import { logPrint } from "@/lib/print-log";
 import { generatedByLine } from "@/lib/session";
 import { PaymentTransaction, formatMoney, fullName, pdfSafe } from "@/lib/types";
+import { LOGO_DATA_URL } from "@/lib/brand-logo-data";
 
 const longDate = (value: string) =>
   new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
@@ -18,7 +19,7 @@ const acknowledgement = (refund: PaymentTransaction) =>
 
 async function downloadRefundReceiptPdf(refund: PaymentTransaction) {
   const logo = new Image();
-  logo.src = "/WhatsApp%20Image%202026-07-17%20at%2018.26.50.jpeg";
+  logo.src = LOGO_DATA_URL;
   const [{ jsPDF }] = await Promise.all([import("jspdf"), logo.decode()]);
   printStarted();
   const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4" });
