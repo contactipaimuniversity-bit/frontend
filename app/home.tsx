@@ -11,6 +11,7 @@ import { DashboardLayout, AppHeader, groupOfView } from "@/components/dashboard-
 import { SpacePage } from "@/components/space-page";
 import { ProfilePage, SettingsPage } from "@/components/account-pages";
 import { LoginScreen } from "@/components/login-screen";
+import { watchAppVersion } from "@/lib/app-version";
 import { EntryScreen } from "@/components/entry-screen";
 
 // Durée de l'écran d'entrée après la connexion.
@@ -428,8 +429,15 @@ export default function Home() {
           .map((entry) => entry.name)
           .filter((url) => url.startsWith(`${window.location.origin}/_next/static/`));
         registration.active?.postMessage({ type: "cache-urls", urls: [...new Set(urls)] });
+        // Version de cette page : le service worker retire les pages gardées d'une version précédente.
+        registration.active?.postMessage({ type: "build", id: process.env.NEXT_PUBLIC_BUILD_ID ?? "", path: window.location.pathname + window.location.search });
       }).catch(() => undefined);
-    return () => window.removeEventListener("ipaim-sync-complete", refreshAfterSync);
+    // Une page restée sur une ancienne version se met à jour dès qu'il y a du réseau.
+    const stopVersionWatch = watchAppVersion();
+    return () => {
+      window.removeEventListener("ipaim-sync-complete", refreshAfterSync);
+      stopVersionWatch();
+    };
   }, []);
 
   // Un administrateur peut changer les droits à tout moment : le menu et les

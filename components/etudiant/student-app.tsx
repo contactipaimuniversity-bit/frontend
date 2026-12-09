@@ -14,6 +14,7 @@ import { AbsencesScreen, HomeScreen, TimetableScreen } from "@/components/etudia
 import { FeesScreen, GradesScreen } from "@/components/etudiant/student-money-grades";
 import { CardScreen, PasswordScreen, ProfileScreen } from "@/components/etudiant/student-profile";
 import { StudentProfile, useStudentPhoto, useStudentResource, useStudentToken } from "@/lib/student-api";
+import { watchAppVersion } from "@/lib/app-version";
 
 const TABS = [
   { href: "/etudiant", label: "Accueil", icon: House, match: ["", "annonces"] },
@@ -36,6 +37,8 @@ function useServiceWorker() {
       })
       .catch(() => undefined);
   }, []);
+  // Une page restée sur une ancienne version se met à jour dès qu'il y a du réseau.
+  useEffect(() => watchAppVersion(), []);
 }
 
 export function StudentApp() {
