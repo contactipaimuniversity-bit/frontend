@@ -24,6 +24,9 @@ export function InstallAppModal() {
   // « Plus tard » ne vaut que quelques minutes : tant que l'application n'est pas
   // installée, la proposition revient (et à chaque arrivée sur le tableau de bord).
   const [snoozedUntil, setSnoozedUntil] = useState(0);
+  // Le navigateur n'a pas (encore) donné l'installation en un clic : « Installer »
+  // montre alors le geste à faire dans son menu.
+  const [showSteps, setShowSteps] = useState(false);
 
   // Vérifié régulièrement, et seulement quand aucune autre fenêtre n'est ouverte
   // (bienvenue, confirmation, saisie en cours...).
@@ -48,9 +51,14 @@ export function InstallAppModal() {
   const close = () => {
     setForced(false);
     setDue(false);
+    setShowSteps(false);
     setSnoozedUntil(Date.now() + SNOOZE_MS);
   };
   const installNow = async () => {
+    if (!install.canPrompt) {
+      setShowSteps(true);
+      return;
+    }
     await install.prompt();
     close();
   };
@@ -70,14 +78,14 @@ export function InstallAppModal() {
           <li><Zap size={18} aria-hidden="true" /> <span>Ouverture immédiate, comme un logiciel.</span></li>
           <li><WifiOff size={18} aria-hidden="true" /> <span>Vos dossiers restent consultables sans connexion, et vos saisies partent au retour du réseau.</span></li>
         </ul>
-        {install.canPrompt ? (
-          <p className="install-app-note">Rien à télécharger depuis un site : votre navigateur installe l&apos;application lui-même, et vous pourrez la désinstaller à tout moment.</p>
-        ) : (
+        {showSteps && !install.canPrompt ? (
           <InstallSteps />
+        ) : (
+          <p className="install-app-note">Rien à télécharger depuis un site : votre navigateur installe l&apos;application lui-même, et vous pourrez la désinstaller à tout moment.</p>
         )}
         <div className="form-actions">
           <button type="button" className="secondary-button" onClick={close}>Plus tard</button>
-          {install.canPrompt && <button type="button" className="primary-button" onClick={() => void installNow()}><Download size={16} aria-hidden="true" /> Installer l&apos;application</button>}
+          {!(showSteps && !install.canPrompt) && <button type="button" className="primary-button" onClick={() => void installNow()}><Download size={16} aria-hidden="true" /> Installer l&apos;application</button>}
         </div>
       </section>
     </div>

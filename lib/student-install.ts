@@ -15,7 +15,17 @@ const DISMISS_KEY = "ipaim-etudiant-install-plus-tard";
 const DISMISS_DAYS = 7;
 
 let deferred: InstallEvent | null = null;
+// Déjà installée sur cet appareil, vue depuis un onglet du navigateur (Chrome et Edge
+// le disent quand le manifeste se déclare dans « related_applications »).
+let installedOnDevice = false;
 if (typeof window !== "undefined") {
+  const related = (navigator as Navigator & { getInstalledRelatedApps?: () => Promise<unknown[]> }).getInstalledRelatedApps;
+  if (related)
+    void related.call(navigator).then((apps) => {
+      if (!apps.length) return;
+      installedOnDevice = true;
+      window.dispatchEvent(new Event(READY_EVENT));
+    }).catch(() => undefined);
   // Signal déjà capté par le script de la page, avant le chargement de l'application.
   const early = () => {
     const captured = (window as Window & { __ipaimInstall?: InstallEvent | null }).__ipaimInstall;
@@ -51,7 +61,7 @@ function readState(dismissKey: string, perVisit: boolean): InstallState {
   } catch {
     /* stockage indisponible : on propose à chaque visite */
   }
-  return { installed: standalone, canPrompt: Boolean(deferred), ios, dismissed };
+  return { installed: standalone || installedOnDevice, canPrompt: Boolean(deferred), ios, dismissed };
 }
 
 /**

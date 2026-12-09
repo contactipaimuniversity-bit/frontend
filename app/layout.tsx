@@ -31,12 +31,20 @@ export const metadata: Metadata = {
   appleWebApp: { capable: true, title: "IPAIM", statusBarStyle: "default" },
 };
 
+// Chrome et Edge n'annoncent qu'une fois que l'app est installable (« beforeinstallprompt »),
+// parfois avant même que l'application soit chargée : ce petit script, placé dans la
+// page, le capte dès le début pour que le bouton « Installer » marche (gestion et étudiant).
+const CAPTURE_INSTALL = `window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__ipaimInstall=e;window.dispatchEvent(new Event("ipaim-install-captured"));});window.addEventListener("appinstalled",function(){window.__ipaimInstall=null;});`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="fr"
       className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} ${poppins.variable} ${nunito.variable} ${sourceSans.variable} ${lora.variable} h-full antialiased`}
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: CAPTURE_INSTALL }} />
+      </head>
       <body className="min-h-full flex flex-col">{children}</body>
     </html>
   );
