@@ -1366,7 +1366,7 @@ button.daily-summary-stat.active { border-color: var(--brand-navy, #14285c); box
 .install-app-points svg { flex: 0 0 auto; margin-top: 2px; color: var(--teal); }
 .install-app-note { margin: 0; padding: 12px 14px; border-radius: 14px; color: var(--muted); background: var(--paper); font-size: var(--text-sm); line-height: 1.5; }
 .install-app-steps { display: grid; gap: 10px; margin: 0; padding: 14px 16px 14px 34px; border-radius: 14px; color: var(--ink); background: var(--paper); line-height: 1.5; }
-.install-app-steps svg { vertical-align: -2px; color: var(--teal); }
+.install-app-steps svg { display: inline-block; vertical-align: -2px; color: var(--teal); }
 .install-app-modal .form-actions { margin: 0; }
 .install-app-modal .primary-button { display: inline-flex; align-items: center; gap: 8px; }
 
