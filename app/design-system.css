@@ -158,7 +158,11 @@ td.action-group .row-action { padding-right: 7px; padding-left: 7px; }
 
 /* ---------- Liste de travail ---------- */
 .worklist { margin-bottom: 22px; }
+/* Les colonnes suivent la place réelle du bloc (pas celle de l'écran) : 4, puis 2, puis 1. */
+.worklist { container-type: inline-size; }
 .worklist-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+@container (max-width: 940px) { .worklist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container (max-width: 480px) { .worklist-grid { grid-template-columns: minmax(0, 1fr); } }
 .worklist-card { display: flex; flex-direction: column; min-width: 0; padding: 16px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface, #fff); }
 .worklist-card header { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .worklist-card h4 { margin: 0; color: var(--ink); font-size: var(--text-base); }
@@ -176,7 +180,6 @@ td.action-group .row-action { padding-right: 7px; padding-left: 7px; }
 
 /* ---------- Tablette ---------- */
 @media (max-width: 1180px) {
-  .worklist-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .global-search-field kbd { display: none; }
 }
 
@@ -210,7 +213,6 @@ td.action-group .row-action { padding-right: 7px; padding-left: 7px; }
   .refresh-button { flex: 0 0 auto; }
   .content-scroll { padding: 20px 16px 36px; }
   .offline-sync { padding: 8px 16px 0; }
-  .worklist-grid { grid-template-columns: 1fr; }
   .page-intro, .welcome-row { align-items: flex-start; flex-direction: column; gap: 14px; }
   .form-grid { grid-template-columns: 1fr; }
   .modal-backdrop { align-items: end; padding: 0; }
