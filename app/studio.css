@@ -735,15 +735,16 @@
     position: relative; display: flex; align-items: center; gap: 0; padding: 4px; border: 1px solid var(--st-line); border-radius: 999px;
     background: var(--st-surface); box-shadow: var(--st-shadow-sm); transition: border-color .15s ease, box-shadow .15s ease;
   }
+  & .app-shell .content-area .toolbar .search-form { flex: 1 1 300px; min-width: 260px; max-width: 440px; }
   & :is(.app-shell, body > .modal-backdrop) .search-form:focus-within { border-color: var(--st-accent); box-shadow: 0 0 0 3px var(--st-accent-soft); }
   & :is(.app-shell, body > .modal-backdrop) .search-form input {
-    min-width: 220px; min-height: 34px; padding: 0 12px 0 36px; border: 0; border-radius: 999px; outline: 0; background: transparent no-repeat 12px 50% / 16px 16px;
+    flex: 1 1 auto; width: auto; min-width: 0; min-height: 34px; padding: 0 12px 0 36px; border: 0; border-radius: 999px; outline: 0; background: transparent no-repeat 12px 50% / 16px 16px;
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2397a1b7' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
     box-shadow: none;
   }
   & :is(.app-shell, body > .modal-backdrop) .search-form input:focus { border: 0; box-shadow: none; }
   & :is(.app-shell, body > .modal-backdrop) .search-form :is(button, .outline-button.small) {
-    min-height: 32px; padding: 0 14px; border: 0; border-radius: 999px; color: var(--st-on-dark);
+    flex: 0 0 auto; min-height: 32px; padding: 0 14px; border: 0; border-radius: 999px; color: var(--st-on-dark);
     background: linear-gradient(180deg, var(--st-dark-1), var(--st-dark-2)); box-shadow: none; font-size: 12.5px; font-weight: 700;
   }
   & :is(.app-shell, body > .modal-backdrop) .search-form :is(button, .outline-button.small):hover:not(:disabled) { color: var(--st-on-dark); filter: brightness(1.1); }
@@ -780,6 +781,12 @@
   & .app-shell .content-area .table-wrap thead tr:first-child th:last-child { border-top-right-radius: 15px; }
   & .app-shell .content-area .table-wrap td { padding: 13px 16px; border-top: 1px solid var(--st-line-soft); color: var(--st-ink-2); font-size: 13.5px; vertical-align: middle; }
   & .app-shell .content-area .table-wrap tbody tr:first-child td { border-top: 0; }
+  /* Le tableau tient dans sa carte : les textes longs (nom, filière) passent à la ligne
+     au lieu d'élargir le tableau et de cacher la première colonne derrière un défilement. */
+  & .app-shell .content-area .table-wrap td:is(:nth-child(1), :nth-child(2)):not(.action-group) { min-width: 150px; white-space: normal; }
+  & .app-shell .content-area .table-wrap td :is(.status, .row-action, .person-avatar) { white-space: nowrap; }
+  & .app-shell .content-area .table-wrap { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--st-accent) 35%, transparent) transparent; }
+
   & .app-shell .content-area .table-wrap tbody tr { transition: background .12s ease; }
   & .app-shell .content-area .table-wrap tbody tr:hover td { background: color-mix(in srgb, var(--st-accent) 4%, var(--st-surface)); }
   & .app-shell .content-area .table-wrap tbody tr:hover td:first-child { box-shadow: inset 3px 0 0 var(--st-accent); }
