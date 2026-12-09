@@ -820,8 +820,82 @@
     & .app-shell .content-area .table-wrap td, & .app-shell .content-area .table-wrap th { padding: 11px 12px; }
   }
 
+
+  /* ---------- Survol : halo coloré qui suit la souris, liseré lumineux, petits mouvements ----------
+     La position de la souris (--mx, --my) est donnée par components/hover-glow.tsx.
+     Seulement avec une souris, et si l'utilisateur n'a pas demandé moins d'animations. */
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    & :is(.kpi-card, .stat-card, .space-card, .worklist-card, .my-work-item, .scholarship-card, .scholarship-type-card, .report-card, .nav-item, .panel, .suggestion-row) { position: relative; }
+    /* Halo intérieur (bleu, violet, doré), translucide. */
+    & :is(.kpi-card, .stat-card, .space-card, .worklist-card, .my-work-item, .scholarship-card, .scholarship-type-card, .report-card, .home-hero, .panel, .suggestion-row)::before {
+      position: absolute; inset: 0; z-index: 1; border-radius: inherit; content: ""; pointer-events: none; opacity: 0; transition: opacity .35s ease;
+      background: radial-gradient(var(--glow-r, 300px) circle at var(--mx, 50%) var(--my, 50%),
+        rgb(59 130 246 / .17), rgb(139 92 246 / .11) 32%, rgb(245 180 40 / .08) 55%, transparent 72%);
+    }
+    & .panel::before { --glow-r: 520px; background: radial-gradient(var(--glow-r) circle at var(--mx, 50%) var(--my, 50%), rgb(59 130 246 / .07), rgb(139 92 246 / .05) 40%, transparent 70%); }
+    & .home-hero::before { --glow-r: 420px; background: radial-gradient(var(--glow-r) circle at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / .16), rgb(125 211 252 / .12) 30%, rgb(245 180 40 / .1) 55%, transparent 72%); }
+    & :is(.kpi-card, .stat-card, .space-card, .worklist-card, .my-work-item, .scholarship-card, .scholarship-type-card, .report-card, .home-hero, .panel, .suggestion-row):hover::before { opacity: 1; }
+    /* Liseré lumineux qui suit la souris sur le bord des cartes. */
+    & :is(.kpi-card, .space-card, .worklist-card, .my-work-item, .scholarship-card, .scholarship-type-card, .report-card)::after {
+      position: absolute; inset: 0; z-index: 2; padding: 1.5px; border-radius: inherit; content: ""; pointer-events: none; opacity: 0; transition: opacity .35s ease;
+      background: radial-gradient(200px circle at var(--mx, 50%) var(--my, 50%), #60a5fa, #a78bfa 38%, #fbbf24 62%, transparent 80%);
+      -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+    }
+    & :is(.kpi-card, .space-card, .worklist-card, .my-work-item, .scholarship-card, .scholarship-type-card, .report-card):hover::after { opacity: 1; }
+    /* Les cartes se soulèvent avec une ombre colorée. */
+    & :is(.kpi-card, .stat-card, .space-card, .worklist-card, .my-work-item, .scholarship-card, .scholarship-type-card, .report-card) {
+      transition: transform .28s cubic-bezier(.2,.8,.2,1), box-shadow .28s ease, border-color .28s ease;
+    }
+    & :is(.kpi-card, .stat-card, .space-card, .worklist-card, .my-work-item, .scholarship-card, .scholarship-type-card, .report-card):hover {
+      transform: translateY(-3px);
+      box-shadow: 0 18px 36px -14px color-mix(in srgb, var(--st-accent) 50%, transparent), 0 6px 14px -8px rgb(139 92 246 / .35);
+    }
+    & :is(.kpi-card, .space-card) :is(svg, .space-card-icon, .kpi-icon) { transition: transform .35s cubic-bezier(.2,.8,.2,1); }
+    & :is(.kpi-card, .space-card):hover :is(.space-card-icon, .kpi-icon) { transform: scale(1.08) rotate(-4deg); }
+
+    /* Menu : reflet blanc et cyan qui suit la souris, l'icône glisse un peu. */
+    & .nav-item::after {
+      position: absolute; inset: 0; border-radius: inherit; content: ""; pointer-events: none; opacity: 0; transition: opacity .3s ease;
+      background: radial-gradient(160px circle at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / .22), rgb(125 211 252 / .14) 40%, transparent 72%);
+    }
+    & .nav-item:hover::after { opacity: 1; }
+    & .nav-item .nav-icon { transition: transform .3s cubic-bezier(.2,.8,.2,1); }
+    & .nav-item:hover .nav-icon { transform: translateX(3px) scale(1.08); }
+
+    /* Boutons principaux : un éclat de lumière traverse le bouton. */
+    & :is(.primary-button, .hero-button) { position: relative; overflow: hidden; }
+    & :is(.primary-button, .hero-button)::after {
+      position: absolute; top: 0; left: -75%; width: 50%; height: 100%; content: ""; pointer-events: none;
+      background: linear-gradient(105deg, transparent, rgb(255 255 255 / .5), transparent); transform: skewX(-20deg);
+    }
+    & :is(.primary-button, .hero-button):hover:not(:disabled)::after { animation: st-shine .75s ease; }
+    & .primary-button:hover:not(:disabled) { box-shadow: 0 10px 24px -8px color-mix(in srgb, var(--st-accent) 70%, transparent), 0 0 0 3px color-mix(in srgb, var(--st-accent) 15%, transparent); }
+
+    /* Lignes de tableau : un dégradé bleu-violet-doré glisse doucement. */
+    & .app-shell .content-area .table-wrap tbody tr:hover td { background: transparent; }
+    & .app-shell .content-area .table-wrap tbody tr:hover {
+      background: linear-gradient(90deg, rgb(59 130 246 / .09), rgb(139 92 246 / .07) 40%, rgb(245 180 40 / .06) 70%, transparent);
+      background-size: 220% 100%; animation: st-wash 2.6s ease-in-out infinite alternate;
+    }
+
+    /* Icônes d'action : la pastille s'illumine, l'icône bascule. */
+    & .app-shell .content-area .row-action.icon-action:hover:not(:disabled) { box-shadow: 0 8px 18px -6px color-mix(in srgb, var(--st-accent) 65%, transparent); }
+    & .app-shell .content-area .row-action.icon-action.danger-row-action:hover:not(:disabled) { box-shadow: 0 8px 18px -6px rgb(179 38 30 / .55); }
+    & .content-area .action-icon { transition: transform .25s cubic-bezier(.3,1.6,.5,1); }
+    & .content-area .icon-action:hover .action-icon { transform: scale(1.15) rotate(-8deg); }
+    & .app-shell .content-area .row-action:not(.icon-action) { transition: background .2s ease, color .2s ease, transform .2s ease; }
+    & .app-shell .content-area .row-action:not(.icon-action):hover { transform: translateY(-1px); }
+
+    /* Onglets de filtre et boutons ronds de la barre du haut. */
+    & .app-shell .segmented-option:not([aria-checked="true"]):hover { background: color-mix(in srgb, var(--st-accent) 10%, transparent); }
+    & .topbar-icon { transition: transform .25s cubic-bezier(.3,1.6,.5,1), background .2s ease; }
+    & .topbar-icon:hover { transform: translateY(-1px) rotate(-6deg); }
+  }
+
 }
 
+@keyframes st-shine { to { left: 130%; } }
+@keyframes st-wash { from { background-position: 0% 0; } to { background-position: 100% 0; } }
 @keyframes st-fade { from { opacity: 0; } }
 @keyframes st-pop { from { opacity: 0; transform: translateY(10px) scale(.97); } }
 @keyframes st-sheet { from { transform: translateY(40px); opacity: .4; } }
@@ -1066,16 +1140,12 @@
   .entry-progress span { animation-duration: var(--entry-duration, 7.5s) !important; }
 }
 
-/* ---------- Démarrage : le temps de lire la session, avant la connexion ou le tableau de bord ---------- */
-.boot-screen {
-  display: grid; min-height: 100dvh; place-items: center;
-  background: radial-gradient(120% 90% at 20% 0%, #3a78f5 0%, transparent 55%), linear-gradient(160deg, #1757dc, #0a2a78);
+/* ---------- Démarrage (rechargement d'une page) : le premier temps de l'écran d'entrée, en court ---------- */
+.entry-screen.short .entry-act1 { animation: none; }
+.entry-short-status {
+  margin: clamp(4px, 1vh, 10px) 0 0; color: rgb(214 228 255 / .82); font-size: 14px; font-weight: 600; letter-spacing: .02em;
+  animation: entry-short-in .6s ease .5s both;
 }
-.boot-logo {
-  display: grid; width: 64px; height: 64px; place-items: center; overflow: hidden; border-radius: 18px; background: #fff;
-  box-shadow: 0 18px 40px rgb(3 16 60 / .35); animation: boot-pulse 1.4s ease-in-out infinite;
-}
-.boot-logo .brand-logo { width: 56px; height: 56px; border-radius: 12px; }
-@keyframes boot-pulse { 50% { transform: scale(.94); opacity: .85; } }
-@media (prefers-reduced-motion: reduce) { .boot-logo { animation: none; } }
+@keyframes entry-short-in { from { opacity: 0; transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .entry-screen.short .entry-act1 { display: grid; } }
 @media (prefers-reduced-motion: reduce) { .modal, .modal-backdrop { animation: none !important; } .modal-close:hover { transform: none !important; } }

@@ -11,12 +11,12 @@ import { DashboardLayout, AppHeader, groupOfView } from "@/components/dashboard-
 import { SpacePage } from "@/components/space-page";
 import { ProfilePage, SettingsPage } from "@/components/account-pages";
 import { LoginScreen } from "@/components/login-screen";
-import { BrandLogo } from "@/components/brand-logo";
 import { watchAppVersion } from "@/lib/app-version";
-import { EntryScreen } from "@/components/entry-screen";
+import { BootScreen, EntryScreen } from "@/components/entry-screen";
 
 // Durée de l'écran d'entrée après la connexion.
 const ENTRY_DURATION = 7500;
+const BOOT_DURATION = 1600;
 import { DossierDetailsPage, OperationsPage } from "@/components/operations-page";
 import { DeletionInfoPage } from "@/components/deletion-info-page";
 import { TrashPage } from "@/components/trash-page";
@@ -121,6 +121,12 @@ const useHydrated = () => useSyncExternalStore(noSubscription, () => true, () =>
 
 export default function Home() {
   const hydrated = useHydrated();
+  // Au chargement de la page : l'écran de lumière reste au moins BOOT_DURATION.
+  const [bootDone, setBootDone] = useState(false);
+  useEffect(() => {
+    const id = window.setTimeout(() => setBootDone(true), BOOT_DURATION);
+    return () => window.clearTimeout(id);
+  }, []);
   const storedToken = useStoredValue("ipaim-token");
   const storedUser = useStoredValue("ipaim-user");
   const storedOfflineSession = useStoredValue("ipaim-offline-session");
@@ -488,12 +494,8 @@ export default function Home() {
   const refresh = () => setRefreshKey((value) => value + 1);
   // Tant que la session n'est pas lue, un écran neutre : sinon un rechargement
   // montrerait un instant la page de connexion avant de revenir à l'écran courant.
-  if (!hydrated)
-    return (
-      <main className="boot-screen" aria-busy="true" aria-label="Chargement">
-        <span className="boot-logo"><BrandLogo compact /></span>
-      </main>
-    );
+  // Avec une session, l'écran de lumière reste le temps que la barre s'allume.
+  if (!hydrated || (!bootDone && (token || offlineAccount))) return <BootScreen />;
   if (!token && !offlineAccount)
     return (
       <LoginScreen

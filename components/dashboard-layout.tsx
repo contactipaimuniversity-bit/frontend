@@ -8,6 +8,7 @@ import { UserAvatar } from "@/components/student-photo";
 import { GlobalSearch } from "@/components/global-search";
 import { InstallAppButton, InstallAppModal } from "@/components/install-app";
 import { SuggestionButton } from "@/components/suggestion-box";
+import { HoverGlow } from "@/components/hover-glow";
 import { canAccessView } from "@/lib/access";
 import { MANUAL_BY_GROUP } from "@/lib/manuals";
 import { ManualSection, navigateTo, pathForManual, pathForSpace, pathForView } from "@/lib/routes";
@@ -303,6 +304,7 @@ export function DashboardLayout({ activeView, activeManual, activeSpace, setActi
         </div>
       )}
       <InstallAppModal />
+      <HoverGlow />
       {logoutOpen && <div className="modal-backdrop" onMouseDown={() => setLogoutOpen(false)}><section className="modal confirm-modal" role="alertdialog" aria-modal="true" aria-label="Se déconnecter" onMouseDown={(event) => event.stopPropagation()}><div className="confirm-icon">↪</div><h3>Se déconnecter ?</h3><p>Votre session actuelle sera fermée.</p><div className="form-actions"><button className="secondary-button" onClick={() => setLogoutOpen(false)}>Annuler</button><button className="danger-solid-button" onClick={confirmLogout}>Confirmer la déconnexion</button></div></section></div>}
     </div>
   );

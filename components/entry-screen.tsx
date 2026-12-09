@@ -19,6 +19,20 @@ function Star({ className }: { className: string }) {
   );
 }
 
+// Version courte, au rechargement d'une page : seulement la lumière (premier temps),
+// le temps que la session et l'espace se chargent.
+export function BootScreen() {
+  return (
+    <main className="entry-screen short" role="status" aria-live="polite" aria-label="Chargement de votre espace">
+      <section className="entry-act1">
+        <div className="entry-mark" aria-hidden="true"><Sparkles strokeWidth={1.3} /></div>
+        <div className="entry-beam" aria-hidden="true"><span className="entry-bar" /><span className="entry-cone" /></div>
+        <p className="entry-short-status">Chargement de votre espace…</p>
+      </section>
+    </main>
+  );
+}
+
 export function EntryScreen({ user, duration }: { user: User | null; duration: number }) {
   const [step, setStep] = useState(0);
   useEffect(() => {
