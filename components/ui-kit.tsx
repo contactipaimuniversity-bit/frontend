@@ -50,6 +50,8 @@ export function useHubSection<Key extends string>(keys: readonly Key[]): [Key | 
     if (url.href !== window.location.href) window.history.pushState(null, "", url.pathname + url.search);
     setSection(key);
     window.scrollTo({ top: 0 });
+    // Sur ordinateur, c'est le cadre du contenu qui défile.
+    document.querySelector(".content-area")?.scrollTo({ top: 0 });
   };
   return [section, open];
 }

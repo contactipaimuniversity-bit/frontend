@@ -704,6 +704,13 @@
     & .sidebar-panel .nav-label { height: 0; margin: 0; padding: 0; overflow: hidden; }
     & .sidebar-panel .sidebar-top { flex-direction: column; padding-right: 0; padding-left: 0; }
   }
+  /* Ordinateur : le cadre arrondi reste fixe, décollé du haut de l'écran ; seul son contenu défile. */
+  @media (min-width: 761px) {
+    & .app-shell .content-area {
+      position: sticky; top: 10px; height: calc(100dvh - 20px); min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+      scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--st-accent) 35%, transparent) transparent;
+    }
+  }
   @media (max-width: 900px) {
     & .topbar-crumbs > :not(strong) { display: none; }
   }

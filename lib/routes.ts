@@ -174,6 +174,8 @@ export function navigateTo(path: string) {
     window.dispatchEvent(new Event(LOCATION_EVENT));
   }
   window.scrollTo({ top: 0 });
+  // Sur ordinateur, c'est le cadre du contenu qui défile.
+  document.querySelector(".content-area")?.scrollTo({ top: 0 });
 }
 
 export function pathForAuditUser(userId: string): string {
