@@ -10,9 +10,12 @@ export async function clearAppCacheAndReload() {
   } catch {
     throw new Error("Connexion indisponible : le cache n'a pas été vidé, sinon l'application ne pourrait plus s'ouvrir.");
   }
+  // Les service workers sont mis à jour, jamais désinscrits : désinscrire efface
+  // l'abonnement aux notifications du téléphone (elles se « désactivaient » à
+  // chaque nouvelle version). Le cache vidé suffit à retélécharger les fichiers.
   if ("serviceWorker" in navigator) {
     const registrations = await navigator.serviceWorker.getRegistrations();
-    await Promise.all(registrations.map((registration) => registration.unregister()));
+    await Promise.all(registrations.map((registration) => registration.update().catch(() => undefined)));
   }
   if ("caches" in window) {
     const keys = await window.caches.keys();

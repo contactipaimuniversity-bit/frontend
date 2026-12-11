@@ -13,6 +13,25 @@ export type PushState = { support: PushSupport; permission: NotificationPermissi
 
 const CHANGE_EVENT = "ipaim-etudiant-push";
 const WORKER_TIMEOUT_MS = 6000;
+// Coupées volontairement depuis le profil : ne pas les réactiver toutes seules.
+const OFF_KEY = "ipaim-etudiant-push-coupees";
+
+function rememberOff(off: boolean) {
+  try {
+    if (off) window.localStorage.setItem(OFF_KEY, "1");
+    else window.localStorage.removeItem(OFF_KEY);
+  } catch {
+    /* rien à retenir */
+  }
+}
+
+function turnedOff() {
+  try {
+    return window.localStorage.getItem(OFF_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
 
 function isStandalone() {
   return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -67,10 +86,12 @@ export async function enablePush() {
   const registration = await worker();
   const subscription = (await registration.pushManager.getSubscription()) ?? (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(cle) }));
   await studentPost("/etudiant/moi/push", subscription.toJSON());
+  rememberOff(false);
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
 export async function disablePush() {
+  rememberOff(true);
   const subscription = await currentSubscription();
   if (subscription) {
     await studentPost("/etudiant/moi/push/desabonnement", { endpoint: subscription.endpoint }).catch(() => undefined);
@@ -93,12 +114,27 @@ export async function forgetPushForSignOut() {
 
 /**
  * Au démarrage : un téléphone déjà autorisé est (ré)attaché au compte connecté,
- * par exemple après une reconnexion ou un changement de compte.
+ * par exemple après une reconnexion ou un changement de compte. Si l'autorisation
+ * est toujours là mais que l'abonnement a disparu (navigateur, mise à jour), il
+ * est recréé sans rien redemander à l'étudiant.
  */
 export async function syncPushSubscription() {
   if (pushSupport() !== "ok" || Notification.permission !== "granted") return;
-  const subscription = await currentSubscription();
-  if (subscription) await studentPost("/etudiant/moi/push", subscription.toJSON()).catch(() => undefined);
+  let subscription = await currentSubscription();
+  if (!subscription) {
+    if (turnedOff()) return;
+    try {
+      const response = await fetch(`${API_URL}/etudiant/push/cle`);
+      const { cle } = (await response.json().catch(() => ({}))) as { cle?: string | null };
+      if (!cle) return;
+      const registration = await worker();
+      subscription = await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(cle) });
+    } catch {
+      return;
+    }
+  }
+  await studentPost("/etudiant/moi/push", subscription.toJSON()).catch(() => undefined);
+  window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
 export function usePush() {
