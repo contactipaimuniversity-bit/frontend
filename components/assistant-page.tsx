@@ -416,7 +416,7 @@ export function AssistantPage({ user, refreshSignal }: { user: User | null; refr
             <div><dt>Domaine</dt><dd>{fenetre.message.resultat.question.domaine}</dd></div>
             {fenetre.message.resultat.parametre && <div><dt>Précision</dt><dd>{fenetre.message.resultat.parametre}</dd></div>}
             <div><dt>Calculée à</dt><dd>{fenetre.message.heure}, à partir des données</dd></div>
-            <div><dt>Compréhension</dt><dd>{fenetre.message.source === "modele" ? "Modèle de langage" : fenetre.message.source === "recherche" ? "Recherche par mots" : "Choisie dans le catalogue"}</dd></div>
+            <div><dt>Compréhension</dt><dd>{fenetre.message.source === "modele" ? "Modèle de langage" : fenetre.message.source === "sens" ? "Recherche par le sens" : fenetre.message.source === "recherche" ? "Recherche par mots" : "Choisie dans le catalogue"}</dd></div>
             {fenetre.message.resultat.formulation && fenetre.message.resultat.formulation !== fenetre.message.resultat.reponse.texte && (
               <div><dt>Réponse exacte</dt><dd>{fenetre.message.resultat.reponse.texte}<small>La phrase affichée a été reformulée par l&apos;assistant ; ses chiffres sont vérifiés.</small></dd></div>
             )}
