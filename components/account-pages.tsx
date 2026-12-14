@@ -550,7 +550,7 @@ export function SettingsPage({
             onMouseDown={(event) => event.stopPropagation()}
           >
             <div className="modal-header">
-              <h3>Créer un administrateur</h3>
+              <h3>{form.role === "admin" ? "Créer un administrateur" : "Créer un utilisateur"}</h3>
               <button
                 className="modal-close"
                 onClick={() => setModalOpen(false)}
