@@ -1,11 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { BookOpenCheck, CalendarClock, CalendarDays, Clock, IdCard, MapPin, UserRound, UserX, Wallet } from "lucide-react";
 import { HomeAnnouncements, MessagesBell } from "@/components/etudiant/student-announcements";
-import { EmptyState, Loaded, Pill, ScreenHeader, Section, StaleNote } from "@/components/etudiant/student-ui";
+import { Avatar, EmptyState, Loaded, Pill, ScreenHeader, Section, StaleNote } from "@/components/etudiant/student-ui";
 import { Attendance, Exam, Fees, Grades, JOURS, Slot, StudentProfile, StudentResource, Timetable, hours, money, shortDate, toMinutes, useStudentResource, weekday } from "@/lib/student-api";
 
 const EXAM_TYPES: Record<string, string> = { CONTROLE: "Contrôle", EXAMEN: "Examen", RATTRAPAGE: "Rattrapage" };
@@ -129,7 +128,7 @@ const startOfToday = () => {
 
 // ---------- Accueil ----------
 
-export function HomeScreen({ profile }: { profile: StudentResource<StudentProfile>; photo: string | null }) {
+export function HomeScreen({ profile, photo }: { profile: StudentResource<StudentProfile>; photo: string | null }) {
   const timetable = useStudentResource<Timetable>("/etudiant/moi/emploi-du-temps");
   const exams = useStudentResource<Exam[]>("/etudiant/moi/examens");
   const fees = useStudentResource<Fees>("/etudiant/moi/scolarite");
@@ -152,11 +151,13 @@ export function HomeScreen({ profile }: { profile: StudentResource<StudentProfil
       <header className="stu-home-head">
         <div className="stu-greeting">
           <p>{now.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}</p>
-          <h1>Bonjour{student ? ` ${student.prenom.split(" ")[0]}` : ""}</h1>
+          <h1>Bonjour{student ? <>, <span>{student.prenom.split(" ")[0]}</span></> : ""} 👋</h1>
         </div>
         <div className="stu-home-actions">
           <MessagesBell />
-          <Image src="/etudiant/icon-192.png" alt="IPAIM University" width={44} height={44} unoptimized />
+          <Link href="/etudiant/profil" className="stu-home-me" aria-label="Mon profil">
+            <Avatar photo={photo} name={student ? `${student.prenom} ${student.nom}` : ""} size={46} />
+          </Link>
         </div>
       </header>
 
@@ -188,12 +189,12 @@ export function HomeScreen({ profile }: { profile: StudentResource<StudentProfil
       <HomeAnnouncements />
 
       <nav className="stu-shortcuts" aria-label="Raccourcis">
-        <Link href="/etudiant/cours"><CalendarDays aria-hidden="true" />Emploi du temps</Link>
-        <Link href="/etudiant/notes"><BookOpenCheck aria-hidden="true" />Notes</Link>
-        <Link href="/etudiant/paiements"><Wallet aria-hidden="true" />Paiements</Link>
-        <Link href="/etudiant/carte"><IdCard aria-hidden="true" />Carte</Link>
-        <Link href="/etudiant/examens"><CalendarClock aria-hidden="true" />Examens</Link>
-        <Link href="/etudiant/absences"><UserX aria-hidden="true" />Absences</Link>
+        <Link href="/etudiant/cours" className="t-blue"><CalendarDays aria-hidden="true" />Emploi du temps</Link>
+        <Link href="/etudiant/notes" className="t-violet"><BookOpenCheck aria-hidden="true" />Notes</Link>
+        <Link href="/etudiant/paiements" className="t-green"><Wallet aria-hidden="true" />Paiements</Link>
+        <Link href="/etudiant/carte" className="t-gold"><IdCard aria-hidden="true" />Carte</Link>
+        <Link href="/etudiant/examens" className="t-orange"><CalendarClock aria-hidden="true" />Examens</Link>
+        <Link href="/etudiant/absences" className="t-pink"><UserX aria-hidden="true" />Absences</Link>
       </nav>
 
       <Section title="Prochain cours" action={<Link href="/etudiant/cours" className="stu-link">Emploi du temps</Link>}>
@@ -243,6 +244,14 @@ export function TimetableScreen({ initial }: { initial: "semaine" | "examens" })
   const exams = useStudentResource<Exam[]>("/etudiant/moi/examens");
   const today = weekday();
   const [day, setDay] = useState(today === 7 ? 1 : today);
+  // Date de chaque jour de la semaine affichée (le dimanche : la semaine qui vient).
+  const monday = useMemo(() => {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - today + (today === 7 ? 8 : 1));
+    return date;
+  }, [today]);
+  const dateOf = (item: number) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + item - 1).getDate();
   const [showPast, setShowPast] = useState(false);
   const now = useNow();
 
@@ -265,9 +274,10 @@ export function TimetableScreen({ initial }: { initial: "semaine" | "examens" })
                   {days.map((item) => {
                     const count = data.creneaux.filter((slot) => slot.jour === item).length;
                     return (
-                      <button key={item} type="button" role="tab" aria-selected={day === item} className={`${day === item ? "on" : ""}${item === today ? " today" : ""}`} onClick={() => setDay(item)}>
+                      <button key={item} type="button" role="tab" aria-selected={day === item} aria-label={`${JOURS[item]} ${dateOf(item)}, ${count} cours`} className={`${day === item ? "on" : ""}${item === today ? " today" : ""}${count ? " has" : ""}`} onClick={() => setDay(item)}>
                         <span>{JOURS[item].slice(0, 3)}</span>
-                        <i aria-label={`${count} cours`}>{count || "·"}</i>
+                        <b>{dateOf(item)}</b>
+                        <i aria-hidden="true" />
                       </button>
                     );
                   })}
