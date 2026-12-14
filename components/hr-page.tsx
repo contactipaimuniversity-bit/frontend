@@ -7,9 +7,11 @@ import { apiFetch } from "@/lib/api";
 import { queryParam } from "@/lib/routes";
 import { Payslip, monthLabel, payslipsPdf } from "@/lib/pdf-docs";
 import { logPrint } from "@/lib/print-log";
+import { printStaffCards } from "@/lib/cards";
 import { User, formatDate, formatMoney } from "@/lib/types";
-import { Clock, ClipboardCheck, Users } from "lucide-react";
+import { Clock, ClipboardCheck, ScanLine, Users } from "lucide-react";
 import { StaffAttendance, TeacherAttendance } from "@/components/attendance-pages";
+import { StaffScan } from "@/components/staff-scan";
 import { Badge, Empty, FormActions, HubBack, HubCard, HubCards, Modal, PageIntro, Panel, Tabs, messageOf, personName, send, today, useAction, useForm, useLoad, useHubSection, LoadingBlock } from "@/components/ui-kit";
 
 export const EMPLOYEE_CATEGORIES: Record<string, string> = {
@@ -245,6 +247,13 @@ function EmployeeModal({ id, user, canEdit, onClose, onChanged }: { id: string; 
       await payslipsPdf([slip], slip.periode, `bulletin-${slip.numero}.pdf`);
       logPrint({ typeDocument: "BULLETIN_PAIE", mode: "PDF", libelle: `${personName(slip.employe)} · ${monthLabel(slip.periode.annee, slip.periode.mois)}`, reference: slip.numero });
     });
+  // Carte professionnelle : la carte en cours est réimprimée telle quelle ;
+  // « Carte perdue » la remplace, et l'ancienne ne pointe plus.
+  const printCard = async (renouveler: boolean) => {
+    if (!employee) return;
+    if (renouveler && !(await askConfirm({ title: "Remplacer la carte professionnelle ?", message: "L'ancienne carte sera désactivée : elle ne pourra plus servir au pointage.", confirmLabel: "Remplacer et imprimer", danger: true }))) return;
+    void action.run(async () => { await printStaffCards([id], { renouveler, fileName: `carte-${employee.matricule}.pdf` }); });
+  };
   return (
     <Modal wide title={employee ? `${personName(employee)} · ${employee.matricule}` : "Employé"} onClose={onClose}>
       {!employee && (detail.error ? <p className="empty-state">{detail.error}</p> : <LoadingBlock />)}
@@ -253,6 +262,7 @@ function EmployeeModal({ id, user, canEdit, onClose, onChanged }: { id: string; 
           <div className="expense-detail-head">
             <Badge tone={employee.statut === "ACTIF" ? "ok" : employee.statut === "SORTI" ? "off" : "wait"}>{employee.statut === "ACTIF" ? "En activité" : employee.statut === "SORTI" ? `Sorti le ${formatDate(employee.dateSortie ?? undefined)}` : "Suspendu"}</Badge>
             <span className="panel-subtitle">{EMPLOYEE_CATEGORIES[employee.categorie]} · {employee.fonction}</span>
+            {canEdit && employee.statut !== "SORTI" && <><button className="outline-button small" onClick={() => void printCard(false)}>Carte professionnelle</button><button className="row-action" onClick={() => void printCard(true)}>Carte perdue</button></>}
             {canEdit && employee.statut !== "SORTI" && <button className="danger-button" onClick={() => void exit()}>Sortie des effectifs</button>}
             {canEdit && employee.statut === "SORTI" && <button className="row-action" onClick={() => void post(`/rh/employes/${id}/reintegration`, {}, "Employé réintégré.")}>Réintégrer</button>}
           </div>
@@ -532,8 +542,9 @@ function HireModal({ user, onClose, onCreated }: { user: User | null; onClose: (
 
 export function HrPage({ user, refreshSignal }: { user: User | null; refreshSignal: number }) {
   const canEdit = hasAccess(user, "hr", "edit");
-  type Section = "dossiers" | "pointage" | "emargement";
-  const [section, setSection] = useHubSection<Section>(["dossiers", "pointage", "emargement"]);
+  type Section = "dossiers" | "scan" | "pointage" | "emargement";
+  const [section, setSection] = useHubSection<Section>(["dossiers", "scan", "pointage", "emargement"]);
+  const canScan = canEdit || hasAccess(user, "teaching", "edit");
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
   const [category, setCategory] = useState("");
@@ -555,10 +566,19 @@ export function HrPage({ user, refreshSignal }: { user: User | null; refreshSign
   const teachers = board?.parCategorie.filter((item) => item.categorie.startsWith("ENSEIGNANT")).reduce((total, item) => total + item.total, 0) ?? 0;
   const cards: HubCard<Section>[] = [
     { key: "dossiers", icon: Users, title: "Dossiers du personnel", value: board ? `${board.effectif}` : "…", detail: "employé(s) en activité · contrats, congés, absences", tone: board?.sansContrat ? "warn" : undefined, info: "La fiche de chaque employé : identité, contrats et rémunération (salaire mensuel ou tarif à la séance), augmentations, congés, absences, primes et pièces numérisées." },
+    ...(canScan ? [{ key: "scan" as const, icon: ScanLine, title: "Pointage par carte", value: "Scan", detail: "carte professionnelle · arrivée et départ", info: "On scanne la carte professionnelle à l'accueil : le premier passage du jour pointe l'arrivée, le suivant le départ. Un enseignant émarge le cours qu'il donne à ce moment-là." }] : []),
     { key: "pointage", icon: Clock, title: "Pointage du personnel", value: board ? `${board.effectif - teachers}` : "…", detail: "administratif(s) et technique(s) · arrivée et départ", info: "Chaque jour, l'heure d'arrivée et l'heure de départ du personnel administratif et technique. Les retards sont signalés ; une absence non justifiée est retenue sur la paie." },
     { key: "emargement", icon: ClipboardCheck, title: "Émargement des enseignants", value: board ? `${teachers}` : "…", detail: "enseignant(s) · présence par créneau de cours", info: "Pour chaque créneau de l'emploi du temps du jour : l'enseignant est-il venu ? Une séance émargée compte pour la paie d'un enseignant rémunéré à la séance." },
   ];
-  const titles: Record<Section, string> = { dossiers: "Dossiers du personnel", pointage: "Pointage du personnel", emargement: "Émargement des enseignants" };
+  const titles: Record<Section, string> = { dossiers: "Dossiers du personnel", scan: "Pointage par carte", pointage: "Pointage du personnel", emargement: "Émargement des enseignants" };
+  if (section === "scan")
+    return (
+      <div className="content-scroll">
+        <HubBack label="Personnel" onBack={() => setSection(null)} />
+        <PageIntro eyebrow="Ressources humaines" title="Pointage par carte" text="Scannez la carte professionnelle : premier passage du jour, l'arrivée ; passage suivant, le départ. Un enseignant émarge le cours qu'il donne à ce moment-là." />
+        {canScan ? <StaffScan /> : <p className="empty-state">Le pointage est réservé à la RH et à la scolarité.</p>}
+      </div>
+    );
   if (section === "pointage" || section === "emargement")
     return (
       <div className="content-scroll">

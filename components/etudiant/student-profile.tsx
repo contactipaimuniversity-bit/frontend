@@ -108,31 +108,44 @@ export function CardScreen({ profile, photo }: { profile: StudentProfile | null;
           data.carte ? (
             <>
               <article className="stu-idcard">
-                <div className="stu-idcard-top">
+                <header className="stu-idcard-top">
+                  <Image src="/etudiant/icon-192.png" alt="" width={34} height={34} unoptimized />
                   <div>
-                    <strong>IPAIM University</strong>
-                    <span>Carte d&apos;étudiant · {data.anneeScolaire}</span>
+                    <strong>Carte d&apos;étudiant</strong>
+                    <span>IPAIM University · Brazzaville</span>
                   </div>
-                  <Image src="/etudiant/icon-192.png" alt="" width={32} height={32} unoptimized />
-                </div>
+                </header>
+                <svg className="stu-idcard-chevrons" viewBox="0 0 30 200" preserveAspectRatio="xMidYMin slice" aria-hidden>
+                  {[0, 1, 2, 3, 4].map((index) => <path key={index} d={`M0 ${index * 44 + 22} L18 ${index * 44 + 4} L28 ${index * 44 + 4} L10 ${index * 44 + 22} L28 ${index * 44 + 40} L18 ${index * 44 + 40} Z`} />)}
+                </svg>
                 <div className="stu-idcard-id">
-                  <Avatar photo={photo} name={student ? `${student.prenom} ${student.nom}` : ""} size={76} />
+                  <Avatar photo={photo} name={student ? `${student.prenom} ${student.nom}` : ""} size={84} />
                   <div>
+                    <p className="stu-idcard-no">
+                      N° {student?.matricule ?? "—"}
+                      {inscription && <em>{inscription.niveau}</em>}
+                    </p>
                     <h2>{student?.nom}</h2>
                     <p>{student?.prenom}</p>
                     <dl>
-                      <div><dt>Matricule</dt><dd>{student?.matricule ?? "—"}</dd></div>
-                      <div><dt>Filière</dt><dd>{inscription ? `${inscription.filiere} · ${inscription.niveau}` : "—"}</dd></div>
+                      <div><dt>Filière</dt><dd>{inscription?.filiere ?? "—"}</dd></div>
+                      <div><dt>Année académique</dt><dd>{data.anneeScolaire}</dd></div>
                     </dl>
                   </div>
                 </div>
+                <footer className="stu-idcard-foot">
+                  <span>Délivrée le {shortDate(data.carte.creeLe, { day: "2-digit", month: "2-digit", year: "numeric" })}</span>
+                  <b>Expire le {shortDate(data.carte.valableJusquau, { day: "2-digit", month: "2-digit", year: "numeric" })}</b>
+                </footer>
+              </article>
+              <section className="stu-idcard-back" aria-label="Code de contrôle">
                 <div className="stu-idcard-qr">
                   {/* eslint-disable-next-line @next/next/no-img-element -- QR généré sur l'appareil */}
                   {qr ? <img src={qr} alt="Code QR de la carte d'étudiant" /> : <span className="stu-qr-placeholder" />}
                 </div>
-                <p className="stu-idcard-valid">Valable jusqu&apos;au {shortDate(data.carte.valableJusquau, { day: "numeric", month: "long", year: "numeric" })}</p>
-              </article>
-              <p className="stu-footnote stu-footnote-center">À présenter au contrôle à l&apos;entrée. Disponible sans connexion.</p>
+                <p>Présentez ce code à l&apos;entrée et à l&apos;appel en cours.</p>
+              </section>
+              <p className="stu-footnote stu-footnote-center">Disponible sans connexion. Carte perdue ? Prévenez la scolarité.</p>
             </>
           ) : (
             <div className="stu-info">

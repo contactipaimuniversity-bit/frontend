@@ -3,13 +3,14 @@
 import { printTask } from "@/lib/print-progress";
 import { send } from "@/components/ui-kit";
 import { API_URL } from "@/lib/offline";
-import { StudentCard, studentCardsPdf } from "@/lib/pdf-docs";
+import { StaffCard, StudentCard, staffCardsPdf, studentCardsPdf } from "@/lib/pdf-docs";
 import { logPrint } from "@/lib/print-log";
 
 type IssuedCard = {
   carteId: string;
   jeton: string;
   valableJusquau: string;
+  creeLe?: string;
   inscriptionId: string;
   personne: { id: string; nom: string; prenom: string; matricule: string; photoUrl?: string | null };
   annee: string;
@@ -64,10 +65,34 @@ async function issueAndPrint(inscriptionIds: string[], options: { renouveler?: b
     niveau: card.niveau,
     annee: card.annee,
     valableJusquau: card.valableJusquau,
+    creeLe: card.creeLe,
     photo: photos[index],
   }));
   await studentCardsPdf(cards, options.fileName);
   for (const card of issued)
     logPrint({ typeDocument: "CARTE_ETUDIANT", mode: "PDF", dossierType: "inscription", dossierId: card.inscriptionId, libelle: options.libelle(card), reference: `${card.personne.matricule} · ${card.carteId.slice(0, 8).toUpperCase()}` });
   return issued.length;
+}
+
+type IssuedStaffCard = {
+  carteId: string;
+  jeton: string;
+  valableJusquau: string;
+  creeLe: string;
+  employe: { id: string; matricule: string; nom: string; prenom: string; categorie: string; fonction: string; service?: string | null };
+};
+
+/**
+ * Édite la carte professionnelle d'employés (enseignants, administration) :
+ * elle sert au pointage par scan. « renouveler » remplace une carte perdue.
+ */
+export function printStaffCards(employeIds: string[], options: { renouveler?: boolean; fileName: string }) {
+  return printTask(employeIds.length > 1 ? `Préparation de ${employeIds.length} cartes professionnelles…` : "Préparation de la carte professionnelle…", async () => {
+    const issued = await send<IssuedStaffCard[]>("/rh/cartes", "POST", { employeIds, renouveler: Boolean(options.renouveler) }, true);
+    const cards: StaffCard[] = issued.map((card) => ({ carteId: card.carteId, jeton: card.jeton, valableJusquau: card.valableJusquau, creeLe: card.creeLe, ...card.employe }));
+    await staffCardsPdf(cards, options.fileName);
+    for (const card of issued)
+      logPrint({ typeDocument: "CARTE_EMPLOYE", mode: "PDF", libelle: `${card.employe.prenom} ${card.employe.nom}`, reference: `${card.employe.matricule} · ${card.carteId.slice(0, 8).toUpperCase()}` });
+    return issued.length;
+  });
 }

@@ -38,6 +38,7 @@ const DOCUMENT_LABELS: Record<string, string> = {
   PV_DELIBERATION: "Procès-verbal de délibération",
   BULLETIN_PAIE: "Bulletin de paie",
   CARTE_ETUDIANT: "Carte d'étudiant",
+  CARTE_EMPLOYE: "Carte professionnelle",
   RELEVE_NOTES: "Relevé de notes annuel",
   FICHE_ANONYMAT: "Fiches d'anonymat",
   CERTIFICAT_SCOLARITE: "Certificat de scolarité",

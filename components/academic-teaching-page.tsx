@@ -9,6 +9,7 @@ import { Room } from "@/components/academic-structure-page";
 import { Course, Student, useClassPicker } from "@/components/academic-classes-page";
 import { Badge, Empty, FormActions, Modal, PageIntro, Panel, Tabs, downloadPdf, number, personName, send, today, useAction, useForm, useLoad, useHubSection, LoadingBlock } from "@/components/ui-kit";
 import { TeacherAttendance } from "@/components/attendance-pages";
+import { StaffScan } from "@/components/staff-scan";
 import { apiFetch } from "@/lib/api";
 import { timetablePdf } from "@/lib/pdf-docs";
 import { CourseGradesPage, EvaluationGradesPage } from "@/components/grades-pages";
@@ -302,7 +303,14 @@ export function AcademicTeachingPage({ user, refreshSignal }: { user: User | nul
       {classes.error && <p className="form-error">{classes.error}</p>}
       <Tabs label="Rubrique" value={tab} onChange={setTab} tabs={[["emploi", "Emploi du temps"], ["cahier", "Cahier de textes et appel"], ["emargement", "Émargement des enseignants"]]} />
       {tab === "emargement" ? (
-        <TeacherAttendance canEdit={canSign} />
+        <>
+          {canSign && (
+            <Panel eyebrow="Accueil" title="Pointage par carte" subtitle="Scannez la carte professionnelle de l'enseignant à son arrivée, puis à son départ : le cours en cours est émargé.">
+              <StaffScan />
+            </Panel>
+          )}
+          <TeacherAttendance canEdit={canSign} />
+        </>
       ) : classes.selected ? (
         <Panel eyebrow={classes.selected.nom} title={tab === "emploi" ? "Semaine type" : "Séances tenues"}>
           {tab === "emploi" && <Timetable key={classes.selected.id} classId={classes.selected.id} canEdit={hasAccess(user, "academics", "edit")} closed={closed} className={classes.selected.nom} yearLabel={classes.year?.libelle} classDetails={classDetails(classes.selected)} />}

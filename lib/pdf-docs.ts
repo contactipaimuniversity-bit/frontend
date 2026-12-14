@@ -1271,31 +1271,90 @@ export type StudentCard = {
   niveau: string;
   annee: string;
   valableJusquau: string;
+  /** Date d'édition de la carte. */
+  creeLe?: string | null;
   /** Photo d'identité recadrée (JPEG en data URL), ou rien. */
   photo?: string | null;
 };
 
+/** Carte du personnel (enseignants, administration) : même dessin, autre couleur. */
+export type StaffCard = {
+  carteId: string;
+  jeton: string;
+  nom: string;
+  prenom: string;
+  matricule: string;
+  fonction: string;
+  categorie: string;
+  service?: string | null;
+  valableJusquau: string;
+  creeLe?: string | null;
+  photo?: string | null;
+};
+
 export const CARD_CONTACT = "06 400 04 71";
-const CARD_RULES = [
-  "Cette carte est strictement personnelle. Présentez-la à l'entrée de l'établissement et à toute demande du personnel.",
-  "Elle est exigée pour accéder aux salles d'examen, à la bibliothèque et aux services de la scolarité.",
-  "Elle n'est valable que pour l'année académique indiquée au recto.",
-  "En cas de perte ou de vol, prévenez sans délai la scolarité : la carte est désactivée puis remplacée.",
-  "Tout prêt, toute falsification ou utilisation frauduleuse expose à des sanctions disciplinaires.",
+const STUDENT_RULES = [
+  "Carte strictement personnelle, à présenter à l'entrée et à chaque cours.",
+  "Exigée en salle d'examen, à la bibliothèque et à la scolarité.",
+  "Perdue ou volée : prévenez la scolarité, elle sera désactivée.",
+];
+const STAFF_RULES = [
+  "Carte strictement personnelle, à présenter à l'arrivée et au départ.",
+  "Elle sert au pointage de vos heures et de vos cours.",
+  "Perdue ou volée : prévenez l'administration, elle sera désactivée.",
 ];
 
-const NAVY: [number, number, number] = [20, 40, 92];
-const GOLD: [number, number, number] = [200, 148, 27];
+type Rgb = [number, number, number];
+const NAVY: Rgb = [20, 40, 92];
+const GOLD: Rgb = [224, 165, 38];
 const CARD_W = 85.6;
 const CARD_H = 54;
+const CARD_THEMES = {
+  etudiant: { main: NAVY, soft: [232, 238, 250] as Rgb, title: "CARTE D'ÉTUDIANT", rules: STUDENT_RULES },
+  personnel: { main: [16, 82, 56] as Rgb, soft: [226, 243, 234] as Rgb, title: "CARTE PROFESSIONNELLE", rules: STAFF_RULES },
+};
+type CardTheme = (typeof CARD_THEMES)[keyof typeof CARD_THEMES];
+
+/** Ce que porte le recto d'une carte, étudiant ou personnel. */
+type CardFace = {
+  carteId: string;
+  jeton: string;
+  nom: string;
+  prenom: string;
+  numero: string;
+  badge: string;
+  champs: Array<[string, string]>;
+  creeLe?: string | null;
+  valableJusquau: string;
+  photo?: string | null;
+};
 
 // Bandeau aux coins supérieurs (ou inférieurs) arrondis, comme la carte.
-function cardBand(pdf: Pdf, x: number, y: number, height: number, top: boolean) {
-  pdf.setFillColor(...NAVY).roundedRect(x, y, CARD_W, height, 3, 3, "F");
+function cardBand(pdf: Pdf, x: number, y: number, height: number, top: boolean, color: Rgb) {
+  pdf.setFillColor(...color).roundedRect(x, y, CARD_W, height, 3, 3, "F");
   pdf.rect(x, top ? y + height / 2 : y, CARD_W, height / 2, "F");
 }
 
-function cardRecto(pdf: Pdf, card: StudentCard, x: number, y: number, logo: string | null, qrModules: { size: number; data: Uint8Array | boolean[] }) {
+// Chevron doré pointant vers la gauche, le long du bord droit de la carte.
+function chevron(pdf: Pdf, tipX: number, centerY: number, half: number, thickness: number, color: Rgb) {
+  pdf.setFillColor(...color);
+  pdf.lines(
+    [
+      [half, -half],
+      [thickness, 0],
+      [-half, half],
+      [half, half],
+      [-thickness, 0],
+    ],
+    tipX,
+    centerY,
+    [1, 1],
+    "F",
+    true,
+  );
+}
+
+function cardRecto(pdf: Pdf, card: CardFace, theme: CardTheme, x: number, y: number, logo: string | null) {
   // Un texte trop long pour sa place se termine par « … » plutôt que d'être coupé net.
   const clip = (text: string, max: number) => {
     const safe = pdfSafe(text);
@@ -1304,105 +1363,110 @@ function cardRecto(pdf: Pdf, card: StudentCard, x: number, y: number, logo: stri
     while (cut.length > 1 && pdf.getTextWidth(`${cut}…`) > max) cut = cut.slice(0, -1);
     return `${cut.trimEnd()}…`;
   };
-  // En-tête : logo, établissement, intitulé de la carte et année.
-  cardBand(pdf, x, y, 14, true);
-  pdf.setFillColor(255, 255, 255).roundedRect(x + 3.5, y + 2, 10, 10, 1.6, 1.6, "F");
-  if (logo) pdf.addImage(logo, "JPEG", x + 4, y + 2.5, 9, 9);
-  pdf.setFont("helvetica", "bold").setFontSize(9.5).setTextColor(255, 255, 255);
-  pdf.text("IPAIM UNIVERSITY", x + 16, y + 6.6);
-  pdf.setFont("helvetica", "normal").setFontSize(4.3).setTextColor(196, 206, 228);
-  pdf.text(clip("Institut Polytechnique Africain d'Innovation et de Management", 44), x + 16, y + 9.9);
-  pdf.setFont("helvetica", "bold").setFontSize(5.2).setTextColor(...GOLD);
-  pdf.text(pdfSafe("CARTE D'ÉTUDIANT"), x + CARD_W - 3.5, y + 6.2, { align: "right" });
-  pdf.setFontSize(7.2).setTextColor(255, 255, 255);
-  pdf.text(pdfSafe(card.annee), x + CARD_W - 3.5, y + 10, { align: "right" });
-  pdf.setFillColor(...GOLD).rect(x, y + 14, CARD_W, 0.7, "F");
+  // Chevrons dorés sur le bord droit (sous l'en-tête, puis par-dessus).
+  [19.5, 31.5, 43.5].forEach((center) => chevron(pdf, x + CARD_W - 9.6, y + center, 5.2, 2.3, GOLD));
 
-  // Photo d'identité.
+  // En-tête : logo, intitulé de la carte, établissement.
+  cardBand(pdf, x, y, 13, true, theme.main);
+  chevron(pdf, x + CARD_W - 9.6, y + 6.5, 5.2, 2.3, GOLD);
+  pdf.setFillColor(255, 255, 255).roundedRect(x + 3.5, y + 2, 9.4, 9.4, 1.8, 1.8, "F");
+  if (logo) pdf.addImage(logo, "JPEG", x + 3.9, y + 2.4, 8.6, 8.6);
+  pdf.setFont("helvetica", "bold").setFontSize(10.5).setTextColor(...GOLD);
+  pdf.text(pdfSafe(theme.title), x + 15.2, y + 6.4);
+  pdf.setFont("helvetica", "bold").setFontSize(5).setTextColor(255, 255, 255);
+  pdf.text("I P A I M   U N I V E R S I T Y   ·   B R A Z Z A V I L L E", x + 15.3, y + 10.1);
+
+  // Photo d'identité, coins arrondis.
   const photoX = x + 4;
-  const photoY = y + 18;
-  if (card.photo) pdf.addImage(card.photo, "JPEG", photoX, photoY, 19, 23.75);
+  const photoY = y + 16.5;
+  const photoW = 19.5;
+  const photoH = 24.4;
+  if (card.photo) pdf.addImage(card.photo, "JPEG", photoX, photoY, photoW, photoH);
   else {
-    pdf.setFillColor(232, 238, 248).rect(photoX, photoY, 19, 23.75, "F");
-    pdf.setFont("helvetica", "bold").setFontSize(13).setTextColor(150, 162, 190);
-    pdf.text(pdfSafe(`${card.prenom.slice(0, 1)}${card.nom.slice(0, 1)}`.toUpperCase()), photoX + 9.5, photoY + 14, { align: "center" });
+    pdf.setFillColor(...theme.soft).rect(photoX, photoY, photoW, photoH, "F");
+    pdf.setFont("helvetica", "bold").setFontSize(14).setTextColor(...theme.main);
+    pdf.text(pdfSafe(`${card.prenom.slice(0, 1)}${card.nom.slice(0, 1)}`.toUpperCase()), photoX + photoW / 2, photoY + 14.5, { align: "center" });
   }
-  pdf.setDrawColor(...NAVY).setLineWidth(0.25).rect(photoX, photoY, 19, 23.75, "S");
+  pdf.setDrawColor(255, 255, 255).setLineWidth(1.1).roundedRect(photoX - 0.5, photoY - 0.5, photoW + 1, photoH + 1, 2.4, 2.4, "S");
+  pdf.setDrawColor(...theme.main).setLineWidth(0.3).roundedRect(photoX, photoY, photoW, photoH, 1.8, 1.8, "S");
 
-  // Identité et scolarité.
+  // Numéro et pastille (niveau ou catégorie).
   const textX = x + 26.5;
-  const textWidth = 33;
-  pdf.setFont("helvetica", "bold").setFontSize(10).setTextColor(...NAVY);
-  pdf.text(clip(card.nom.toUpperCase(), textWidth), textX, y + 21.6);
-  pdf.setFont("helvetica", "normal").setFontSize(8).setTextColor(55, 65, 85);
-  pdf.text(clip(card.prenom, textWidth), textX, y + 25.6);
-  const field = (label: string, value: string, top: number, size = 6.8, color: [number, number, number] = [30, 40, 60]) => {
-    pdf.setFont("helvetica", "normal").setFontSize(4.2).setTextColor(125, 135, 155);
+  const right = x + CARD_W - 12.5;
+  pdf.setFont("helvetica", "bold").setFontSize(6.8).setTextColor(...theme.main);
+  pdf.text(pdfSafe(`N° : ${card.numero}`), textX, y + 18.6);
+  pdf.setFontSize(5.2);
+  const badge = pdfSafe(card.badge.toUpperCase());
+  const badgeW = Math.min(24, pdf.getTextWidth(badge) + 4.4);
+  pdf.setFillColor(...theme.main).roundedRect(right - badgeW, y + 15.9, badgeW, 4, 2, 2, "F");
+  pdf.setTextColor(...GOLD).text(clip(badge, badgeW - 3), right - badgeW / 2, y + 18.6, { align: "center" });
+
+  // Identité.
+  const width = right - textX;
+  pdf.setFont("helvetica", "bold").setFontSize(10.8).setTextColor(20, 26, 40);
+  pdf.text(clip(card.nom.toUpperCase(), width), textX, y + 25);
+  pdf.setFont("helvetica", "normal").setFontSize(7.6).setTextColor(55, 65, 85);
+  pdf.text(clip(card.prenom, width), textX, y + 28.8);
+
+  // Champs : étiquette en petit, valeur en gras.
+  let top = y + 33;
+  for (const [label, value] of card.champs) {
+    pdf.setFont("helvetica", "bold").setFontSize(4.3).setTextColor(125, 135, 155);
     pdf.text(pdfSafe(label.toUpperCase()), textX, top);
-    pdf.setFont("helvetica", "bold").setFontSize(size).setTextColor(...color);
-    pdf.text(clip(value, textWidth), textX, top + 2.9);
-  };
-  field("Matricule", card.matricule, y + 30.2, 8.4, NAVY);
-  field("Filière", card.filiere, y + 36.4);
-  field("Niveau", card.niveau, y + 42.3);
+    pdf.setFont("helvetica", "bold").setFontSize(6.4).setTextColor(30, 40, 60);
+    pdf.text(clip(value, width), textX, top + 2.7);
+    top += 6.2;
+  }
+
+  // Pied : édition et validité.
+  pdf.setDrawColor(222, 228, 238).setLineWidth(0.2).line(x + 4, y + 46.2, right, y + 46.2);
+  pdf.setFont("helvetica", "bold").setFontSize(5.2).setTextColor(30, 40, 60);
+  if (card.creeLe) pdf.text(pdfSafe(`DÉLIVRÉE : ${formatDate(card.creeLe)}`), x + 4, y + 50.2);
+  pdf.setTextColor(196, 92, 20);
+  pdf.text(pdfSafe(`EXPIRE : ${formatDate(card.valableJusquau)}`), right, y + 50.2, { align: "right" });
+}
+
+function cardVerso(pdf: Pdf, card: CardFace, theme: CardTheme, x: number, y: number, qrModules: { size: number; data: Uint8Array | boolean[] }) {
+  // Bande sombre en haut, comme une piste magnétique.
+  pdf.setFillColor(...theme.main).rect(x, y + 5, CARD_W, 8, "F");
+  pdf.setFont("helvetica", "bold").setFontSize(5).setTextColor(...GOLD);
+  pdf.text("IPAIM UNIVERSITY", x + 4, y + 9.9);
+  chevron(pdf, x + CARD_W - 8.6, y + 9, 3.6, 1.8, GOLD);
 
   // QR code de contrôle, dessiné en vecteur pour rester net à l'impression.
-  const qrSize = 18;
-  const qrX = x + CARD_W - qrSize - 3.5;
-  const qrY = y + 19;
+  const qrSize = 25;
+  const qrX = x + CARD_W - qrSize - 4;
+  const qrY = y + 16.2;
   const cell = qrSize / qrModules.size;
   pdf.setFillColor(0, 0, 0);
   for (let row = 0; row < qrModules.size; row += 1)
     for (let column = 0; column < qrModules.size; column += 1)
       if (qrModules.data[row * qrModules.size + column]) pdf.rect(qrX + column * cell, qrY + row * cell, cell + 0.02, cell + 0.02, "F");
-  pdf.setFont("helvetica", "normal").setFontSize(4).setTextColor(125, 135, 155);
-  pdf.text(pdfSafe("Contrôle IPAIM"), qrX + qrSize / 2, qrY + qrSize + 2.6, { align: "center" });
+  pdf.setFont("helvetica", "bold").setFontSize(4.2).setTextColor(125, 135, 155);
+  pdf.text(pdfSafe("SCANNER POUR CONTRÔLER"), qrX + qrSize / 2, qrY + qrSize + 2.4, { align: "center" });
 
-  // Pied : validité.
-  cardBand(pdf, x, y + CARD_H - 5, 5, false);
-  pdf.setFont("helvetica", "normal").setFontSize(4.6).setTextColor(196, 206, 228);
-  pdf.text("Carte strictement personnelle", x + 4, y + CARD_H - 1.9);
-  pdf.setFont("helvetica", "bold").setTextColor(255, 255, 255);
-  pdf.text(pdfSafe(`Valable jusqu'au ${formatDate(card.valableJusquau)}`), x + CARD_W - 3.5, y + CARD_H - 1.9, { align: "right" });
-}
+  // Consignes.
+  let top = y + 18.5;
+  for (const rule of theme.rules) {
+    pdf.setFillColor(...theme.main).circle(x + 5, top - 0.8, 0.7, "F");
+    pdf.setFont("helvetica", "normal").setFontSize(5.4).setTextColor(45, 55, 75);
+    const lines = pdf.splitTextToSize(pdfSafe(rule), qrX - x - 11) as string[];
+    pdf.text(lines, x + 7, top);
+    top += lines.length * 2.3 + 1.6;
+  }
 
-function cardVerso(pdf: Pdf, card: StudentCard, x: number, y: number) {
-  cardBand(pdf, x, y, 8.5, true);
-  pdf.setFont("helvetica", "bold").setFontSize(6.6).setTextColor(255, 255, 255);
-  pdf.text(pdfSafe("CONSIGNES D'UTILISATION"), x + 4, y + 5.5);
-  pdf.setFontSize(5.4).setTextColor(...GOLD);
-  pdf.text("IPAIM UNIVERSITY", x + CARD_W - 3.5, y + 5.5, { align: "right" });
-  pdf.setFillColor(...GOLD).rect(x, y + 8.5, CARD_W, 0.5, "F");
-
-  let top = y + 12.6;
-  CARD_RULES.forEach((rule, index) => {
-    pdf.setFillColor(...NAVY).circle(x + 5.4, top - 0.75, 1.15, "F");
-    pdf.setFont("helvetica", "bold").setFontSize(4.6).setTextColor(255, 255, 255);
-    pdf.text(String(index + 1), x + 5.4, top - 0.1, { align: "center" });
-    pdf.setFont("helvetica", "normal").setFontSize(5.1).setTextColor(45, 55, 75);
-    const lines = pdf.splitTextToSize(pdfSafe(rule), CARD_W - 13) as string[];
-    pdf.text(lines, x + 8.2, top);
-    top += lines.length * 2.15 + 1.25;
-  });
-
-  // Contact de la scolarité.
-  const contactY = y + CARD_H - 11.5;
-  pdf.setDrawColor(215, 222, 235).setLineWidth(0.2).line(x + 4, contactY - 2.2, x + CARD_W - 4, contactY - 2.2);
-  pdf.setFont("helvetica", "normal").setFontSize(4.3).setTextColor(125, 135, 155);
-  pdf.text("CONTACT", x + 4, contactY);
-  pdf.setFont("helvetica", "bold").setFontSize(8).setTextColor(...NAVY);
-  pdf.text(pdfSafe(`Tél. ${CARD_CONTACT}`), x + 4, contactY + 3.4);
-  pdf.setFont("helvetica", "normal").setFontSize(4.6).setTextColor(85, 95, 115);
-  pdf.text(pdf.splitTextToSize(pdfSafe("Carte trouvée ? Merci de la rapporter à l'IPAIM ou d'appeler ce numéro."), 40) as string[], x + CARD_W - 3.5 - 40, contactY + 0.4);
-  pdf.setFillColor(...GOLD).rect(x, y + CARD_H - 3.4, CARD_W, 0.5, "F");
-  pdf.setFont("helvetica", "normal").setFontSize(3.8).setTextColor(150, 158, 175);
-  pdf.text(pdfSafe(`Carte n° ${card.carteId.slice(0, 8).toUpperCase()}`), x + CARD_W - 3.5, y + CARD_H - 0.9, { align: "right" });
+  // Pied : numéro de carte et contact.
+  pdf.setDrawColor(222, 228, 238).setLineWidth(0.2).line(x + 4, y + 46.2, x + CARD_W - 4, y + 46.2);
+  pdf.setFont("helvetica", "bold").setFontSize(5.6).setTextColor(20, 26, 40);
+  pdf.text(pdfSafe(`N° : ${card.numero}·${card.carteId.slice(0, 6).toUpperCase()}`), x + 4, y + 50.2);
+  pdf.setTextColor(196, 92, 20);
+  pdf.text(pdfSafe(`CONTACT : ${CARD_CONTACT}`), x + CARD_W - 4, y + 50.2, { align: "right" });
 }
 
 // Cartes au format bancaire (85,6 × 54 mm), dix par planche A4 : une page de
 // rectos, puis une page de versos placés en miroir pour l'impression recto verso
 // (bord long). Un fin contour sert de trait de coupe.
-export async function studentCardsPdf(cards: StudentCard[], fileName: string) {
+async function cardsPdf(faces: CardFace[], theme: CardTheme, fileName: string) {
   const pdf = await createPdf();
   const [logo, QRCode] = await Promise.all([logoData(), import("qrcode").then((module) => module.default)]);
   const perPage = 10;
@@ -1415,22 +1479,73 @@ export async function studentCardsPdf(cards: StudentCard[], fileName: string) {
     return { x: left + (mirror ? 1 - column : column) * (CARD_W + gapX), y: top + Math.floor(index / 2) * (CARD_H + gapY) };
   };
   const outline = (x: number, y: number) => pdf.setDrawColor(190, 198, 214).setLineWidth(0.1).roundedRect(x, y, CARD_W, CARD_H, 3, 3, "S");
-  for (let start = 0; start < cards.length; start += perPage) {
-    const sheet = cards.slice(start, start + perPage);
+  for (let start = 0; start < faces.length; start += perPage) {
+    const sheet = faces.slice(start, start + perPage);
     if (start > 0) pdf.addPage();
     sheet.forEach((card, index) => {
       const { x, y } = slot(index, false);
-      cardRecto(pdf, card, x, y, logo, QRCode.create(card.jeton, { errorCorrectionLevel: "M" }).modules);
+      cardRecto(pdf, card, theme, x, y, logo);
       outline(x, y);
     });
     pdf.addPage();
     sheet.forEach((card, index) => {
       const { x, y } = slot(index, true);
-      cardVerso(pdf, card, x, y);
+      cardVerso(pdf, card, theme, x, y, QRCode.create(card.jeton, { errorCorrectionLevel: "M" }).modules);
       outline(x, y);
     });
   }
   savePdf(pdf, fileName);
+}
+
+export async function studentCardsPdf(cards: StudentCard[], fileName: string) {
+  await cardsPdf(
+    cards.map((card) => ({
+      carteId: card.carteId,
+      jeton: card.jeton,
+      nom: card.nom,
+      prenom: card.prenom,
+      numero: card.matricule,
+      badge: card.niveau,
+      champs: [
+        ["Filière", card.filiere],
+        ["Année académique", card.annee],
+      ],
+      creeLe: card.creeLe,
+      valableJusquau: card.valableJusquau,
+      photo: card.photo,
+    })),
+    CARD_THEMES.etudiant,
+    fileName,
+  );
+}
+
+const STAFF_CATEGORIES: Record<string, string> = {
+  ENSEIGNANT_PERMANENT: "Enseignant",
+  ENSEIGNANT_VACATAIRE: "Enseignant",
+  ADMINISTRATIF: "Administration",
+  TECHNIQUE: "Personnel technique",
+};
+
+export async function staffCardsPdf(cards: StaffCard[], fileName: string) {
+  await cardsPdf(
+    cards.map((card) => ({
+      carteId: card.carteId,
+      jeton: card.jeton,
+      nom: card.nom,
+      prenom: card.prenom,
+      numero: card.matricule,
+      badge: STAFF_CATEGORIES[card.categorie] ?? card.categorie,
+      champs: [
+        ["Fonction", card.fonction],
+        ["Service", card.service || "—"],
+      ],
+      creeLe: card.creeLe,
+      valableJusquau: card.valableJusquau,
+      photo: card.photo,
+    })),
+    CARD_THEMES.personnel,
+    fileName,
+  );
 }
 
 // ---------- Fiche d'accès à l'espace étudiant ----------
