@@ -43,17 +43,21 @@ async function cardPhoto(personId: string): Promise<string | null> {
   }
 }
 
+/** Étudiant de la liste resté sans carte, et ce qui lui manque (frais, filière...). */
+export type MissingCard = { nom: string; raison: string };
+
 /**
  * Édite les cartes d'étudiant : le serveur délivre (ou retrouve) la carte de
  * chaque inscription et son jeton, puis le PDF recto verso est produit ici.
  * « renouveler » remplace la carte : l'ancienne ne passe plus au contrôle.
+ * Les étudiants sans matricule n'ont pas de carte : ils sont rendus à part.
  */
 export function printStudentCards(inscriptionIds: string[], options: { renouveler?: boolean; fileName: string; libelle: (card: IssuedCard) => string }) {
   return printTask(inscriptionIds.length > 1 ? `Préparation de ${inscriptionIds.length} cartes d'étudiant…` : "Préparation de la carte d'étudiant…", () => issueAndPrint(inscriptionIds, options));
 }
 
 async function issueAndPrint(inscriptionIds: string[], options: { renouveler?: boolean; fileName: string; libelle: (card: IssuedCard) => string }) {
-  const issued = await send<IssuedCard[]>("/cartes", "POST", { inscriptionIds, renouveler: Boolean(options.renouveler) }, true);
+  const { cartes: issued, sansCarte } = await send<{ cartes: IssuedCard[]; sansCarte: MissingCard[] }>("/cartes", "POST", { inscriptionIds, renouveler: Boolean(options.renouveler) }, true);
   const photos = await Promise.all(issued.map((card) => (card.personne.photoUrl ? cardPhoto(card.personne.id) : Promise.resolve(null))));
   const cards: StudentCard[] = issued.map((card, index) => ({
     carteId: card.carteId,
@@ -71,7 +75,7 @@ async function issueAndPrint(inscriptionIds: string[], options: { renouveler?: b
   await studentCardsPdf(cards, options.fileName);
   for (const card of issued)
     logPrint({ typeDocument: "CARTE_ETUDIANT", mode: "PDF", dossierType: "inscription", dossierId: card.inscriptionId, libelle: options.libelle(card), reference: `${card.personne.matricule} · ${card.carteId.slice(0, 8).toUpperCase()}` });
-  return issued.length;
+  return { count: issued.length, missing: sansCarte };
 }
 
 type IssuedStaffCard = {

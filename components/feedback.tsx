@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { MISSING_APP_FILE_MESSAGE, isMissingAppFile } from "@/lib/app-version";
 
 type ToastTone = "success" | "error" | "info";
 type Toast = { id: number; message: string; tone: ToastTone };
@@ -50,7 +51,9 @@ export function FeedbackHost() {
     const onToast = (event: Event) => {
       const detail = (event as CustomEvent<{ message: string; tone: ToastTone }>).detail;
       const id = nextId.current++;
-      setToasts((current) => [...current.slice(-3), { id, ...detail }]);
+      // Fichier de l'application introuvable (page d'une ancienne version) : un message clair plutôt que l'erreur du navigateur.
+      const message = detail.tone === "error" && isMissingAppFile(detail.message) ? MISSING_APP_FILE_MESSAGE : detail.message;
+      setToasts((current) => [...current.slice(-3), { id, ...detail, message }]);
       window.setTimeout(
         () => setToasts((current) => current.filter((item) => item.id !== id)),
         detail.tone === "error" ? 7000 : 4000,

@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { isMissingAppFile, reloadIfNewVersion } from "@/lib/app-version";
 import { PRINT_EVENT, PrintProgress } from "@/lib/print-progress";
 
-type State = { phase: "preparing"; label: string } | { phase: "ready"; url: string; fileName: string } | { phase: "failed"; message: string } | null;
+type State = { phase: "preparing"; label: string } | { phase: "ready"; url: string; fileName: string } | { phase: "failed"; message: string } | { phase: "updating" } | null;
 
 const DEFAULT_LABEL = "Préparation du document…";
+const MISSING_FILE_MESSAGE = "Une partie de l'application nécessaire à ce document n'a pas pu être téléchargée. Vérifiez la connexion internet, puis réessayez.";
 
 // La fenêtre commune à toutes les impressions : préparation, PDF prêt, ou erreur.
 export function PrintProgressHost() {
@@ -13,6 +15,21 @@ export function PrintProgressHost() {
   const active = useRef(false);
 
   useEffect(() => {
+    // Le moteur PDF se télécharge au premier clic. Une page ouverte avant une mise
+    // en ligne le demande sous un nom qui n'existe plus : on passe à la nouvelle
+    // version au lieu d'afficher l'erreur technique.
+    const fail = (message: string) => {
+      active.current = false;
+      if (!isMissingAppFile(message)) {
+        setState({ phase: "failed", message });
+        return;
+      }
+      setState({ phase: "updating" });
+      void reloadIfNewVersion().then(
+        (reloading) => { if (!reloading) setState({ phase: "failed", message: MISSING_FILE_MESSAGE }); },
+        () => setState({ phase: "failed", message: MISSING_FILE_MESSAGE }),
+      );
+    };
     const onPrint = (event: Event) => {
       const detail = (event as CustomEvent<PrintProgress>).detail;
       if (detail.phase === "start") {
@@ -25,16 +42,14 @@ export function PrintProgressHost() {
         active.current = false;
         setState({ phase: "ready", url: detail.url, fileName: detail.fileName });
       } else {
-        active.current = false;
-        setState({ phase: "failed", message: detail.message });
+        fail(detail.message);
       }
     };
     // Une erreur annoncée pendant une préparation (par l'écran qui imprime) la termine.
     const onToast = (event: Event) => {
       const detail = (event as CustomEvent<{ message: string; tone: string }>).detail;
       if (!active.current || detail.tone !== "error") return;
-      active.current = false;
-      setState({ phase: "failed", message: detail.message });
+      fail(detail.message);
     };
     window.addEventListener(PRINT_EVENT, onPrint);
     window.addEventListener("ipaim-toast", onToast);
@@ -73,6 +88,13 @@ export function PrintProgressHost() {
               <button type="button" className="secondary-button" onClick={close}>Fermer</button>
               <button type="button" className="primary-button compact" autoFocus onClick={() => { window.open(state.url, "_blank", "noopener"); close(); }}>Ouvrir le PDF</button>
             </div>
+          </>
+        )}
+        {state.phase === "updating" && (
+          <>
+            <span className="print-progress-spinner" aria-hidden="true" />
+            <h3 id="print-progress-title">Mise à jour de l&apos;application…</h3>
+            <p>Cette page date d&apos;une version précédente de l&apos;application. Elle se recharge pour passer à la nouvelle : relancez ensuite l&apos;impression.</p>
           </>
         )}
         {state.phase === "failed" && (

@@ -533,6 +533,7 @@ export const MANUALS: Record<ManualSection, Manual> = {
         steps: [
           "Classes et étudiants › ouvrez la classe › carte « Étudiants ».",
           "Cliquez « Cartes d'étudiant (PDF) » : une carte par étudiant, avec photo, matricule, filière, niveau, année et QR code.",
+          "Un étudiant sans matricule n'est pas dans le PDF : la page le liste avec ce qui manque (reste des frais d'inscription à encaisser, ou filière à rattacher dans Structure académique › Filières). Une fois réglé, cliquez « Carte » sur sa ligne.",
           "Le PDF alterne une page de rectos et une page de versos. Imprimez en recto verso, retournement sur le bord long, sur papier cartonné.",
           "Découpez au fin contour de chaque carte, puis plastifiez si possible.",
         ],

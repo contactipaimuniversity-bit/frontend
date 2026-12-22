@@ -664,7 +664,7 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
     ],
     faq: [
       { question: "Qui peut scanner ?", answer: "La scolarité et les agents d'accueil. Pour un agent, donnez au poste le droit « Cartes d'étudiant · contrôle à l'entrée » dans Paramètres › Postes et accès : il ne voit que cet écran." },
-      { question: "Où éditer les cartes ?", answer: "Classes et étudiants › la classe › Étudiants : « Cartes d'étudiant (PDF) » pour toute la classe, ou « Carte » sur une ligne. L'étudiant doit avoir un matricule, donc être affecté à une classe." },
+      { question: "Où éditer les cartes ?", answer: "Classes et étudiants › la classe › Étudiants : « Cartes d'étudiant (PDF) » pour toute la classe, ou « Carte » sur une ligne. L'étudiant doit avoir un matricule : il le reçoit quand ses frais d'inscription sont soldés et que sa filière est rattachée au référentiel. Ceux à qui il manque encore quelque chose sont listés sous le bouton, avec ce qui manque ; les autres ont leur carte." },
       { question: "Un étudiant a perdu sa carte ?", answer: "Sur sa ligne dans la classe, « Nouvelle carte » : l'ancienne est désactivée aussitôt, la nouvelle a un autre QR code." },
       { question: "Comment imprimer recto verso ?", answer: "Le PDF contient une page de rectos puis une page de versos, placés en miroir. Imprimez en recto verso, retournement sur le bord long, puis découpez au contour." },
       { question: "La caméra ne s'ouvre pas ?", answer: "Autorisez l'accès à la caméra dans le navigateur (connexion https exigée), ou utilisez une douchette USB : elle fonctionne comme un clavier." },

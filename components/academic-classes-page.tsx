@@ -5,7 +5,7 @@ import { BookOpen, CalendarCheck, Users } from "lucide-react";
 import { askConfirm, toast } from "@/components/feedback";
 import { hasAccess } from "@/lib/access";
 import { enrollmentCertificateNumber, enrollmentCertificatePdf, rosterPdf } from "@/lib/pdf-docs";
-import { printStudentCards } from "@/lib/cards";
+import { MissingCard, printStudentCards } from "@/lib/cards";
 import { logPrint } from "@/lib/print-log";
 import { ClassSection, navigateTo, pathForClass, pathForStudent, pathForView } from "@/lib/routes";
 import { User } from "@/lib/types";
@@ -111,6 +111,8 @@ function ClassPage({ classId, section, canEdit, canPrintCards, refreshSignal }: 
   const [assigning, setAssigning] = useState(false);
   const [moving, setMoving] = useState<string | null>(null);
   const [splitting, setSplitting] = useState(false);
+  // Étudiants restés sans carte à la dernière édition, avec ce qui leur manque.
+  const [missingCards, setMissingCards] = useState<MissingCard[]>([]);
   const detail = useLoad<ClassDetail>(`/academique/classes/${classId}`, refreshSignal);
   const courses = useLoad<Course[]>(`/academique/cours?classeId=${classId}`, refreshSignal);
   const teachers = useLoad<{ data: Teacher[] }>(section === "cours" && canEdit ? "/rh/employes?categorie=ENSEIGNANT&statut=ACTIF&limit=200" : null);
@@ -131,14 +133,18 @@ function ClassPage({ classId, section, canEdit, canPrintCards, refreshSignal }: 
   const cards = (inscriptionId?: string, renouveler = false) =>
     action.run(async () => {
       if (!classe) return;
+      setMissingCards([]);
       const students = classe.inscriptions.filter((item) => item.statut !== "ABANDONNEE" && (!inscriptionId || item.id === inscriptionId));
       if (!students.length) throw new Error("Aucun étudiant à qui éditer une carte.");
       if (renouveler && !(await askConfirm({ title: `Nouvelle carte pour ${personName(students[0].personne)} ?`, message: "L'ancienne carte est désactivée : son QR code ne passera plus au contrôle. À utiliser pour une carte perdue, volée ou abîmée.", confirmLabel: "Éditer une nouvelle carte", danger: true }))) return;
-      const count = await printStudentCards(students.map((item) => item.id), {
+      const { count, missing } = await printStudentCards(students.map((item) => item.id), {
         renouveler,
         fileName: inscriptionId ? `carte-${students[0].personne.matricule ?? students[0].personne.nom}.pdf` : `cartes-${classe.nom.replace(/\s+/g, "-")}.pdf`,
         libelle: (card) => `${card.personne.nom} ${card.personne.prenom} · ${classe.nom}`,
       });
+      setMissingCards(missing);
+      // Un matricule a pu être attribué à l'édition : la liste le montre.
+      detail.reload();
       toast(`${count} carte(s) prête(s) : imprimez la page des rectos, puis celle des versos au dos (recto verso, bord long).`);
     });
   // Liste nominative de la classe, à afficher ou à remettre aux enseignants.
@@ -177,6 +183,12 @@ function ClassPage({ classId, section, canEdit, canPrintCards, refreshSignal }: 
         {section === "etudiants" && canPrintCards && <button className="outline-button small" disabled={action.busy || !classe?.inscriptions.length} onClick={() => void cards()}>Cartes d&apos;étudiant (PDF)</button>}
       </PageIntro>
       {(action.error || detail.error) && <p className="form-error">{action.error || detail.error}</p>}
+      {section === "etudiants" && Boolean(missingCards.length) && (
+        <div className="expense-alert" role="status">
+          <span>{missingCards.length} étudiant(s) sans carte dans ce PDF : leur carte s&apos;imprimera quand ce qui manque sera réglé</span>
+          <ul>{missingCards.map((item, index) => <li key={`${index}-${item.nom}`}><strong>{item.nom}</strong> : {item.raison}</li>)}</ul>
+        </div>
+      )}
       {!section && <HubCards cards={hub} onOpen={(key) => navigateTo(pathForClass(classId, key))} />}
       {section === "etudiants" && (
         <Panel title={`${classe?.inscriptions.length ?? "--"} étudiant(s)${classe?.capacite ? ` sur ${classe.capacite} places` : ""}`} subtitle="Cliquez sur un étudiant pour ouvrir son parcours complet.">
