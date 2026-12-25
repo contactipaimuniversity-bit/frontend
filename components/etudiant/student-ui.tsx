@@ -1,18 +1,53 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { ChevronLeft, CloudOff } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { type ReactNode, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, CloudOff, Eye, EyeOff, X } from "lucide-react";
+import { closeLayer as closeSheet, useLayer } from "@/lib/layer";
 import type { StudentResource } from "@/lib/student-api";
+import { momentText } from "@/lib/words";
 
-export function ScreenHeader({ title, subtitle, back, action }: { title: string; subtitle?: string; back?: string; action?: ReactNode }) {
+// Combien d'écrans ont été ouverts avant celui-ci, sans quitter l'application. Gardé hors des
+// composants : Next recrée la page à chaque écran.
+let opened = 0;
+let last = "";
+let returning = false;
+let replacing = false;
+
+/** Suit les écrans ouverts, pour que la flèche ramène à celui d'avant. */
+export function useTrail(pathname: string) {
+  useEffect(() => {
+    // Fermer une fenêtre passe aussi par l'historique : là, l'écran ne change pas.
+    const onPop = () => { returning = window.location.pathname !== last; };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+  useEffect(() => {
+    if (last && last !== pathname) {
+      if (returning) opened = Math.max(0, opened - 1);
+      else if (!replacing) opened += 1;
+    }
+    last = pathname;
+    returning = false;
+    replacing = false;
+  }, [pathname]);
+}
+
+/** Le haut d'un écran. La flèche ramène à l'écran d'avant ; ouvert directement, à « back ». */
+export function ScreenHeader({ title, subtitle, back = "/etudiant", action }: { title: string; subtitle?: string; back?: string; action?: ReactNode }) {
+  const router = useRouter();
   return (
     <header className="stu-screen-head">
-      {back && (
-        <Link href={back} className="stu-icon-button" aria-label="Retour">
-          <ChevronLeft size={20} aria-hidden="true" />
-        </Link>
-      )}
+      <Link href={back} replace className="stu-icon-button" aria-label="Retour" onNavigate={(event) => {
+        if (opened) {
+          event.preventDefault();
+          router.back();
+        } else replacing = true;
+      }}>
+        <ArrowLeft size={20} aria-hidden="true" />
+      </Link>
       <div className="stu-screen-title">
         <h1>{title}</h1>
         {subtitle && <p>{subtitle}</p>}
@@ -34,10 +69,45 @@ export function Section({ title, action, children }: { title: string; action?: R
   );
 }
 
-export function EmptyState({ icon, title, text }: { icon: ReactNode; title: string; text?: string }) {
+export { closeSheet, useLayer };
+
+/** Une fenêtre qui monte du bas de l'écran. */
+export function Sheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useLayer(onClose);
+  return createPortal(
+    <div className="stu-root stu-sheet-backdrop" onClick={closeSheet}>
+      <section className="stu-sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(event) => event.stopPropagation()}>
+        <div className="stu-sheet-bar">
+          <h2>{title}</h2>
+          <button type="button" className="stu-icon-button" onClick={closeSheet} aria-label="Fermer"><X size={20} aria-hidden="true" /></button>
+        </div>
+        {children}
+      </section>
+    </div>,
+    document.body,
+  );
+}
+
+/** Un mot de passe. « clear » : on choisit le sien, il s'écrit donc en clair. */
+export function PasswordField({ label, value, onChange, clear = false, hint, autoComplete }: { label: string; value: string; onChange: (value: string) => void; clear?: boolean; hint?: string; autoComplete: string }) {
+  const [shown, setShown] = useState(clear);
+  return (
+    <label className="stu-field">
+      <span>{label}</span>
+      <div className="stu-input-with-button">
+        <input type={shown ? "text" : "password"} value={value} onChange={(event) => onChange(event.target.value)} autoComplete={autoComplete} autoCapitalize="none" spellCheck={false} required />
+        <button type="button" className="stu-icon-button" onClick={() => setShown((before) => !before)} aria-label={shown ? "Cacher le mot de passe" : "Voir le mot de passe"}>
+          {shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+        </button>
+      </div>
+      {hint && <small>{hint}</small>}
+    </label>
+  );
+}
+
+export function EmptyState({ title, text }: { title: string; text?: string }) {
   return (
     <div className="stu-empty">
-      {icon && <span className="stu-empty-icon">{icon}</span>}
       <strong>{title}</strong>
       {text && <p>{text}</p>}
     </div>
@@ -67,7 +137,7 @@ export function Loaded<T>({ resource, lines, children }: { resource: StudentReso
   if (resource.loading) return <Skeleton lines={lines} />;
   return (
     <div className="stu-error">
-      <p>{resource.error || "Données indisponibles."}</p>
+      <p>{resource.error || "Ça n'a pas marché. Réessaie dans un instant."}</p>
       <button type="button" className="stu-button stu-button-ghost" onClick={resource.reload}>
         Réessayer
       </button>
@@ -76,11 +146,11 @@ export function Loaded<T>({ resource, lines, children }: { resource: StudentReso
 }
 
 export function StaleNote({ since, onRetry }: { since: number; onRetry: () => void }) {
-  const when = new Date(since).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const when = momentText(since, { day: "numeric", month: "long" });
   return (
     <button type="button" className="stu-stale" onClick={onRetry}>
       <CloudOff size={15} aria-hidden="true" />
-      <span>Hors ligne · données du {when}. Toucher pour actualiser.</span>
+      <span>Pas d&apos;internet : infos du {when}. Touche ici pour réessayer.</span>
     </button>
   );
 }

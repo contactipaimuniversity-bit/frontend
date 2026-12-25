@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { API_URL } from "@/lib/connectivity";
+import { serverSentence } from "@/lib/server-message";
 
 // Espace étudiant : session et données, indépendantes de l'espace de gestion.
 // La session reste sur l'appareil (application installée) jusqu'à la déconnexion ;
@@ -83,7 +84,7 @@ async function request(path: string, init: RequestInit & { auth?: boolean } = {}
   try {
     response = await fetch(`${API_URL}${path}`, { ...init, headers, signal: controller.signal });
   } catch {
-    throw new StudentApiError("Pas de connexion au serveur.", 0);
+    throw new StudentApiError("Pas d'internet. Vérifie ta connexion, puis réessaie.", 0);
   } finally {
     window.clearTimeout(timer);
   }
@@ -91,9 +92,8 @@ async function request(path: string, init: RequestInit & { auth?: boolean } = {}
     signOutStudent();
   }
   if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { message?: string | string[] } | null;
-    const message = Array.isArray(body?.message) ? body.message.join(" ") : body?.message;
-    throw new StudentApiError(message || "Une erreur est survenue. Réessaie dans un instant.", response.status);
+    const body: unknown = await response.json().catch(() => null);
+    throw new StudentApiError(serverSentence(body) ?? (response.status === 429 ? "Trop d'essais à la suite. Attends une minute, puis réessaie." : "Ça n'a pas marché. Réessaie dans un instant."), response.status);
   }
   return response;
 }
@@ -255,7 +255,7 @@ export type Grade = {
 };
 export type SemesterResult =
   | { semestre: number; disponible: true; resultat: { moyenne: number | null; creditsAcquis: number; creditsTotal: number; rang: number | null; mention: string | null; decision: string }; classe: { effectif: number; moyenne: number | null }; dateCloture: string | null }
-  | { semestre: number; disponible: false; message: string };
+  | { semestre: number; disponible: false; message: string; retenu?: boolean };
 export type Grades = { notes: Grade[]; resultats: SemesterResult[] };
 
 // ---------- Mise en forme ----------
@@ -263,8 +263,17 @@ export type Grades = { notes: Grade[]; resultats: SemesterResult[] };
 export const JOURS = ["", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"];
 
 export function money(value: number) {
-  return `${Math.round(value).toLocaleString("fr-FR")} F`;
+  return `${Math.round(value).toLocaleString("fr-FR").replace(/\u202f/g, "\u00a0")} F`;
 }
+
+/** Une moyenne s'écrit toujours avec deux chiffres : « 12,50 ». */
+export const average = (value: number) => value.toLocaleString("fr-FR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** Une note telle que sur la copie : « 12,5 / 20 ». */
+export const gradeText = (grade: Grade) => (grade.absent ? "Absent" : grade.valeur === null ? "—" : `${grade.valeur.toLocaleString("fr-FR")} / ${grade.evaluation.bareme.toLocaleString("fr-FR")}`);
+
+/** À quoi a servi un paiement ; l'argent rendu se dit d'abord. */
+export const paymentTitle = (payment: FeePayment) => (payment.type === "REMBOURSEMENT" ? "Argent rendu" : payment.libelle);
 
 export function shortDate(value: string | Date, options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" }) {
   return new Date(value).toLocaleDateString("fr-FR", options);

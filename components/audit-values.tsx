@@ -1,65 +1,105 @@
-import { statusLabels } from "@/lib/types";
+import { PAYMENT_MODE_LABELS, formatMoney, statusLabels } from "@/lib/types";
+import { momentText } from "@/lib/words";
 
-// Affichage lisible des valeurs journalisées (modifications, saisies, suppressions),
-// partagé par la page d'audit et le récapitulatif de la journée.
+// Ce qui a été écrit, changé ou supprimé, avec les mots des écrans. Les numéros
+// internes du système ne disent rien à personne : ils ne se montrent pas.
 export type AuditChange = { champ: string; avant: unknown; apres: unknown };
 
 const FIELD_LABELS: Record<string, string> = {
-  nom: "Nom", prenom: "Prénom", telephone: "Téléphone", quartier: "Quartier", email: "Email", role: "Rôle",
-  dateNaissance: "Date de naissance", lieuNaissance: "Lieu de naissance", tuteurNom: "Nom du tuteur", tuteurPrenom: "Prénom du tuteur", tuteurTelephone: "Téléphone du tuteur",
-  statut: "Statut", statutRelance: "Statut de relance", filiere: "Filière", filiereSouhaitee: "Filière souhaitée", filiereSecondaireSouhaitee: "Filière secondaire",
-  niveau: "Niveau", niveauDemande: "Niveau demandé", anneeScolaire: "Année scolaire", ecoleOrigine: "École d'origine", viaBourse: "Via une bourse",
-  dateEntretien: "Date d'entretien", equipeEntretien: "Équipe d'entretien", dateDecision: "Date de décision", typeBourseId: "Type de bourse",
-  demandeBourseId: "Demande de bourse", inscriptionId: "Inscription", personneId: "Personne", elementDossierId: "Obligation", echeanceId: "Échéance",
-  montant: "Montant", montantAttendu: "Montant attendu", typePaiement: "Type de paiement", fraisInscription: "Frais d'inscription", tauxReduction: "Taux de réduction",
-  intention: "Intention", sourceConnaissance: "A connu l'IPAIM par", commentaire: "Commentaire", dateProchaineRelance: "Prochaine relance", motif: "Motif", permissions: "Permissions", poleId: "Pôle", posteId: "Poste",
-  motDePasse: "Mot de passe", ancienMotDePasse: "Ancien mot de passe", nouveauMotDePasse: "Nouveau mot de passe", obligatoire: "Obligatoire",
-  categorie: "Catégorie", contexte: "Contexte", niveauApplicable: "Niveau applicable", diplome: "Diplôme", fonction: "Fonction", remarques: "Remarques",
-  libelle: "Libellé", ordre: "Ordre", dateEcheance: "Date d'échéance", preparation: "Préparation du dossier", nouvellePersonne: "Nouvelle personne",
-  dateDepot: "Date de dépôt", dateInscription: "Date d'inscription", dateEnregistrement: "Date d'enregistrement", dateFourniture: "Date de fourniture",
-  creeParId: "Créé par", elementRequisId: "Élément requis", statuses: "Statut des pièces", elementId: "Obligation", confirmerDemandeEnCours: "Demande non décidée confirmée",
+  absents: "Absents", adresse: "Adresse", anneeScolaire: "Année scolaire", annee: "Année", approuve: "Accepté", autres: "Banque et mobile money", bareme: "Noté sur", caisse: "Caisse", capacite: "Places",
+  categorie: "Catégorie", coefficient: "Coefficient", commentaire: "Commentaire", contenu: "Ce qui a été fait", credits: "Crédits", date: "Date", dateDebut: "Début", dateDecision: "Date de la décision",
+  dateDepot: "Date de la demande", dateEmbauche: "Date d'embauche", dateEntretien: "Date de l'entretien", dateFacture: "Date de la facture", dateFin: "Fin", dateInscription: "Date d'inscription", dateNaissance: "Date de naissance",
+  datePaiement: "Date du paiement", dateProchaineRelance: "À rappeler le", dateReception: "Date de livraison", dateSortie: "Date de départ", diplome: "Diplôme", dureeMinutes: "Durée (minutes)", ecoleOrigine: "École d'origine", email: "Adresse e-mail",
+  equipeEntretien: "Équipe de l'entretien", filiere: "Filière", filiereSecondaireSouhaitee: "Deuxième filière", filiereSouhaitee: "Filière demandée", fonction: "Métier", heureArrivee: "Heure d'arrivée", heureDebut: "Heure de début",
+  heureDepart: "Heure de départ", heureFin: "Heure de fin", intention: "Intention", joursCongeAnnuel: "Jours de congé par an", joursOuvresMois: "Jours de travail par mois", justifiee: "Excusée", justification: "Pourquoi", libelle: "Nom",
+  lieuNaissance: "Lieu de naissance", livraisonRequise: "Il faut une livraison", mode: "Payé en", modePaiement: "Payé en", mois: "Mois", montant: "Montant", montantAttendu: "Montant à payer", montantFacture: "Montant de la facture", motif: "Raison",
+  moyenneValidation: "Moyenne pour réussir", niveau: "Niveau", niveauDemande: "Niveau demandé", nom: "Nom", noteEliminatoire: "Note éliminatoire", numeroBonLivraison: "Bon de livraison", numeroCnss: "Numéro CNSS", numeroFacture: "Numéro de facture",
+  objet: "Objet", observations: "Remarques", permissions: "Droits", poidsControleContinu: "Part des devoirs (%)", prenom: "Prénom", president: "Président du jury", quartier: "Quartier", reference: "Référence", remarques: "Remarques",
+  role: "Compte", salaireBase: "Salaire de base", semestre: "Semestre", service: "Service", seuilAbsences: "Absences avant alerte", sexe: "Sexe", sourceConnaissance: "A connu l'école par", statut: "État", statutRelance: "Suivi", tauxHoraire: "Prix de l'heure",
+  tauxReduction: "Réduction (%)", telephone: "Téléphone", titre: "Titre", toleranceRetard: "Retard permis (minutes)", tuteurNom: "Nom du parent", tuteurPrenom: "Prénom du parent", tuteurTelephone: "Téléphone du parent", type: "Sorte",
+  typePaiement: "Pour", valeur: "Valeur", viaBourse: "Avec une bourse", ville: "Ville", volumeHoraire: "Heures de cours", message: "Message", texte: "Texte", fournisseur: "Fournisseur", nouvellePersonne: "Personne", personne: "Personne",
+  actif: "En service", aLaUne: "À la une", blocageImpayes: "Bulletin retenu si l'étudiant doit de l'argent", anonymatObligatoire: "Examens sans nom", boutonLibelle: "Texte du bouton", boutonLien: "Adresse du bouton",
+  budgetBloquant: "Refuser ce qui dépasse le budget", categories: "Pour qui", classe: "Classe", cloture: "Année terminée", compensationAnnuelle: "Les deux semestres se compensent",
+  compensationSemestre: "Les matières se compensent", compteNumero: "Compte", conforme: "Livraison conforme", contacte: "Déjà appelé", contexte: "Demandé à", coordonneesPaiement: "Compte ou numéro du fournisseur",
+  creditsPassage: "Crédits pour passer", cycle: "Diplôme préparé", dateEcheance: "À payer avant le", dateEffet: "À partir du", dateLimite: "À payer avant le", datePublication: "Publié le", decision: "Décision",
+  description: "Description", dureeJours: "Durée (jours)", echeances: "Mois à payer", ecole: "École", elements: "Pièces", epinglee: "Gardée en haut", expireLe: "Jusqu'au", finSemestre1: "Fin du premier semestre",
+  fraisInscription: "Frais d'inscription", groupe: "Groupe", identifiantFiscal: "Numéro fiscal", importance: "Importance", jour: "Jour", journal: "Où", jours: "Jours", lien: "Adresse", lienLibelle: "Texte du lien",
+  lignes: "Lignes", matricule: "Matricule", membres: "Membres du jury", modeScolarite: "Scolarité", moyenneMinimale: "Moyenne à garder", niveauApplicable: "Pour quel niveau", niveauFinal: "Dernière année du diplôme",
+  nombre: "Nombre", notes: "Notes", numero: "Numéro", obligatoire: "Obligatoire", observation: "Remarque", ordre: "Rang", payer: "À payer", periode: "Période", periodicitePaie: "Payé", plafond: "Jusqu'à", presents: "Présents",
+  publieeLe: "Publiée le", question: "Question", rang: "Rang", reponse: "Réponse", reductionSurInscription: "Réduction sur l'inscription", resume: "Résumé", retards: "En retard", separationPaiement: "Qui accepte ne paie pas",
+  serie: "Série", session: "Session", seuilDoubleValidation: "Deuxième accord à partir de", site: "Site", source: "D'où", superieur: "Responsable", surtitre: "Petit titre", surveillant: "Surveillant",
+  tarifMinutes: "Pour combien de minutes", tarifMontant: "Prix", tarifs: "Prix", taux: "Taux (%)", troncCommun: "Tronc commun", unites: "Unités", verificationMoyenne: "Moyenne vérifiée", contrat: "Contrat",
+  objectifs: "Objectifs", competences: "Compétences", poste: "Fiche de poste",
 };
-
-const PAYMENT_LABELS: Record<string, string> = { FRAIS_DEPOT: "Frais de dépôt", FRAIS_INSCRIPTION: "Frais d'inscription", REMBOURSEMENT: "Remboursement", REPORT: "Report de trop-perçu", ANNULATION: "Annulation d'un encaissement", ECHEANCE_BOURSE: "Échéance de bourse", MENSUALITE: "Scolarité mensuelle", FRAIS_ANNEXE: "Frais annexe" };
+const VALUE_LABELS: Record<string, string> = {
+  ...PAYMENT_MODE_LABELS,
+  FRAIS_DEPOT: "Frais de dépôt", FRAIS_INSCRIPTION: "Frais d'inscription", ECHEANCE_BOURSE: "Scolarité", MENSUALITE: "Scolarité", FRAIS_ANNEXE: "Autre frais", REMBOURSEMENT: "Argent rendu", REPORT: "Argent gardé pour un autre frais", ANNULATION: "Paiement annulé",
+  PREMIERE_ANNEE: "1re année", DEUXIEME_ANNEE: "2e année", DEUXIEME_ANNEE_PLUS: "2e année et plus", F: "Femme", M: "Homme", admin: "Administrateur", employe: "Collègue",
+  COURS: "Cours", DEVOIR: "Devoir", EXAMEN: "Examen", RATTRAPAGE: "Rattrapage", TP: "Travaux pratiques", TD: "Travaux dirigés", ACTIF: "Actif", SORTI: "Parti", FOURNI: "Reçue", MANQUANT: "Manquante", ATTENDU: "Attendue", SUBSTITUE: "Remplacée",
+};
+const MONEY = /^(montant|salaire|taux[A-Z]|tarifMontant|seuilDouble|plafond|prix|caisse$|autres$|frais[A-Z])/;
+// Clés techniques : identifiants, horodatages internes, mots de passe.
+const HIDDEN = /(Id|Ids)$|^(id|code|jeton|modifieLe|creeLe|createdAt|updatedAt|motDePasse|password|ancienMotDePasse|nouveauMotDePasse|horsCreneau|coursLies|terminer|permissions|statuses|preparation)$/;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const fieldLabel = (key: string) =>
-  FIELD_LABELS[key] ?? key.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (letter) => letter.toUpperCase());
+  FIELD_LABELS[key] ?? key.replace(/([a-z])([A-Z])/g, (_, before: string, after: string) => `${before} ${after.toLowerCase()}`).replace(/^./, (letter) => letter.toUpperCase());
 
-export const auditDateTime = (value: string) =>
-  new Date(value).toLocaleString("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+export const auditDateTime = (value: string) => momentText(value, { day: "numeric", month: "long", year: "numeric" });
 
-export function displayValue(value: unknown): string {
-  if (value === null || value === undefined || value === "") return "—";
-  if (typeof value === "boolean") return value ? "Oui" : "Non";
-  if (typeof value === "string" && (statusLabels[value] || PAYMENT_LABELS[value])) return statusLabels[value] ?? PAYMENT_LABELS[value];
-  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(value)) return auditDateTime(value);
-  if (Array.isArray(value)) return value.length ? value.map(displayValue).join(", ") : "—";
-  if (typeof value === "object") return JSON.stringify(value);
-  return String(value);
+const empty = (value: unknown) => value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length);
+
+/** Une valeur en clair, ou rien quand elle ne parle qu'au système. */
+export function displayValue(value: unknown, key = ""): string | null {
+  if (HIDDEN.test(key)) return null;
+  if (empty(value)) return "rien";
+  if (typeof value === "boolean") return value ? "oui" : "non";
+  if (Array.isArray(value)) {
+    if (value.some((item) => item && typeof item === "object")) return value.length > 1 ? `${value.length} lignes` : "1 ligne";
+    const words = value.flatMap((item) => displayValue(item) ?? []);
+    return words.length ? words.join(", ") : null;
+  }
+  if (typeof value === "object") return null;
+  const text = String(value);
+  if (UUID.test(text)) return null;
+  if (MONEY.test(key) && Number.isFinite(Number(text))) return formatMoney(text);
+  if (/^\d{4}-\d{2}-\d{2}T00:00:00(\.0+)?Z$/.test(text) || /^\d{4}-\d{2}-\d{2}$/.test(text)) return new Date(`${text.slice(0, 10)}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(text)) return auditDateTime(text);
+  return statusLabels[text] ?? VALUE_LABELS[text] ?? text;
 }
 
-// Aplatit un objet imbriqué en lignes « Libellé › Sous-libellé : valeur ».
-export function flattenValues(value: unknown, prefix = ""): Array<[string, string]> {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return prefix ? [[prefix, displayValue(value)]] : [];
-  return Object.entries(value as Record<string, unknown>).flatMap(([key, item]) => {
-    const label = prefix ? `${prefix} › ${fieldLabel(key)}` : fieldLabel(key);
-    return item && typeof item === "object" && !Array.isArray(item) ? flattenValues(item, label) : [[label, displayValue(item)] as [string, string]];
+/** Les valeurs d'un objet, l'une sous l'autre, sans celles qui sont vides ou techniques. */
+export function flattenValues(value: unknown): Array<[string, string]> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return [];
+  const lines = Object.entries(value as Record<string, unknown>).flatMap(([key, item]): Array<[string, string]> => {
+    if (HIDDEN.test(key) || empty(item)) return [];
+    if (typeof item === "object" && !Array.isArray(item)) return flattenValues(item);
+    const text = displayValue(item, key);
+    return text === null ? [] : [[fieldLabel(key), text]];
+  });
+  return [...new Map(lines.map((line) => [line.join("|"), line])).values()];
+}
+
+/** Les changements qui se lisent : « Niveau : L1, maintenant L2 ». */
+export function readableChanges(changes: AuditChange[]): Array<{ label: string; before: string; after: string }> {
+  return changes.flatMap(({ champ, avant, apres }) => {
+    const [before, after] = [displayValue(avant, champ), displayValue(apres, champ)];
+    return before === null || after === null || before === after ? [] : [{ label: fieldLabel(champ), before, after }];
   });
 }
 
-export const summarizeChanges = (changes: AuditChange[], max = 2) =>
-  changes.slice(0, max).map((change) => `${fieldLabel(change.champ)} : ${displayValue(change.avant)} → ${displayValue(change.apres)}`).join(" · ") +
-  (changes.length > max ? ` · +${changes.length - max}` : "");
-
 export function ChangesTable({ changes }: { changes: AuditChange[] }) {
-  if (!changes.length) return null;
+  const lines = readableChanges(changes);
+  if (!lines.length) return null;
   return (
-    <section>
-      <h4>Valeurs modifiées</h4>
-      <table className="audit-diff">
-        <thead><tr><th>Champ</th><th>Avant</th><th>Après</th></tr></thead>
-        <tbody>{changes.map((change) => <tr key={change.champ}><td>{fieldLabel(change.champ)}</td><td className="audit-before">{displayValue(change.avant)}</td><td className="audit-after">{displayValue(change.apres)}</td></tr>)}</tbody>
-      </table>
+    <section className="sheet-part">
+      <h2>Ce qui a changé</h2>
+      <div className="table-wrap">
+        <table className="plain-table">
+          <thead><tr><th>Quoi</th><th>Avant</th><th>Maintenant</th></tr></thead>
+          <tbody>{lines.map((line) => <tr key={line.label}><td>{line.label}</td><td>{line.before}</td><td><strong>{line.after}</strong></td></tr>)}</tbody>
+        </table>
+      </div>
     </section>
   );
 }
@@ -68,9 +108,9 @@ export function ValuesList({ title, values }: { title: string; values: unknown }
   const rows = flattenValues(values);
   if (!rows.length) return null;
   return (
-    <section>
-      <h4>{title}</h4>
-      <dl className="audit-values">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+    <section className="sheet-part">
+      <h2>{title}</h2>
+      <dl className="facts">{rows.map(([label, value]) => <div key={`${label}|${value}`}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     </section>
   );
 }

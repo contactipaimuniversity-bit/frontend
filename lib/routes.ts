@@ -1,18 +1,18 @@
+import { afterStep, leaveScreen } from "@/lib/phone-back";
 import { ViewName } from "@/lib/types";
 
 export type DossierRoute = { type: "demande-bourse" | "inscription"; id: string };
-export type SettingsSection = "mise-en-route" | "apparence" | "postes" | "utilisateurs";
-export type HelpedView = Exclude<ViewName, "Aide de la page" | "Manuel d'utilisation" | "Espace">;
-export const MANUAL_SECTIONS = ["pilotage", "admissions", "academique", "finances", "ressources-humaines", "administration"] as const;
-export type ManualSection = (typeof MANUAL_SECTIONS)[number];
+export type SettingsSection = "postes" | "utilisateurs";
+export type HelpedView = Exclude<ViewName, "Manuel d'utilisation">;
 export type ClassSection = "etudiants" | "cours" | "assiduite";
-export type AppRoute = { view: ViewName; dossier: DossierRoute | null; auditUserId: string | null; settingsSection?: SettingsSection | null; helpFor?: HelpedView | null; classId?: string | null; classSection?: ClassSection | null; manualSection?: ManualSection | null; spaceSection?: ManualSection | null; personId?: string | null; studentId?: string | null; gradeCourseId?: string | null; gradeEvaluationId?: string | null };
+export type AppRoute = { view: ViewName; dossier: DossierRoute | null; auditUserId: string | null; settingsSection?: SettingsSection | null; classId?: string | null; classSection?: ClassSection | null; personId?: string | null; employeeId?: string | null; evaluatedId?: string | null; studentId?: string | null; newStudent?: boolean; newApplication?: boolean; gradeCourseId?: string | null; resultsClassId?: string | null; gradeEvaluationId?: string | null };
 
 // Chaque écran a son adresse : actualiser, revenir en arrière et partager un
 // lien vers un dossier fonctionnent comme dans n'importe quel site.
-const VIEW_PATHS: Record<Exclude<ViewName, "Fiche dossier" | "Aide de la page" | "Manuel d'utilisation" | "Espace">, string> = {
+const VIEW_PATHS: Record<Exclude<ViewName, "Fiche dossier">, string> = {
   "Vue d'ensemble": "/",
   "Demandes de bourse": "/demandes",
+  Étudiants: "/academique/etudiants",
   Inscriptions: "/inscriptions",
   Certificats: "/certificats",
   Paiements: "/paiements",
@@ -57,43 +57,28 @@ const VIEW_PATHS: Record<Exclude<ViewName, "Fiche dossier" | "Aide de la page" |
   Paramètres: "/parametres",
   "À propos du SGI": "/a-propos",
   "Résumé de la journée": "/journee",
-  "Suppression des dossiers": "/aide/suppression",
+  "Manuel d'utilisation": "/guide",
 };
 
 const PATH_VIEWS = new Map([
   ...Object.entries(VIEW_PATHS).map(([view, path]) => [path, view as ViewName] as const),
-  // Ancienne adresse de la page, gardée pour les liens déjà partagés.
+  // Anciennes adresses, gardées pour les liens déjà partagés.
   ["/depenses", "États de besoin"] as const,
+  ["/inscriptions", "Étudiants"] as const,
 ]);
 
 export function pathForView(view: ViewName): string {
-  return view === "Fiche dossier" ? "/demandes" : view === "Aide de la page" ? "/" : view === "Manuel d'utilisation" ? pathForManual("finances") : view === "Espace" ? pathForSpace("pilotage") : VIEW_PATHS[view];
+  return view === "Fiche dossier" ? "/demandes" : VIEW_PATHS[view];
 }
 
-// L'espace d'une section du menu : ses écrans présentés en cartes (/espace/finances...).
-export function pathForSpace(section: ManualSection): string {
-  return `/espace/${section}`;
-}
-
-// Le manuel d'utilisation d'une section du menu : /manuel/finances, /manuel/admissions...
-export function pathForManual(section: ManualSection): string {
-  return `/manuel/${section}`;
-}
-
-// L'aide d'un écran vit sous /aide/pages, suivie de l'adresse de cet écran.
-const HELP_PREFIX = "/aide/pages";
-const HELP_SLUGS: Partial<Record<HelpedView, string>> = { "Vue d'ensemble": "/accueil", "Fiche dossier": "/fiche-dossier" };
-
-export function pathForHelp(view: HelpedView, returnPath?: string | null): string {
-  const slug = HELP_SLUGS[view] ?? VIEW_PATHS[view as keyof typeof VIEW_PATHS];
-  return `${HELP_PREFIX}${slug}${returnPath ? `?retour=${encodeURIComponent(returnPath)}` : ""}`;
-}
-
-// Adresse de l'écran d'où l'aide a été ouverte (une fiche de dossier, par exemple).
-export function helpReturnPath(view: HelpedView): string {
-  const origin = typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("retour");
-  return origin && /^\/(?!\/)/.test(origin) ? origin : pathForView(view);
-}
+// Les anciennes pages de cartes : un lien gardé mène au premier écran du même sujet.
+const OLD_SPACES: Record<string, ViewName> = {
+  admissions: "Demandes de bourse",
+  academique: "Évaluations et notes",
+  finances: "Paiements",
+  "ressources-humaines": "Personnel",
+  administration: "Paramètres",
+};
 
 export function pathForDossier(dossier: DossierRoute): string {
   return `/${dossier.type === "demande-bourse" ? "demandes" : "inscriptions"}/${encodeURIComponent(dossier.id)}`;
@@ -101,6 +86,7 @@ export function pathForDossier(dossier: DossierRoute): string {
 
 export function parsePath(pathname: string | null): AppRoute {
   const path = (pathname ?? "/").replace(/\/+$/, "") || "/";
+  if (path === NEW_APPLICATION_PATH) return { view: "Demandes de bourse", dossier: null, auditUserId: null, newApplication: true };
   const dossier = path.match(/^\/(demandes|inscriptions)\/([^/]+)$/);
   if (dossier) {
     return {
@@ -112,17 +98,16 @@ export function parsePath(pathname: string | null): AppRoute {
       auditUserId: null,
     };
   }
+  // L'aide s'ouvre maintenant sur l'écran lui-même : une ancienne adresse d'aide mène à l'écran concerné.
   const help = path.match(/^\/aide\/pages(\/.+)$/);
-  if (help) {
-    const helpFor = (Object.entries(HELP_SLUGS).find(([, slug]) => slug === help[1])?.[0] ?? PATH_VIEWS.get(help[1])) as HelpedView | undefined;
-    if (helpFor) return { view: "Aide de la page", dossier: null, auditUserId: null, helpFor };
-  }
-  const manual = path.match(/^\/manuel\/([^/]+)$/);
-  if (manual && (MANUAL_SECTIONS as readonly string[]).includes(manual[1])) return { view: "Manuel d'utilisation", dossier: null, auditUserId: null, manualSection: manual[1] as ManualSection };
+  if (help) return { view: PATH_VIEWS.get(help[1]) ?? "Vue d'ensemble", dossier: null, auditUserId: null };
+  if (path.startsWith("/manuel/")) return { view: "Manuel d'utilisation", dossier: null, auditUserId: null };
   const space = path.match(/^\/espace\/([^/]+)$/);
-  if (space && (MANUAL_SECTIONS as readonly string[]).includes(space[1])) return { view: "Espace", dossier: null, auditUserId: null, spaceSection: space[1] as ManualSection };
+  if (space) return { view: OLD_SPACES[space[1]] ?? "Vue d'ensemble", dossier: null, auditUserId: null };
   // Chaque rubrique des paramètres a sa propre page.
-  const settings = path.match(/^\/parametres\/(mise-en-route|apparence|postes|utilisateurs)$/);
+  if (path === "/parametres/apparence") return { view: "Profil", dossier: null, auditUserId: null };
+  if (path === "/parametres/mise-en-route") return { view: "Paramètres", dossier: null, auditUserId: null };
+  const settings = path.match(/^\/parametres\/(postes|utilisateurs)$/);
   if (settings) return { view: "Paramètres", dossier: null, auditUserId: null, settingsSection: settings[1] as SettingsSection };
   // Page dédiée au profil d'activité d'un utilisateur dans l'audit.
   const auditUser = path.match(/^\/audit\/utilisateurs\/([^/]+)$/);
@@ -133,17 +118,31 @@ export function parsePath(pathname: string | null): AppRoute {
   // Fiche unique d'une personne : identité, dossiers, paiements et scolarité.
   const person = path.match(/^\/personnes\/([^/]+)$/);
   if (person) return { view: "Personnes", dossier: null, auditUserId: null, personId: decodeURIComponent(person[1]) };
-  // Parcours complet d'un étudiant, toutes années confondues.
+  // Ajouter un étudiant, puis la fiche de chacun : tout ce qui le concerne, au même endroit.
+  if (path === NEW_STUDENT_PATH) return { view: "Étudiants", dossier: null, auditUserId: null, newStudent: true };
   const student = path.match(/^\/academique\/etudiants\/([^/]+)$/);
-  if (student) return { view: "Classes et étudiants", dossier: null, auditUserId: null, studentId: decodeURIComponent(student[1]) };
+  if (student) return { view: "Étudiants", dossier: null, auditUserId: null, studentId: decodeURIComponent(student[1]) };
+  // Une personne à évaluer : ses notes, ses missions et ses questions.
+  const evaluated = path.match(/^\/evaluation-personnel\/([^/]+)$/);
+  if (evaluated) return { view: "Évaluation du personnel", dossier: null, auditUserId: null, evaluatedId: decodeURIComponent(evaluated[1]) };
+  // La fiche d'un employé.
+  const employee = path.match(/^\/personnel\/employes\/([^/]+)$/);
+  if (employee) return { view: "Personnel", dossier: null, auditUserId: null, employeeId: decodeURIComponent(employee[1]) };
   // Notes d'une matière, puis d'une de ses évaluations.
   const grades = path.match(/^\/academique\/notes\/cours\/([^/]+)(?:\/evaluations\/([^/]+))?$/);
   if (grades) return { view: "Évaluations et notes", dossier: null, auditUserId: null, gradeCourseId: decodeURIComponent(grades[1]), gradeEvaluationId: grades[2] ? decodeURIComponent(grades[2]) : null };
+  const results = path.match(/^\/academique\/deliberations\/([^/]+)$/);
+  if (results) return { view: "Délibérations", dossier: null, auditUserId: null, resultsClassId: decodeURIComponent(results[1]) };
   return { view: PATH_VIEWS.get(path) ?? "Vue d'ensemble", dossier: null, auditUserId: null };
 }
 
 export function pathForGrades(courseId: string, evaluationId?: string | null): string {
   return `/academique/notes/cours/${encodeURIComponent(courseId)}${evaluationId ? `/evaluations/${encodeURIComponent(evaluationId)}` : ""}`;
+}
+
+/** Les résultats d'une classe : semestre 1, semestre 2, ou 0 pour l'année entière. */
+export function pathForResults(classId: string, period: number): string {
+  return `/academique/deliberations/${encodeURIComponent(classId)}?semestre=${period}`;
 }
 
 export function pathForClass(classId: string, section?: ClassSection | null): string {
@@ -154,11 +153,23 @@ export function pathForPerson(personId: string): string {
   return `/personnes/${encodeURIComponent(personId)}`;
 }
 
+export function pathForEmployee(id: string): string {
+  return `/personnel/employes/${encodeURIComponent(id)}`;
+}
+
+/** L'évaluation d'un employé ; sans précision, la plus récente. */
+export function pathForEvaluation(employeeId: string, evaluationId?: string): string {
+  return `/evaluation-personnel/${encodeURIComponent(employeeId)}${evaluationId ? `?evaluation=${encodeURIComponent(evaluationId)}` : ""}`;
+}
+
 /** Paramètre de l'adresse affichée (?employe=..., ?q=...), lu à l'ouverture d'un écran. */
 export function queryParam(name: string): string | null {
   if (typeof window === "undefined") return null;
   return new URLSearchParams(window.location.search).get(name);
 }
+
+export const NEW_STUDENT_PATH = "/academique/etudiants/nouveau";
+export const NEW_APPLICATION_PATH = "/demandes/nouvelle";
 
 export function pathForStudent(personId: string): string {
   return `/academique/etudiants/${encodeURIComponent(personId)}`;
@@ -166,16 +177,56 @@ export function pathForStudent(personId: string): string {
 
 export const LOCATION_EVENT = "ipaim-location";
 
+// Où l'on en était sur chaque écran quitté : « Précédent » y ramène au même endroit.
+const positions = new Map<string, number>();
+const scroller = () => document.querySelector(".content-area");
+export function restorePosition() {
+  const top = positions.get(window.location.pathname + window.location.search) ?? 0;
+  // La liste se redessine d'abord : on attend l'image suivante.
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    scroller()?.scrollTo({ top });
+    window.scrollTo({ top });
+  }));
+}
+
+/** L'écran de l'application d'où l'on vient ; rien quand on arrive par un lien ou une adresse tapée. */
+export const cameFrom = (): string | null => (typeof window === "undefined" ? null : (window.history.state as { from?: string } | null)?.from ?? null);
+
+/** Change l'adresse sans ajouter d'étape au bouton « Retour » : un onglet dans une fiche, un filtre. */
+export function replaceAddress(path: string) {
+  if (afterStep(() => replaceAddress(path))) return;
+  window.history.replaceState({ from: cameFrom() }, "", path);
+  window.dispatchEvent(new Event(LOCATION_EVENT));
+}
+
+/** L'écran où ramène « Retour » : celui d'où l'on vient. Une saisie terminée, elle, ne se rouvre pas. */
+export function origin(): string | null {
+  const from = cameFrom();
+  const path = from?.split("?")[0];
+  return path === NEW_STUDENT_PATH || path === NEW_APPLICATION_PATH ? null : from;
+}
+
+/** Quitter une fiche : vers l'écran d'où l'on vient, retrouvé où on l'avait laissé, sinon vers sa liste. */
+export function goBack(to: string) {
+  if (afterStep(() => goBack(to))) return;
+  if (origin()) return leaveScreen();
+  // On remonte sans ajouter d'étape : « Retour » ne ramènerait pas à la fiche qu'on quitte.
+  window.history.replaceState({ from: null }, "", to);
+  window.dispatchEvent(new Event(LOCATION_EVENT));
+}
+
 export function navigateTo(path: string) {
-  if (typeof window === "undefined") return;
-  if (window.location.pathname + window.location.search !== path) {
-    window.history.pushState(null, "", path);
+  if (typeof window === "undefined" || afterStep(() => navigateTo(path))) return;
+  const here = window.location.pathname + window.location.search;
+  if (here !== path) {
+    positions.set(here, Math.max(scroller()?.scrollTop ?? 0, window.scrollY));
+    window.history.pushState({ from: here }, "", path);
     // Prévient les pages qui lisent l'adresse (rubrique ouverte, fiche à afficher...).
     window.dispatchEvent(new Event(LOCATION_EVENT));
   }
   window.scrollTo({ top: 0 });
   // Sur ordinateur, c'est le cadre du contenu qui défile.
-  document.querySelector(".content-area")?.scrollTo({ top: 0 });
+  scroller()?.scrollTo({ top: 0 });
 }
 
 export function pathForAuditUser(userId: string): string {

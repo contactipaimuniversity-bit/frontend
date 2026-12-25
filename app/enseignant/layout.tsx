@@ -2,12 +2,12 @@ import type { Metadata, Viewport } from "next";
 import "../etudiant/etudiant.css";
 import "./enseignant.css";
 
-// Application des enseignants : installable, séparée de l'espace de gestion.
+// L'espace du professeur : installable sur son téléphone.
 export const metadata: Metadata = {
-  title: "IPAIM Enseignant",
-  description: "Cours du jour et appel par scan des cartes d'étudiant.",
+  title: "IPAIM Professeur",
+  description: "Vos cours du jour et l'appel.",
   manifest: "/enseignant.webmanifest",
-  applicationName: "IPAIM Enseignant",
+  applicationName: "IPAIM Professeur",
   appleWebApp: { capable: true, title: "IPAIM Prof", statusBarStyle: "default" },
   icons: {
     icon: [{ url: "/etudiant/icon-192.png", sizes: "192x192", type: "image/png" }],

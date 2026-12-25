@@ -144,28 +144,6 @@ export function installGuide(): InstallGuide {
   return "desktop";
 }
 
-// Une seule grande fenêtre à la fois : celle des notifications attend que
-// celle de l'installation soit fermée.
-const MODAL_EVENT = "ipaim-etudiant-install-modal";
-let installModalOpen = false;
-
-export function setInstallModalOpen(open: boolean) {
-  if (installModalOpen === open) return;
-  installModalOpen = open;
-  window.dispatchEvent(new Event(MODAL_EVENT));
-}
-
-export function useInstallModalOpen() {
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const refresh = () => setOpen(installModalOpen);
-    refresh();
-    window.addEventListener(MODAL_EVENT, refresh);
-    return () => window.removeEventListener(MODAL_EVENT, refresh);
-  }, []);
-  return open;
-}
-
 /** L'application est-elle ouverte depuis l'écran d'accueil (installée) ? */
 export function isStandalone() {
   if (typeof window === "undefined") return true;

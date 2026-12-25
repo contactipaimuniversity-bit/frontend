@@ -1,8 +1,10 @@
 import { cityOf } from "@/lib/cities";
 import { generatedByLine } from "@/lib/session";
 import { printStarted, savePdf } from "@/lib/print-progress";
+import { dayText, localDay } from "@/lib/periods";
 import { formatDate, formatMoney, paymentModeLabel, pdfSafe, statusLabels } from "@/lib/types";
 import { LOGO_DATA_URL } from "@/lib/brand-logo-data";
+import { phoneText } from "@/lib/words";
 
 // Documents officiels en PDF : bulletins de notes, procès-verbaux de délibération, bulletins de paie.
 
@@ -20,10 +22,22 @@ export const DECISION_LABELS: Record<string, string> = {
 
 const note = (value: number | string | null | undefined) => (value === null || value === undefined ? "-" : Number(value).toFixed(2).replace(".", ","));
 
+/** À charger avant de créer des codes ou des cartes : sans internet, rien n'est créé qu'on ne pourrait pas imprimer. */
+export const loadPdfTools = () => Promise.all([import("jspdf"), import("qrcode")]);
+
 export async function createPdf(landscape = false): Promise<Pdf> {
   printStarted();
   const { jsPDF } = await import("jspdf");
   return new jsPDF({ orientation: landscape ? "landscape" : "portrait", unit: "mm", format: "a4" });
+}
+
+/** Un texte trop long pour sa place se termine par « … » plutôt que d'être coupé net. */
+function clipped(pdf: Pdf, value: string, max: number) {
+  const text = pdfSafe(value);
+  if (pdf.getTextWidth(text) <= max) return text;
+  let end = text.length;
+  while (end > 1 && pdf.getTextWidth(`${text.slice(0, end).trimEnd()}…`) > max) end -= 1;
+  return `${text.slice(0, end).trimEnd()}…`;
 }
 
 export function header(pdf: Pdf, title: string, subtitle: string) {
@@ -33,7 +47,7 @@ export function header(pdf: Pdf, title: string, subtitle: string) {
   pdf.setFontSize(12);
   pdf.text(pdfSafe(title), width - 15, 18, { align: "right" });
   pdf.setFont("helvetica", "normal").setFontSize(9).setTextColor(90, 100, 120);
-  pdf.text(pdfSafe(subtitle), width - 15, 24, { align: "right" });
+  pdf.text(pdfSafe(subtitle.charAt(0).toLocaleUpperCase("fr") + subtitle.slice(1)), width - 15, 24, { align: "right" });
   pdf.setDrawColor(200, 148, 27).setLineWidth(0.6).line(15, 28, width - 15, 28);
   pdf.setTextColor(30, 40, 60);
 }
@@ -46,8 +60,8 @@ export function footer(pdf: Pdf) {
   pdf.setTextColor(30, 40, 60);
 }
 
-// Tableau simple : colonnes de largeur fixe, saut de page automatique.
-function table(pdf: Pdf, y: number, columns: Array<{ label: string; width: number; align?: "right" | "center" }>, rows: Array<{ cells: string[]; bold?: boolean; fill?: boolean }>, x = 15) {
+// Tableau simple : colonnes de largeur fixe, un texte long passe à la ligne, saut de page automatique.
+export function table(pdf: Pdf, y: number, columns: Array<{ label: string; width: number; align?: "right" | "center" }>, rows: Array<{ cells: string[]; bold?: boolean; fill?: boolean }>, x = 15) {
   const height = pdf.internal.pageSize.getHeight();
   const total = columns.reduce((sum, column) => sum + column.width, 0);
   const drawHead = () => {
@@ -63,23 +77,26 @@ function table(pdf: Pdf, y: number, columns: Array<{ label: string; width: numbe
   };
   drawHead();
   for (const row of rows) {
-    if (y > height - 22) {
+    const font = () => pdf.setFont("helvetica", row.bold ? "bold" : "normal").setFontSize(8.5);
+    font();
+    const cells = row.cells.map((cell, index) => pdf.splitTextToSize(pdfSafe(cell), columns[index].width - 3) as string[]);
+    const rowHeight = 2.6 + Math.max(1, ...cells.map((lines) => lines.length)) * 3.6;
+    if (y + rowHeight > height - 15.8) {
       footer(pdf);
       pdf.addPage();
       y = 18;
       drawHead();
+      font();
     }
-    if (row.fill) pdf.setFillColor(232, 238, 248).rect(x, y, total, 6.2, "F");
-    pdf.setFont("helvetica", row.bold ? "bold" : "normal").setFontSize(8.5);
+    if (row.fill) pdf.setFillColor(232, 238, 248).rect(x, y, total, rowHeight, "F");
     let left = x;
-    row.cells.forEach((cell, index) => {
+    cells.forEach((lines, index) => {
       const column = columns[index];
-      const text = pdf.splitTextToSize(pdfSafe(cell), column.width - 3)[0] as string;
-      pdf.text(text ?? "", column.align === "right" ? left + column.width - 2 : column.align === "center" ? left + column.width / 2 : left + 2, y + 4.3, { align: column.align ?? "left" });
+      pdf.text(lines, column.align === "right" ? left + column.width - 2 : column.align === "center" ? left + column.width / 2 : left + 2, y + 4.3, { align: column.align ?? "left" });
       left += column.width;
     });
-    pdf.setDrawColor(215, 222, 235).setLineWidth(0.1).line(x, y + 6.2, x + total, y + 6.2);
-    y += 6.2;
+    pdf.setDrawColor(215, 222, 235).setLineWidth(0.1).line(x, y + rowHeight, x + total, y + rowHeight);
+    y += rowHeight;
   }
   return y;
 }
@@ -88,14 +105,17 @@ function table(pdf: Pdf, y: number, columns: Array<{ label: string; width: numbe
 
 export type PdfColumn = { label: string; width: number; align?: "right" | "center" };
 
-// Export d'une liste en PDF paysage : le texte long passe à la ligne au lieu d'être coupé.
+type PdfTable = { title: string; subtitle: string; columns: PdfColumn[]; rows: Array<Array<string | number | null | undefined>>; groupRows?: number[] };
+
+// Une liste sur une ou plusieurs feuilles : le texte long passe à la ligne au lieu d'être coupé.
 // groupRows : lignes d'intitulé (un pôle, une classe…) écrites en gras sur toute la largeur.
-export async function tablePdf(options: { title: string; subtitle: string; columns: PdfColumn[]; rows: Array<Array<string | number | null | undefined>>; fileName: string; groupRows?: number[] }) {
-  const pdf = await createPdf(true);
+function tablePages(pdf: Pdf, options: PdfTable) {
   const height = pdf.internal.pageSize.getHeight();
-  const { columns } = options;
   const x = 15;
-  const total = columns.reduce((sum, column) => sum + column.width, 0);
+  const total = pdf.internal.pageSize.getWidth() - 2 * x;
+  // Le tableau prend toute la largeur de la feuille.
+  const stretch = total / options.columns.reduce((sum, column) => sum + column.width, 0);
+  const columns = options.columns.map((column) => ({ ...column, width: column.width * stretch }));
   const position = (column: PdfColumn, left: number) => (column.align === "right" ? left + column.width - 2 : column.align === "center" ? left + column.width / 2 : left + 2);
   let y = 34;
   const drawHead = () => {
@@ -136,7 +156,7 @@ export async function tablePdf(options: { title: string; subtitle: string; colum
     }
     if (rowIndex % 2) pdf.setFillColor(244, 247, 252).rect(x, y, total, rowHeight, "F");
     // Une ligne de total ressort en gras.
-    pdf.setFont("helvetica", row.some((cell) => /^(TOTAL|SOLDE)/.test(String(cell ?? ""))) ? "bold" : "normal");
+    pdf.setFont("helvetica", row.some((cell) => /^(TOTAL|SOLDE)\b/.test(String(cell ?? ""))) ? "bold" : "normal");
     let left = x;
     cells.forEach((lines, index) => {
       pdf.text(lines, position(columns[index], left), y + 4, { align: columns[index].align ?? "left" });
@@ -147,24 +167,13 @@ export async function tablePdf(options: { title: string; subtitle: string; colum
   });
   if (!options.rows.length) pdf.text("Aucune ligne.", x + 2, y + 6);
   footer(pdf);
-  savePdf(pdf, options.fileName);
 }
 
-// Export d'une liste dont la première ligne porte les intitulés : la largeur des
-// colonnes suit leur contenu, les colonnes de chiffres s'alignent à droite.
-export function listPdf(fileName: string, title: string, subtitle: string, rows: Array<Array<string | number | null | undefined>>) {
-  const [head = [], ...body] = rows;
-  const text = (value: string | number | null | undefined) => String(value ?? "");
-  const weights = head.map((label, index) => Math.min(42, Math.max(7, text(label).length + 1, ...body.map((row) => text(row[index]).length))));
-  const sum = weights.reduce((total, weight) => total + weight, 0) || 1;
-  const numeric = (index: number) => body.length > 0 && body.every((row) => /^-?[\d\s.,]*%?$/.test(text(row[index]).trim()));
-  return tablePdf({
-    title,
-    subtitle,
-    fileName,
-    columns: head.map((label, index) => ({ label: text(label), width: (weights[index] / sum) * 267, ...(numeric(index) ? { align: "right" as const } : {}) })),
-    rows: body,
-  });
+/** Une liste à imprimer. Celle qui tient en largeur sur une feuille debout sort debout : il faut moins de feuilles. */
+export async function tablePdf({ fileName, ...list }: PdfTable & { fileName: string }) {
+  const pdf = await createPdf(list.columns.reduce((sum, column) => sum + column.width, 0) > 180);
+  tablePages(pdf, list);
+  savePdf(pdf, fileName);
 }
 
 // ---------- Liste des boursiers ----------
@@ -179,7 +188,7 @@ export type Scholar = {
 
 export const scholarSituation = (item: Scholar) =>
   item.inscription
-    ? `Inscrit · ${item.inscription.niveau} · ${item.inscription.anneeScolaire}${item.inscription.statut === "ABANDONNEE" ? " · inscription abandonnée" : ""}`
+    ? `Inscrit · ${item.inscription.niveau} · ${item.inscription.anneeScolaire}${item.inscription.statut === "ABANDONNEE" ? " · a quitté l'école" : ""}`
     : "Pas encore inscrit";
 
 // Le même tableau pour le PDF et le Word.
@@ -197,8 +206,8 @@ export const SCHOLAR_COLUMNS: PdfColumn[] = [
 export const scholarCells = (item: Scholar, index: number) => [
   index + 1,
   `${item.personne.nom} ${item.personne.prenom}`,
-  item.personne.telephone || "Non renseigné",
-  item.personne.tuteurTelephone || "-",
+  phoneText(item.personne.telephone) || "Non renseigné",
+  phoneText(item.personne.tuteurTelephone) || "-",
   cityOf(item.personne.ville),
   item.personne.matricule || "-",
   item.typeBourse,
@@ -209,7 +218,7 @@ export const scholarCells = (item: Scholar, index: number) => [
 export function scholarsPdf(rows: Scholar[], title: string, typeName: string) {
   return tablePdf({
     title: title.toUpperCase(),
-    subtitle: `${typeName} · ${rows.length} étudiant(s)`,
+    subtitle: `${typeName} · ${rows.length} ${rows.length > 1 ? "boursiers" : "boursier"}`,
     fileName: `${title.toLowerCase().replace(/\s+/g, "-")}.pdf`,
     columns: SCHOLAR_COLUMNS,
     rows: rows.map(scholarCells),
@@ -265,7 +274,6 @@ export type PendingScholarshipApplication = {
   }>;
 };
 
-export const APPLICATION_FOOTER = "Généré par le Système de Gestion Intégré de l'IPAIM.";
 export const APPLICATION_COLUMNS = [
   { label: "Nom", width: 27 },
   { label: "Prénom", width: 27 },
@@ -284,7 +292,7 @@ export const applicationCells = (item: PendingScholarshipApplication) => [
   item.personne.quartier ?? "-",
   cityOf(item.personne.ville),
   item.filiereSouhaitee,
-  item.personne.telephone ?? "-",
+  phoneText(item.personne.telephone) || "-",
 ];
 
 const LEVELS: Record<string, string> = { PREMIERE_ANNEE: "Première année", DEUXIEME_ANNEE: "Deuxième année" };
@@ -311,11 +319,11 @@ export function applicationLines(item: PendingScholarshipApplication): Array<{ t
     ["Matricule", personne.matricule],
     ["Sexe", personne.sexe],
     ["Date et lieu de naissance", [personne.dateNaissance ? formatDate(personne.dateNaissance) : null, personne.lieuNaissance].filter(Boolean).join(" · ")],
-    ["Téléphone", personne.telephone],
+    ["Téléphone", phoneText(personne.telephone)],
     ["Quartier", personne.quartier],
     ["Ville", cityOf(personne.ville)],
     ["Tuteur", [personne.tuteurNom, personne.tuteurPrenom].filter(Boolean).join(" ")],
-    ["Téléphone du tuteur", personne.tuteurTelephone],
+    ["Téléphone du tuteur", phoneText(personne.tuteurTelephone)],
   ];
   return [
     { text: `${personne.nom} ${personne.prenom}`, bold: true },
@@ -327,85 +335,36 @@ export function applicationLines(item: PendingScholarshipApplication): Array<{ t
   ];
 }
 
-export async function pendingScholarshipApplicationsPdf(
-  rows: PendingScholarshipApplication[],
-  typeName: string,
-) {
+/** Les demandes de bourse à étudier : la liste, puis, pour la commission, une page par candidat. */
+export async function pendingScholarshipApplicationsPdf(rows: PendingScholarshipApplication[], typeName: string, withPages: boolean) {
   const pdf = await createPdf(true);
   const width = pdf.internal.pageSize.getWidth();
   const height = pdf.internal.pageSize.getHeight();
-  const subtitle = `${typeName} · ${rows.length} demande(s)`;
-  const footerText = APPLICATION_FOOTER;
-  const pageFooter = () => {
-    pdf.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(110, 120, 135);
-    pdf.text(pdfSafe(footerText), width / 2, height - 8, { align: "center" });
-    pdf.setTextColor(30, 40, 60);
-  };
-  const columns = APPLICATION_COLUMNS;
-  const tableX = 15;
-  const tableWidth = columns.reduce((total, column) => total + column.width, 0);
-  let y = 36;
-  const drawPageHeader = (title = "DEMANDES DE BOURSE EN ATTENTE") => {
-    header(pdf, title, subtitle);
-    y = 36;
-  };
-  const drawTableHeader = () => {
-    pdf.setFillColor(20, 40, 92).rect(tableX, y, tableWidth, 9, "F");
-    pdf.setFont("helvetica", "bold").setFontSize(7.5).setTextColor(255, 255, 255);
-    let x = tableX;
-    for (const column of columns) {
-      const lines = pdf.splitTextToSize(pdfSafe(column.label), column.width - 4) as string[];
-      pdf.text(lines, x + 2, y + (lines.length > 1 ? 3.5 : 5.5));
-      x += column.width;
-    }
-    pdf.setTextColor(30, 40, 60);
-    y += 9;
-  };
-
-  drawPageHeader();
-  drawTableHeader();
-  rows.forEach((item, index) => {
-    const cells = applicationCells(item).map((text, cellIndex) => (pdf.splitTextToSize(pdfSafe(text), columns[cellIndex].width - 4) as string[]));
-    const rowHeight = Math.max(8, ...cells.map((lines) => lines.length * 3.5 + 2));
-    if (y + rowHeight > height - 16) {
-      if (!rows.length) {
-        pdf.setFont("helvetica", "normal").setFontSize(9).text("Aucune demande en attente.", tableX, y + 8);
-      }
-      pageFooter();
+  const subtitle = `${typeName} · ${rows.length} ${rows.length > 1 ? "demandes" : "demande"}`;
+  tablePages(pdf, { title: "DEMANDES DE BOURSE EN ATTENTE", subtitle, columns: APPLICATION_COLUMNS, rows: rows.map(applicationCells) });
+  for (const [index, item] of (withPages ? rows : []).entries()) {
+    let y = 0;
+    const newPage = () => {
       pdf.addPage();
-      drawPageHeader();
-      drawTableHeader();
-    }
-    if (index % 2 === 1) pdf.setFillColor(244, 247, 252).rect(tableX, y, tableWidth, rowHeight, "F");
-    pdf.setFont("helvetica", "normal").setFontSize(7.5);
-    let x = tableX;
-    cells.forEach((lines, cellIndex) => {
-      pdf.text(lines, x + 2, y + 4);
-      x += columns[cellIndex].width;
-    });
-    pdf.setDrawColor(215, 222, 235).setLineWidth(0.1).line(tableX, y + rowHeight, tableX + tableWidth, y + rowHeight);
-    y += rowHeight;
-  });
-
-  pageFooter();
-  for (const [index, item] of rows.entries()) {
-    pdf.addPage();
-    drawPageHeader(`DOSSIER DU CANDIDAT · ${index + 1}/${rows.length}`);
-    const writeLine = (text: string, bold = false) => {
-      pdf.setFont("helvetica", bold ? "bold" : "normal").setFontSize(bold ? 10 : 8.5);
-      const lines = pdf.splitTextToSize(pdfSafe(text), width - 30) as string[];
-      for (const line of lines) {
-        if (y + 4 > height - 14) {
-          pageFooter();
-          pdf.addPage();
-          drawPageHeader(`DOSSIER DU CANDIDAT · ${index + 1}/${rows.length}`);
-        }
-        pdf.text(line, 15, y);
-        y += 4;
-      }
+      header(pdf, `DOSSIER DU CANDIDAT · ${index + 1}/${rows.length}`, subtitle);
+      y = 36;
     };
-    for (const line of applicationLines(item)) writeLine(line.text, line.bold);
-    pageFooter();
+    newPage();
+    for (const line of applicationLines(item)) {
+      if (line.bold && y > 36) y += 3;
+      const font = () => pdf.setFont("helvetica", line.bold ? "bold" : "normal").setFontSize(line.bold ? 11 : 9.5);
+      font();
+      for (const text of pdf.splitTextToSize(pdfSafe(line.text), width - 30) as string[]) {
+        if (y > height - 16) {
+          footer(pdf);
+          newPage();
+          font();
+        }
+        pdf.text(text, 15, y);
+        y += 5;
+      }
+    }
+    footer(pdf);
   }
   savePdf(pdf, "demandes-bourse-en-attente.pdf");
 }
@@ -442,7 +401,7 @@ function gradeReportPage(pdf: Pdf, report: GradeReport) {
   pdf.text(pdfSafe(`${report.etudiant.nom} ${report.etudiant.prenom}`), 15, 38);
   pdf.setFont("helvetica", "normal").setFontSize(9.5);
   pdf.text(pdfSafe(`Matricule : ${report.etudiant.matricule ?? "-"}`), 15, 44);
-  pdf.text(pdfSafe(`Né(e) le ${report.etudiant.dateNaissance ? formatDate(report.etudiant.dateNaissance) : "-"}${report.etudiant.lieuNaissance ? ` à ${report.etudiant.lieuNaissance}` : ""}`), 15, 49);
+  pdf.text(pdfSafe(bornLine(report.etudiant)), 15, 49);
   pdf.text(pdfSafe(`Filière : ${report.classe.filiere}`), 195, 38, { align: "right" });
   pdf.text(pdfSafe(`Classe : ${report.classe.nom} · ${report.classe.niveau}`), 195, 44, { align: "right" });
   pdf.text(pdfSafe(`Effectif : ${report.classeStats.effectif}`), 195, 49, { align: "right" });
@@ -537,11 +496,14 @@ export const unitOutcome = (unit: TranscriptUnit) =>
             ? "Acquise au rattrapage"
             : "Validée";
 
-const bornLine = (student: Transcript["etudiant"]) =>
-  `Né(e) le ${student.dateNaissance ? formatDate(student.dateNaissance) : "-"}${student.lieuNaissance ? ` à ${student.lieuNaissance}` : ""}`;
+const longDate = (value?: string | null) => (value ? dayText(localDay(value)) : "-");
 
-const longDate = (value?: string | null) =>
-  value ? new Intl.DateTimeFormat("fr-FR", { day: "numeric", month: "long", year: "numeric" }).format(new Date(value)) : "-";
+/** « Né(e) le 1er mars 2004 à Pointe-Noire ». Ce qui n'est pas connu ne s'écrit pas. */
+const bornLine = ({ dateNaissance, lieuNaissance }: Transcript["etudiant"]) =>
+  dateNaissance || lieuNaissance ? `Né(e)${dateNaissance ? ` le ${longDate(dateNaissance)}` : ""}${lieuNaissance ? ` à ${lieuNaissance}` : ""}` : "";
+
+/** La naissance et le matricule, sur une ligne. */
+const identityLine = (student: Transcript["etudiant"]) => [bornLine(student), student.matricule && `Matricule ${student.matricule}`].filter(Boolean).join(" · ");
 
 function transcriptPage(pdf: Pdf, data: Transcript) {
   header(pdf, "RELEVÉ DE NOTES ANNUEL", `Année académique ${data.classe.annee}`);
@@ -698,8 +660,8 @@ export async function anonymitySlipsPdf(table: AnonymityTable, fileName: string)
   const width = (210 - 2 * margin) / columns;
   const height = (297 - 2 * margin) / rows;
   const stub = 32;
-  const clip = (text: string, max: number) => (pdf.splitTextToSize(pdfSafe(text), max)[0] as string) ?? "";
-  const exam = table.date ? `${table.evaluation} · ${formatDate(table.date)}` : table.evaluation;
+  const clip = (text: string, max: number) => clipped(pdf, text, max);
+  const day = table.date ? formatDate(table.date) : "";
   for (const [index, line] of table.lignes.entries()) {
     const slot = index % (columns * rows);
     if (index > 0 && slot === 0) pdf.addPage();
@@ -712,7 +674,7 @@ export async function anonymitySlipsPdf(table: AnonymityTable, fileName: string)
     pdf.setLineDashPattern([], 0);
 
     pdf.setTextColor(110, 120, 135).setFont("helvetica", "normal").setFontSize(5.5);
-    pdf.text("TALON - A GARDER", x + 2.5, y + 5);
+    pdf.text("TALON · À GARDER", x + 2.5, y + 5);
     pdf.setTextColor(30, 40, 60).setFont("helvetica", "bold").setFontSize(8);
     const name = pdf.splitTextToSize(pdfSafe(`${line.nom} ${line.prenom}`), stub - 5) as string[];
     pdf.text(name.slice(0, 3), x + 2.5, y + 11);
@@ -727,7 +689,7 @@ export async function anonymitySlipsPdf(table: AnonymityTable, fileName: string)
     const copy = x + stub;
     const center = copy + (width - stub) / 2;
     pdf.setTextColor(110, 120, 135).setFont("helvetica", "normal").setFontSize(5.5);
-    pdf.text("A COLLER SUR LA COPIE", center, y + 5, { align: "center" });
+    pdf.text("À COLLER SUR LA COPIE", center, y + 5, { align: "center" });
     // QR code dessiné en vecteur : net à l'impression, et un fichier léger même pour 200 fiches.
     const qr = QRCode.create(line.code, { errorCorrectionLevel: "M" }).modules;
     const cell = 20 / qr.size;
@@ -738,8 +700,7 @@ export async function anonymitySlipsPdf(table: AnonymityTable, fileName: string)
     pdf.setTextColor(20, 40, 92).setFont("helvetica", "bold").setFontSize(12);
     pdf.text(line.code, center, y + 33.5, { align: "center" });
     pdf.setTextColor(60, 70, 90).setFont("helvetica", "normal").setFontSize(6);
-    pdf.text(clip(table.matiere, width - stub - 4), center, y + 38.5, { align: "center" });
-    pdf.text(clip(`${table.classe} · ${exam}`, width - stub - 4), center, y + 42, { align: "center" });
+    [table.matiere, table.evaluation, [table.classe, day].filter(Boolean).join(" · ")].forEach((text, line) => pdf.text(clip(text, width - stub - 3), center, y + 37.7 + line * 3.2, { align: "center" }));
     pdf.setTextColor(30, 40, 60);
   }
   savePdf(pdf, fileName);
@@ -1021,7 +982,8 @@ export async function enrollmentCertificatePdf(data: EnrollmentCertificate, file
   const name = pdf.splitTextToSize(pdfSafe(`${data.etudiant.nom.toUpperCase()} ${data.etudiant.prenom}`), width) as string[];
   pdf.text(name, left, y);
   y += name.length * 9 + 3;
-  y = paragraph(`${bornLine(data.etudiant).replace("Né(e)", "né(e)")}, immatriculé(e) sous le numéro ${data.etudiant.matricule ?? "-"},`, y) + 3;
+  const known = [bornLine(data.etudiant).replace("Né(e)", "né(e)"), data.etudiant.matricule && `immatriculé(e) sous le numéro ${data.etudiant.matricule}`].filter(Boolean).join(", ");
+  if (known) y = paragraph(`${known},`, y) + 3;
   y = paragraph(`est régulièrement inscrit(e) dans notre établissement et y poursuit ses études au titre de l'année académique ${data.annee}, dans la formation suivante :`, y) + 5;
 
   // Formation : une ligne par information, l'intitulé à gauche, la valeur à droite.
@@ -1087,7 +1049,7 @@ export async function attestationsPdf(list: Transcript[], fileName: string) {
     pdf.setFont("helvetica", "bold").setFontSize(17);
     y = centered(pdf, `${data.etudiant.nom.toUpperCase()} ${data.etudiant.prenom}`, y, 170, 8) + 2;
     pdf.setFont("helvetica", "normal").setFontSize(11);
-    y = centered(pdf, `${bornLine(data.etudiant)} · Matricule ${data.etudiant.matricule ?? "-"}`, y, 170, 6) + 8;
+    y = centered(pdf, identityLine(data.etudiant), y, 170, 6) + 8;
     pdf.setFontSize(12);
     y = centered(pdf, `a été déclaré(e) admis(e) en ${data.classe.niveau}, filière ${data.classe.filiere}, au titre de l'année académique ${data.classe.annee}, par le jury réuni le ${longDate(data.deliberation.dateCloture)} sous la présidence de ${data.deliberation.president ?? "-"}.`, y, 160, 6.5) + 6;
     if (data.diplomable) y = centered(pdf, `Il (elle) a ainsi satisfait à toutes les conditions d'obtention du diplôme : ${diplomaTitle(data)}.`, y, 160, 6.5) + 6;
@@ -1133,7 +1095,7 @@ export async function diplomasPdf(list: Transcript[], fileName: string) {
     pdf.setFont("times", "bold").setFontSize(26).setTextColor(20, 40, 92);
     y = centered(pdf, `${data.etudiant.nom.toUpperCase()} ${data.etudiant.prenom}`, y, 240, 11) + 1;
     pdf.setFont("times", "normal").setFontSize(13).setTextColor(30, 40, 60);
-    y = centered(pdf, `${bornLine(data.etudiant)} · Matricule ${data.etudiant.matricule ?? "-"}`, y, 230, 6.5) + 3;
+    y = centered(pdf, identityLine(data.etudiant), y, 230, 6.5) + 3;
     pdf.setFont("times", "bold").setFontSize(14);
     centered(pdf, `Mention : ${data.resultat.mention ?? "-"}`, y, 230, 7);
     pdf.setFont("helvetica", "normal").setFontSize(10);
@@ -1173,7 +1135,7 @@ export async function deliberationMinutesPdf(data: MinutesData) {
   y = table(
     pdf,
     y,
-    [{ label: "Rang", width: 12, align: "center" }, { label: "Matricule", width: 28 }, { label: "Nom et prénom", width: 58 }, { label: "Moyenne", width: 18, align: "center" }, { label: "Crédits", width: 18, align: "center" }, { label: "Mention", width: 20 }, { label: "Décision", width: 26 }],
+    [{ label: "Rang", width: 11, align: "center" }, { label: "Matricule", width: 24 }, { label: "Nom et prénom", width: 54 }, { label: "Moyenne", width: 17, align: "center" }, { label: "Crédits", width: 16, align: "center" }, { label: "Mention", width: 22 }, { label: "Décision", width: 36 }],
     data.resultats.map((result) => ({
       cells: [String(result.rang ?? "-"), result.personne.matricule ?? "-", `${result.personne.nom} ${result.personne.prenom}`, note(result.moyenne), `${result.creditsAcquis}/${result.creditsTotal}`, result.mention ?? "-", DECISION_LABELS[result.decision] ?? result.decision],
     })),
@@ -1215,7 +1177,7 @@ export type Payslip = {
 };
 
 const MONTHS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"];
-export const monthLabel = (annee: number, mois: number) => `${MONTHS[mois - 1]} ${annee}`;
+export const monthLabel = (annee: number, mois: number) => `${MONTHS[mois - 1].replace(/^./, (letter) => letter.toUpperCase())} ${annee}`;
 
 export async function payslipsPdf(slips: Payslip[], period: { annee: number; mois: number; datePaiement?: string | null }, fileName: string) {
   const pdf = await createPdf();
@@ -1355,14 +1317,7 @@ function chevron(pdf: Pdf, tipX: number, centerY: number, half: number, thicknes
 }
 
 function cardRecto(pdf: Pdf, card: CardFace, theme: CardTheme, x: number, y: number, logo: string | null) {
-  // Un texte trop long pour sa place se termine par « … » plutôt que d'être coupé net.
-  const clip = (text: string, max: number) => {
-    const safe = pdfSafe(text);
-    if (pdf.getTextWidth(safe) <= max) return safe;
-    let cut = safe;
-    while (cut.length > 1 && pdf.getTextWidth(`${cut}…`) > max) cut = cut.slice(0, -1);
-    return `${cut.trimEnd()}…`;
-  };
+  const clip = (text: string, max: number) => clipped(pdf, text, max);
   // Chevrons dorés sur le bord droit (sous l'en-tête, puis par-dessus).
   [19.5, 31.5, 43.5].forEach((center) => chevron(pdf, x + CARD_W - 9.6, y + center, 5.2, 2.3, GOLD));
 
@@ -1494,7 +1449,7 @@ async function cardsPdf(faces: CardFace[], theme: CardTheme, fileName: string) {
       outline(x, y);
     });
   }
-  savePdf(pdf, fileName);
+  savePdf(pdf, fileName, { note: "Dans la fenêtre de l'imprimante, choisissez « recto verso »." });
 }
 
 export async function studentCardsPdf(cards: StudentCard[], fileName: string) {
@@ -1523,7 +1478,7 @@ const STAFF_CATEGORIES: Record<string, string> = {
   ENSEIGNANT_PERMANENT: "Enseignant",
   ENSEIGNANT_VACATAIRE: "Enseignant",
   ADMINISTRATIF: "Administration",
-  TECHNIQUE: "Personnel technique",
+  TECHNIQUE: "Technique",
 };
 
 export async function staffCardsPdf(cards: StaffCard[], fileName: string) {
@@ -1537,7 +1492,7 @@ export async function staffCardsPdf(cards: StaffCard[], fileName: string) {
       badge: STAFF_CATEGORIES[card.categorie] ?? card.categorie,
       champs: [
         ["Fonction", card.fonction],
-        ["Service", card.service || "—"],
+        ...(card.service ? [["Service", card.service] as [string, string]] : []),
       ],
       creeLe: card.creeLe,
       valableJusquau: card.valableJusquau,
@@ -1552,7 +1507,7 @@ export async function staffCardsPdf(cards: StaffCard[], fileName: string) {
 
 export type StudentAccessSlip = { etudiant: string; matricule: string; code: string; adresse: string; lien: string; expireLe: string | null; remisPar?: string | null };
 
-// Fiche remise à l'étudiant avec son code d'activation : à découper, une seule
+// Fiche remise à l'étudiant avec son code d'accès : à découper, une seule
 // moitié de page. Le code n'est imprimé qu'ici ; il n'est conservé nulle part.
 export async function studentAccessPdf(slip: StudentAccessSlip, fileName: string) {
   const pdf = await createPdf();
@@ -1581,19 +1536,19 @@ export async function studentAccessPdf(slip: StudentAccessSlip, fileName: string
     pdf.setFont("helvetica", "bold").setFontSize(8.5).setTextColor(90, 100, 120).text(label.toUpperCase(), x + 6, boxTop + 9);
     pdf.setFont("courier", "bold").setFontSize(22).setTextColor(20, 40, 92).text(pdfSafe(value), x + 6, boxTop + 24, { charSpace: spacing });
   };
-  field(left, "Matricule (identifiant)", slip.matricule, 0.6);
-  field(left + half + 6, "Code d'activation", slip.code, 1.6);
+  field(left, "Ton matricule", slip.matricule, 0.6);
+  field(left + half + 6, "Ton code", slip.code, 1.6);
   pdf.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(150, 110, 60);
   pdf.text(pdfSafe(`Code valable une seule fois${slip.expireLe ? `, jusqu'au ${formatDate(slip.expireLe)}` : ""}.`), left + half + 6, boxTop + boxHeight + 5);
 
   // Marche à suivre, et QR code qui ouvre l'espace étudiant.
   const stepsTop = boxTop + boxHeight + 14;
   const qrSize = 34;
-  pdf.setFont("helvetica", "bold").setFontSize(11).setTextColor(20, 40, 92).text("Activer ton accès en 3 étapes", left, stepsTop);
+  pdf.setFont("helvetica", "bold").setFontSize(11).setTextColor(20, 40, 92).text("Pour entrer la première fois", left, stepsTop);
   const steps = [
-    `Sur ton téléphone, ouvre ${slip.adresse} (ou scanne le code ci-contre).`,
-    "Touche « J'ai un code », puis saisis ton matricule et ton code d'activation.",
-    "Choisis ton mot de passe (8 caractères au moins). Ensuite, tu te connectes avec ton matricule et ce mot de passe.",
+    `Avec ton téléphone, scanne le carré ci-contre. Tu ne peux pas ? Ouvre ${slip.adresse} et touche « J'ai un code ».`,
+    "Choisis ton mot de passe : 8 lettres ou chiffres au moins. Retiens-le bien.",
+    "La prochaine fois, entre avec ton matricule et ce mot de passe.",
   ];
   let y = stepsTop + 8;
   steps.forEach((step, index) => {
@@ -1611,13 +1566,13 @@ export async function studentAccessPdf(slip: StudentAccessSlip, fileName: string
   for (let row = 0; row < qr.size; row += 1)
     for (let column = 0; column < qr.size; column += 1)
       if (qr.data[row * qr.size + column]) pdf.rect(qrX + column * cell, qrY + row * cell, cell + 0.02, cell + 0.02, "F");
-  pdf.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(102, 114, 140).text("Scanner pour ouvrir", qrX + qrSize / 2, qrY + qrSize + 4, { align: "center" });
+  pdf.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(102, 114, 140).text("Scanne-moi", qrX + qrSize / 2, qrY + qrSize + 4, { align: "center" });
 
   // Mise en garde, puis trait de coupe.
   const warnTop = Math.max(y + 3, qrY + qrSize + 9);
   pdf.setFillColor(252, 245, 230).roundedRect(left, warnTop, width, 13, 2, 2, "F");
   pdf.setFont("helvetica", "normal").setFontSize(8.5).setTextColor(120, 90, 30);
-  pdf.text(pdfSafe("Code personnel : ne le communique à personne. Code perdu ou expiré, mot de passe oublié : demande un nouveau code à la scolarité."), left + 4, warnTop + 5.2, { maxWidth: width - 8 });
+  pdf.text(pdfSafe("Ce code est à toi : ne le donne à personne. Code perdu ou mot de passe oublié ? Demande un nouveau code à l'administration de l'école."), left + 4, warnTop + 5.2, { maxWidth: width - 8 });
   pdf.setFont("helvetica", "normal").setFontSize(7.5).setTextColor(130, 138, 152);
   pdf.text(pdfSafe(`Remise le ${formatDate(new Date().toISOString())}${slip.remisPar ? ` par ${slip.remisPar}` : ""}`), left, warnTop + 19);
   const cut = warnTop + 25;
@@ -1641,9 +1596,9 @@ export type StudentAccessBatchSlip = {
 };
 
 // Dix fiches par page A4 (2 × 5), à découper et remettre en main propre :
-// nom, matricule, code d'activation, QR code vers l'espace étudiant et les
-// trois gestes pour activer son accès.
-export async function studentAccessSlipsPdf(slips: StudentAccessBatchSlip[], options: { url: string; fileName: string }) {
+// nom, matricule, code, QR code qui ouvre l'espace étudiant déjà rempli et ce
+// qu'il faut faire.
+export async function studentAccessSlipsPdf(slips: StudentAccessBatchSlip[], options: { address: string; linkOf: (slip: StudentAccessBatchSlip) => string; fileName: string }) {
   const pdf = await createPdf();
   const [logo, QRCode] = await Promise.all([logoData(), import("qrcode").then((module) => module.default)]);
   const columns = 2;
@@ -1652,8 +1607,6 @@ export async function studentAccessSlipsPdf(slips: StudentAccessBatchSlip[], opt
   const margin = 6;
   const width = (210 - 2 * margin) / columns;
   const height = (297 - 2 * margin) / rows;
-  const qr = QRCode.create(options.url, { errorCorrectionLevel: "M" }).modules;
-  const shownUrl = options.url.replace(/^https?:\/\//, "");
   const clip = (text: string, max: number) => (pdf.splitTextToSize(pdfSafe(text), max)[0] as string) ?? "";
 
   for (const [index, slip] of slips.entries()) {
@@ -1691,28 +1644,31 @@ export async function studentAccessSlipsPdf(slips: StudentAccessBatchSlip[], opt
     const study = slip.classe ?? [slip.filiere, slip.niveau].filter(Boolean).join(" · ");
     if (study) pdf.text(clip(study, textWidth), x + pad, after + 3.6);
 
-    // Le code d'activation, bien lisible.
+    // Le code, bien lisible.
     const codeY = y + 34.5;
     pdf.setFillColor(244, 232, 203).roundedRect(x + pad, codeY, textWidth, 11, 1.6, 1.6, "F");
     pdf.setTextColor(110, 90, 40).setFont("helvetica", "normal").setFontSize(6);
-    pdf.text("CODE D'ACTIVATION", x + pad + 2.5, codeY + 3.4);
+    pdf.text("TON CODE", x + pad + 2.5, codeY + 3.4);
     pdf.setTextColor(20, 40, 92).setFont("courier", "bold").setFontSize(15);
     pdf.text(slip.codeActivation, x + pad + 2.5, codeY + 9.2);
     pdf.setFont("helvetica", "normal").setFontSize(6).setTextColor(110, 120, 135);
     if (slip.codeExpireLe) pdf.text(pdfSafe(`Valable jusqu'au ${formatDate(slip.codeExpireLe)}, une seule fois.`), x + pad, codeY + 14.2);
 
-    // QR code (vectoriel : net à l'impression) vers l'espace étudiant.
+    // QR code (vectoriel : net à l'impression) : l'espace étudiant s'ouvre, matricule et code déjà écrits.
+    const qr = QRCode.create(options.linkOf(slip), { errorCorrectionLevel: "M" }).modules;
     const cell = qrSize / qr.size;
     pdf.setFillColor(0, 0, 0);
     for (let row = 0; row < qr.size; row += 1)
       for (let column = 0; column < qr.size; column += 1)
         if (qr.data[row * qr.size + column]) pdf.rect(qrX + column * cell, y + 15 + row * cell, cell + 0.02, cell + 0.02, "F");
     pdf.setTextColor(70, 78, 95).setFont("helvetica", "normal").setFontSize(5.4);
-    pdf.text(clip(shownUrl, qrSize + 6), qrX + qrSize / 2, y + 43, { align: "center" });
+    pdf.text(clip(options.address, qrSize + 6), qrX + qrSize / 2, y + 43, { align: "center" });
 
-    // Les trois gestes, sur une seule ligne.
-    pdf.setTextColor(40, 46, 62).setFontSize(5.8);
-    pdf.text(pdfSafe("1. Scanne le QR code  ·  2. Touche « J'ai un code »  ·  3. Matricule + code, puis ton mot de passe"), x + width / 2, y + height - 3.6, { align: "center" });
+    // Quoi faire, en deux lignes.
+    pdf.setTextColor(40, 46, 62).setFont("helvetica", "bold").setFontSize(6.6);
+    pdf.text(pdfSafe("Scanne le carré avec ton téléphone, puis choisis ton mot de passe."), x + pad, y + height - 5.4);
+    pdf.setFont("helvetica", "normal").setFontSize(6);
+    pdf.text(pdfSafe("Tu ne peux pas ? Ouvre l'adresse sous le carré et touche « J'ai un code »."), x + pad, y + height - 2.6);
   }
   savePdf(pdf, options.fileName);
 }

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { API_URL } from "@/lib/connectivity";
 import { studentPost, studentToken } from "@/lib/student-api";
+import { isStandalone } from "@/lib/student-install";
 
 // Notifications push de l'espace étudiant : les annonces arrivent sur le
 // téléphone même application fermée. Sur iPhone, seulement une fois l'app
@@ -33,10 +34,6 @@ function turnedOff() {
   }
 }
 
-function isStandalone() {
-  return window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
-}
-
 function isIos() {
   const ua = navigator.userAgent;
   return /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1);
@@ -55,7 +52,7 @@ async function worker(): Promise<ServiceWorkerRegistration> {
     navigator.serviceWorker.getRegistration("/etudiant").then((found) => found ?? navigator.serviceWorker.ready),
     new Promise<null>((resolve) => window.setTimeout(() => resolve(null), WORKER_TIMEOUT_MS)),
   ]);
-  if (!registration) throw new Error("Les notifications ne sont disponibles que dans l'application en ligne (pas en mode test).");
+  if (!registration) throw new Error("Les notifications marchent seulement dans l'application installée sur ton téléphone.");
   return registration;
 }
 

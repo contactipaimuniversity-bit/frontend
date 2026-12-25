@@ -1,85 +1,211 @@
 "use client";
 
-import { ReactNode, useEffect, useState } from "react";
-import { ChevronLeft, ChevronRight, CircleHelp, Info, type LucideIcon } from "lucide-react";
+import { CSSProperties, ReactNode, type RefObject, SetStateAction, createContext, useContext, useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, ChevronDown, LoaderCircle, type LucideIcon, Printer, Search, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { LOCATION_EVENT } from "@/lib/routes";
-import { listPdf } from "@/lib/pdf-docs";
-import { toast } from "@/components/feedback";
+import { MISSING_APP_FILE_MESSAGE, isMissingAppFile } from "@/lib/app-version";
+import { placeName } from "@/lib/navigation";
+import { LOCATION_EVENT, goBack, navigateTo, origin, parsePath, replaceAddress } from "@/lib/routes";
+import { useBackCloses } from "@/lib/phone-back";
+import { printAborted } from "@/lib/print-progress";
+import { spacedNumber } from "@/lib/types";
+import { momentText } from "@/lib/words";
 
-// Briques communes aux pages de gestion (académique, personnel, paie, comptabilité).
+// Briques communes à tous les écrans.
 
-export const messageOf = (failure: unknown, fallback = "Action impossible.") => (failure instanceof Error ? failure.message : fallback);
+// ---------- Cadre de la page ----------
+
+/** Le cadre écrit déjà le nom de l'écran : une page ordinaire n'y ajoute que ses boutons. */
+type Chrome = { slot: HTMLElement | null; back: HTMLElement | null; bare: boolean };
+const PageChrome = createContext<Chrome>({ slot: null, back: null, bare: false });
+export const PageChromeProvider = PageChrome.Provider;
+
+/** Les boutons principaux de l'écran, posés en haut à droite, à côté de son nom. */
+export function PageActions({ children }: { children?: ReactNode }) {
+  const { slot, bare } = useContext(PageChrome);
+  if (!children) return null;
+  if (bare) return slot ? createPortal(children, slot) : null;
+  return <div className="page-intro-actions">{children}</div>;
+}
+
+/** « Imprimer cette liste ». Au téléphone, « Imprimer » suffit et tient à côté du bouton principal. */
+export function PrintButton({ what, disabled, onClick }: { what: string; disabled?: boolean; onClick: () => void }) {
+  return <button type="button" className="secondary-button" disabled={disabled} onClick={onClick}><Printer size={18} aria-hidden="true" /> <span>Imprimer<span className="wide-only"> {what}</span></span></button>;
+}
+
+// ---------- Adresse de l'écran ----------
+
+const subscribeToLocation = (onChange: () => void) => {
+  window.addEventListener("popstate", onChange);
+  window.addEventListener(LOCATION_EVENT, onChange);
+  return () => {
+    window.removeEventListener("popstate", onChange);
+    window.removeEventListener(LOCATION_EVENT, onChange);
+  };
+};
+export const useLocationSearch = () => useSyncExternalStore(subscribeToLocation, () => window.location.search, () => "");
+
+/** L'onglet ouvert, gardé dans l'adresse (?vue=...) ; le premier permis quand rien n'est demandé.
+    Dans une fiche (inside), changer d'onglet n'est pas une étape : « Retour » quitte la fiche. */
+export function useSection<Key extends string>(keys: readonly Key[], inside = false): [Key, (key: Key) => void] {
+  const asked = new URLSearchParams(useLocationSearch()).get("vue");
+  const section = keys.includes(asked as Key) ? (asked as Key) : keys[0];
+  return [section, (key) => (inside ? replaceAddress : navigateTo)(`${window.location.pathname}?vue=${key}`)];
+}
+
+/**
+ * La flèche de retour, toujours en haut à gauche. Elle dit où elle ramène : l'écran d'où
+ * l'on vient, sinon la liste. « onBack » revient d'une étape sans quitter l'écran.
+ */
+export function BackButton({ to, label, onBack }: { to: string; label?: string; onBack?: () => void }) {
+  useLocationSearch();
+  const { back } = useContext(PageChrome);
+  const from = origin();
+  const name = onBack ? "Étape d'avant" : !from || from.split("?")[0] === to.split("?")[0] ? label ?? placeName(to) : placeName(from);
+  if (!back) return null;
+  return createPortal(
+    <button type="button" className="bar-back" title={`Revenir : ${name}`} aria-label={`Revenir : ${name}`} onClick={onBack ?? (() => goBack(to))}>
+      <i aria-hidden="true"><ArrowLeft size={19} /></i> <span>{name}</span>
+    </button>,
+    back,
+  );
+}
+
+/** Ouvre une fenêtre quand l'adresse le demande (?nouveau=1), puis nettoie l'adresse. */
+export function useAutoOpen(name: string, open: (value: string) => void) {
+  const asked = new URLSearchParams(useLocationSearch()).get(name);
+  const here = () => (typeof window === "undefined" ? null : parsePath(window.location.pathname).view);
+  const [view] = useState(here);
+  const run = useEffectEvent((value: string) => {
+    // L'écran qu'on quitte ne répond pas à une adresse écrite pour le suivant.
+    if (here() !== view) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete(name);
+    replaceAddress(url.pathname + url.search);
+    open(value);
+  });
+  useEffect(() => {
+    if (asked !== null) run(asked);
+  }, [asked]);
+}
+
+const rawMessage = (failure: unknown, fallback: string) => (failure instanceof Error ? failure.message : fallback);
+export const messageOf = (failure: unknown, fallback = "Action impossible.") => {
+  const text = rawMessage(failure, fallback);
+  return isMissingAppFile(text) ? MISSING_APP_FILE_MESSAGE : text;
+};
 
 export const today = () => {
   const now = new Date();
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 };
 
-export const dateTime = (value: string) =>
-  new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(value));
+export const dateTime = (value: string) => momentText(value, { day: "numeric", month: "short", year: "numeric" });
 
 export const number = (value: number | string | null | undefined, digits = 2) =>
-  value === null || value === undefined || value === "" ? "—" : Number(value).toLocaleString("fr-FR", { minimumFractionDigits: 0, maximumFractionDigits: digits });
+  value === null || value === undefined || value === "" ? "—" : spacedNumber(value, { minimumFractionDigits: 0, maximumFractionDigits: digits });
 
 export const personName = (person?: { nom: string; prenom: string } | null) => (person ? `${person.nom} ${person.prenom}` : "—");
 
-// Rubrique ouverte d'une page à cartes, gardée dans l'adresse (?vue=...) :
-// un lien peut mener directement à une rubrique, et « Précédent » ramène aux cartes.
-export function useHubSection<Key extends string>(keys: readonly Key[]): [Key | null, (key: Key | null) => void] {
-  const read = () => {
-    if (typeof window === "undefined") return null;
-    const value = new URLSearchParams(window.location.search).get("vue");
-    return keys.includes(value as Key) ? (value as Key) : null;
-  };
-  const [section, setSection] = useState<Key | null>(read);
-  useEffect(() => {
-    const sync = () => setSection(read());
-    window.addEventListener("popstate", sync);
-    window.addEventListener(LOCATION_EVENT, sync);
-    return () => {
-      window.removeEventListener("popstate", sync);
-      window.removeEventListener(LOCATION_EVENT, sync);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-  const open = (key: Key | null) => {
-    const url = new URL(window.location.href);
-    if (key) url.searchParams.set("vue", key);
-    else url.searchParams.delete("vue");
-    if (url.href !== window.location.href) window.history.pushState(null, "", url.pathname + url.search);
-    setSection(key);
-    window.scrollTo({ top: 0 });
-    // Sur ordinateur, c'est le cadre du contenu qui défile.
-    document.querySelector(".content-area")?.scrollTo({ top: 0 });
-  };
-  return [section, open];
+// Ce qui a déjà été lu pendant cette session : en revenant sur un écran, il
+// s'affiche tout de suite, puis se met à jour sans rien effacer.
+const loaded = new Map<string, unknown>();
+const kept = new Map<string, unknown>();
+export const forgetLoaded = () => { loaded.clear(); kept.clear(); };
+/** Ce qu'une action vient de rendre remplace aussi la copie gardée : en revenant, rien d'ancien ne réapparaît. */
+const replacing = <T,>(key: string | null, set: (value: T | null) => void) => (next: SetStateAction<T | null>) => {
+  const current = ((key ? loaded.get(key) : undefined) as T | undefined) ?? null;
+  const value = typeof next === "function" ? (next as (current: T | null) => T | null)(current) : next;
+  if (key && value !== null) loaded.set(key, value);
+  set(value);
+};
+
+/** Une recherche, un filtre ou une saisie en cours, retrouvés tels quels en revenant sur l'écran. */
+export function useKept<T>(key: string, initial: T): [T, (value: T | ((current: T) => T)) => void] {
+  const read = () => (kept.has(key) ? (kept.get(key) as T) : initial);
+  const [value, setValue] = useState<T>(read);
+  return [value, (next) => {
+    const wanted = typeof next === "function" ? (next as (current: T) => T)(read()) : next;
+    kept.set(key, wanted);
+    setValue(wanted);
+  }];
 }
+
+const KEPT_ON_DEVICE = /^\/(rh\/pointage\/enseignants(?=\?)|academique(?!\/creneaux)|scolarite|notes|etudiants|inscriptions|demandes-bourse|personnes|prospects|paiements|types-bourse|elements-requis|frais-scolarite\/inscriptions|depenses(?!\/compteurs)|finances\/(categories|fournisseurs|budget))(\/|\?|$)/;
 
 // Lecture d'une ressource, rechargée à la demande ou quand l'en-tête demande une actualisation.
 export function useLoad<T>(path: string | null, signal = 0) {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<T | null>(() => (path ? (loaded.get(path) as T | undefined) ?? null : null));
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
+  // Ce qui est à l'écran reste en place pendant qu'on lit la suite : « pending » le dit.
+  const [shown, setShown] = useState(path);
   useEffect(() => {
     if (!path) return;
     let active = true;
-    // Les données académiques gardent une copie sur l'appareil (appel et notes hors ligne) ;
+    // Les étudiants, les candidats, les notes et les cours du jour gardent une copie sur l'appareil ;
     // le personnel, la paie et la comptabilité se lisent toujours sur le serveur.
-    void apiFetch<T>(path, { skipCache: !/^\/(academique|scolarite|notes)\//.test(path) })
+    void apiFetch<T>(path, { skipCache: !KEPT_ON_DEVICE.test(path) })
       .then((value) => {
+        loaded.set(path, value);
         if (!active) return;
         setData(value);
+        setShown(path);
         setError("");
       })
       .catch((failure) => {
-        if (active) setError(messageOf(failure, "Données indisponibles."));
+        if (!active) return;
+        setShown(path);
+        setError(messageOf(failure, "Données indisponibles."));
       });
     return () => {
       active = false;
     };
   }, [path, signal, version]);
-  return { data: path ? data : null, error, reload: () => setVersion((current) => current + 1), setData };
+  return { data: path ? data : null, error, pending: Boolean(path) && shown !== path, reload: () => setVersion((current) => current + 1), setData: replacing<T>(path, setData) };
+}
+
+/** Ce qui est tapé, une fois la frappe finie : pour les listes où c'est le serveur qui cherche. */
+export function useTyped(query: string, onChange?: () => void) {
+  const text = query.trim();
+  const [search, setSearch] = useState(text);
+  const changed = useEffectEvent(() => onChange?.());
+  useEffect(() => {
+    if (text === search) return;
+    const timer = window.setTimeout(() => { setSearch(text); changed(); }, 300);
+    return () => window.clearTimeout(timer);
+  }, [text, search]);
+  return search;
+}
+
+/** Toute une liste du serveur, lue par pages de 100 : la même copie sert hors connexion. */
+export function useAllPages<T>(resource: string | null, signal = 0) {
+  const key = resource && `${resource}#tout`;
+  const [rows, setRows] = useState<T[] | null>(() => (key ? (loaded.get(key) as T[] | undefined) ?? null : null));
+  const [error, setError] = useState("");
+  const [version, setVersion] = useState(0);
+  useEffect(() => {
+    if (!resource || !key) return;
+    let active = true;
+    const read = (page: number) => apiFetch<{ data: T[]; meta: { totalPages: number } }>(`${resource}${resource.includes("?") ? "&" : "?"}page=${page}&limit=100`);
+    void read(1)
+      .then(async (first) => {
+        const others = await Promise.all(Array.from({ length: Math.max(0, first.meta.totalPages - 1) }, (_, index) => read(index + 2)));
+        const all = [first, ...others].flatMap((page) => page.data);
+        loaded.set(key, all);
+        if (!active) return;
+        setRows(all);
+        setError("");
+      })
+      .catch((failure) => {
+        if (active) setError(messageOf(failure, "Liste indisponible."));
+      });
+    return () => {
+      active = false;
+    };
+  }, [key, resource, signal, version]);
+  return { rows: resource ? rows : null, error, reload: () => setVersion((current) => current + 1), setRows: replacing<T[]>(key, setRows) };
 }
 
 // Exécution d'une action avec état d'attente et message d'erreur.
@@ -93,6 +219,7 @@ export function useAction() {
       return await action();
     } catch (failure) {
       setError(messageOf(failure));
+      printAborted(rawMessage(failure, "Le document n'a pas pu être préparé."));
       return undefined;
     } finally {
       setBusy(false);
@@ -104,11 +231,43 @@ export function useAction() {
 export const send = <T,>(path: string, method: "POST" | "PATCH" | "PUT" | "DELETE", body?: unknown, silent = false) =>
   apiFetch<T>(path, { method, body: body === undefined ? undefined : JSON.stringify(body), silent });
 
-export function Modal({ title, wide, onClose, children }: { title: string; wide?: boolean; onClose: () => void; children: ReactNode }) {
+// Les fenêtres ouvertes, de la première à la dernière : celle qui s'ouvre par-dessus une
+// autre montre la flèche, pour qu'on sache qu'on y revient.
+let windows: string[] = [];
+const windowListeners = new Set<() => void>();
+const setWindows = (next: string[]) => { windows = next; windowListeners.forEach((listener) => listener()); };
+const watchWindows = (listener: () => void) => { windowListeners.add(listener); return () => { windowListeners.delete(listener); }; };
+
+/** Échap, ou « retour » sur un téléphone, ferme la fenêtre du dessus, jamais celles qui sont en dessous. */
+export function useWindowClose(box: RefObject<HTMLElement | null>, onClose: () => void, onBack = onClose) {
+  const close = useEffectEvent(onClose);
+  useBackCloses(onBack);
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      const opened = document.querySelectorAll(".modal-backdrop");
+      if (opened[opened.length - 1] === box.current?.parentElement) close();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [box]);
+}
+
+export function Modal({ title, wide, onClose, onBack, children }: { title: string; wide?: boolean; onClose: () => void; /** Dans une fenêtre en plusieurs étapes, la flèche ramène à celle d'avant. */ onBack?: () => void; children: ReactNode }) {
+  const box = useRef<HTMLElement>(null);
+  const id = useId();
+  const above = useSyncExternalStore(watchWindows, () => windows.indexOf(id) > 0, () => false);
+  useEffect(() => {
+    setWindows([...windows, id]);
+    return () => setWindows(windows.filter((item) => item !== id));
+  }, [id]);
+  const back = onBack ?? (above ? onClose : undefined);
+  useWindowClose(box, onClose, onBack);
   return (
     <div className="modal-backdrop">
-      <section className={`modal ${wide ? "expense-modal" : ""}`} onMouseDown={(event) => event.stopPropagation()}>
+      <section ref={box} role="dialog" aria-modal="true" aria-label={title} className={`modal ${wide ? "expense-modal" : ""}`} onMouseDown={(event) => event.stopPropagation()}>
         <div className="modal-header">
+          {back && <button type="button" className="modal-back" onClick={back} aria-label="Retour" title="Retour"><ArrowLeft size={19} aria-hidden="true" /></button>}
           <h3>{title}</h3>
           <button className="modal-close" onClick={onClose} aria-label="Fermer">
             ×
@@ -120,90 +279,132 @@ export function Modal({ title, wide, onClose, children }: { title: string; wide?
   );
 }
 
-export function Tabs<T extends string>({ tabs, value, onChange, label }: { tabs: Array<[T, string]>; value: T; onChange: (value: T) => void; label: string }) {
-  return (
-    <div className="report-toolbar">
-      <div className="segmented compact">
-        <div className="segmented-options" role="radiogroup" aria-label={label}>
-          {tabs.map(([key, text]) => (
-            <button key={key} type="button" role="radio" aria-checked={value === key} className="segmented-option" onClick={() => onChange(key)}>
-              {text}
-            </button>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-export function PageIntro({ eyebrow, title, text, children }: { eyebrow: string; title: string; text: string; children?: ReactNode }) {
-  return (
-    <div className="page-intro">
-      <div>
-        <p className="eyebrow">{eyebrow}</p>
-        <h2>{title}</h2>
-        <p>{text}</p>
-      </div>
-      {children && <div className="page-intro-actions">{children}</div>}
-    </div>
-  );
-}
-
-export function Panel({ eyebrow, title, subtitle, actions, children }: { eyebrow?: string; title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
-  return (
-    <section className="panel full-panel kit-panel">
-      <div className="panel-heading">
-        <div>
-          {eyebrow && <p className="eyebrow">{eyebrow}</p>}
-          <h3>{title}</h3>
-          {subtitle && <p className="panel-subtitle">{subtitle}</p>}
-        </div>
-        {actions && <div className="toolbar">{actions}</div>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-export function Badge({ tone, children }: { tone: "ok" | "wait" | "bad" | "off" | "run"; children: ReactNode }) {
-  const css = { ok: "status-complete", wait: "status-en_attente", bad: "status-refusee", off: "status-neutre", run: "status-en_cours" }[tone];
-  return <span className={`status ${css}`}>{children}</span>;
-}
-
-export function FormActions({ busy, disabled, label = "Enregistrer", danger, onCancel }: { busy: boolean; disabled?: boolean; label?: string; danger?: boolean; onCancel: () => void }) {
+export function FormActions({ busy, busyLabel = "Enregistrement…", disabled, label = "Enregistrer", danger, onCancel }: { busy: boolean; busyLabel?: string; disabled?: boolean; label?: string; danger?: boolean; onCancel: () => void }) {
   return (
     <div className="form-actions">
       <button type="button" className="secondary-button" onClick={onCancel}>
         Annuler
       </button>
       <button className={danger ? "danger-solid-button" : "primary-button compact"} disabled={busy || disabled}>
-        {busy ? "Enregistrement..." : label}
+        {busy ? busyLabel : label}
       </button>
     </div>
   );
 }
 
-// Squelettes de chargement : la forme du contenu attendu, qui pulse en attendant.
-const SKELETON_WIDTHS = ["72%", "54%", "86%", "40%", "64%", "48%"];
-
-export function SkeletonRows({ columns, rows = 5 }: { columns: number; rows?: number }) {
+/** Le champ « Chercher » de toutes les listes. */
+export function SearchBox({ value, onChange, onEnter, placeholder, autoFocus, near, busy }: { value: string; onChange: (value: string) => void; onEnter?: () => void; placeholder: string; autoFocus?: boolean; /** Rien ne s'écrit ainsi : la liste montre ce qui y ressemble. */ near?: boolean; /** Le serveur cherche encore. */ busy?: boolean }) {
+  const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      {Array.from({ length: rows }, (_, row) => (
-        <tr className="skeleton-row" key={row} aria-hidden="true">
-          {Array.from({ length: columns }, (_, column) => (
-            <td key={column}><span className="skeleton-bar" style={{ width: SKELETON_WIDTHS[(row + column * 2) % SKELETON_WIDTHS.length] }} /></td>
-          ))}
-        </tr>
-      ))}
-      <tr className="sr-only"><td colSpan={columns} role="status">Chargement…</td></tr>
+    <div className="search-box" role="search">
+      {busy ? <LoaderCircle className="turning" size={19} aria-hidden="true" /> : <Search size={19} aria-hidden="true" />}
+      <input ref={input} type="search" autoFocus={autoFocus} value={value} placeholder={placeholder} aria-label={placeholder} onChange={(event) => onChange(event.target.value)} onKeyDown={onEnter && ((event) => { if (event.key === "Enter") { event.preventDefault(); onEnter(); } })} />
+      {value && <button type="button" aria-label="Effacer la recherche" onClick={() => { onChange(""); input.current?.focus(); }}><X size={17} aria-hidden="true" /></button>}
+    </div>
+    {near && <p className="near-note" role="status">Rien ne s&apos;écrit exactement comme ça. Voici ce qui y ressemble.</p>}
     </>
   );
 }
 
-export function PendingValue() {
-  return <span className="skeleton-bar skeleton-value" role="status" aria-label="Chargement" />;
+/** Des choix toujours visibles au-dessus d'une liste, avec leur nombre. */
+export function Filters<T extends string>({ label, value, choices, onChange }: { label: string; value: T | ""; choices: ReadonlyArray<{ value: T; label: string; count?: number | null }>; onChange: (value: T) => void }) {
+  const line = useRef<HTMLDivElement>(null);
+  // Au téléphone la ligne glisse : le choix fait doit rester sous les yeux.
+  useEffect(() => {
+    const chosen = line.current?.querySelector<HTMLElement>('[aria-checked="true"]');
+    if (!line.current || !chosen) return;
+    const { scrollLeft, clientWidth } = line.current;
+    if (chosen.offsetLeft < scrollLeft || chosen.offsetLeft + chosen.offsetWidth > scrollLeft + clientWidth) line.current.scrollTo({ left: chosen.offsetLeft - 48 });
+  }, [value]);
+  return (
+    <div className="pill-choices" role="radiogroup" aria-label={label} ref={line}>
+      {choices.map((choice) => <button key={choice.value} type="button" role="radio" aria-checked={value === choice.value} onClick={() => onChange(choice.value)}>{choice.label}{choice.count !== undefined && choice.count !== null && <b>{choice.count}</b>}</button>)}
+    </div>
+  );
 }
+
+/** Un choix court, entièrement visible : un seul toucher suffit. */
+export function PillChoice<T extends string>({ label, value, choices, onChange }: { label: string; value: T | ""; choices: Array<{ value: T; label: string; detail?: string }>; onChange: (value: T) => void }) {
+  return (
+    <div className="field">
+      <span className="field-label">{label}</span>
+      <div className="pill-choices" role="radiogroup" aria-label={label}>
+        {choices.map((choice) => (
+          <button key={choice.value} type="button" role="radio" aria-checked={value === choice.value} onClick={() => onChange(choice.value)}>
+            {choice.label}
+            {choice.detail && <small>{choice.detail}</small>}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export type MenuAction = { label: string; hint?: string; icon: LucideIcon; onClick: () => void; danger?: boolean };
+
+/** Les actions moins fréquentes, rangées derrière un seul bouton ; chacune dit ce qu'elle fait. */
+export function ActionMenu({ label, actions }: { label: string; actions: MenuAction[] }) {
+  // Du côté où il y a de la place : au bas d'une fenêtre, le menu s'ouvre vers le haut.
+  const [open, setOpen] = useState<{ up: boolean; room: number } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const toggle = () => {
+    const button = root.current?.getBoundingClientRect();
+    if (open || !button) return setOpen(null);
+    const frame = root.current!.closest(".modal")?.getBoundingClientRect();
+    const below = Math.min(window.innerHeight, frame?.bottom ?? Infinity) - button.bottom - 14;
+    const above = button.top - Math.max(0, frame?.top ?? 0) - 14;
+    const up = below < 24 + actions.length * 66 && above > below;
+    setOpen({ up, room: Math.max(150, up ? above : below) });
+  };
+  useEffect(() => {
+    if (!open) return;
+    const outside = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(null);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(null);
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  useBackCloses(() => setOpen(null), Boolean(open));
+  if (!actions.length) return null;
+  return (
+    <div className="action-menu" ref={root}>
+      <button type="button" className="secondary-button" aria-haspopup="menu" aria-expanded={Boolean(open)} onClick={toggle}>
+        {label} <ChevronDown size={17} aria-hidden="true" />
+      </button>
+      {open && (
+        <>
+          <button type="button" className="action-menu-scrim" aria-label="Fermer" tabIndex={-1} onClick={() => setOpen(null)} />
+          <div className={open.up ? "action-menu-list up" : "action-menu-list"} style={{ "--room": `${open.room}px` } as CSSProperties} role="menu" aria-label={label}>
+            {actions.map((action) => (
+              <button key={action.label} type="button" role="menuitem" className={action.danger ? "danger" : undefined} onClick={() => { setOpen(null); action.onClick(); }}>
+                <action.icon size={19} aria-hidden="true" />
+                <span><strong>{action.label}</strong>{action.hint && <small>{action.hint}</small>}</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Des renseignements à lire : un intitulé, une valeur. Une valeur vide n'est pas montrée. */
+export function Facts({ items }: { items: Array<[string, ReactNode]> }) {
+  const filled = items.filter(([, value]) => value !== null && value !== undefined && value !== "" && value !== false);
+  if (!filled.length) return null;
+  return <dl className="facts">{filled.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>;
+}
+
+// Squelettes de chargement : la forme du contenu attendu, qui pulse en attendant.
+const SKELETON_WIDTHS = ["72%", "54%", "86%", "40%", "64%", "48%"];
 
 export function LoadingBlock({ lines = 4, compact }: { lines?: number; compact?: boolean }) {
   return (
@@ -211,17 +412,6 @@ export function LoadingBlock({ lines = 4, compact }: { lines?: number; compact?:
       <span className="sr-only">Chargement…</span>
       {Array.from({ length: lines }, (_, index) => <span className="skeleton-bar" key={index} aria-hidden="true" style={{ width: SKELETON_WIDTHS[index % SKELETON_WIDTHS.length] }} />)}
     </div>
-  );
-}
-
-export function Empty({ columns, loading, children }: { columns: number; loading?: boolean; children?: ReactNode }) {
-  if (loading) return <SkeletonRows columns={columns} />;
-  return (
-    <tr>
-      <td colSpan={columns} className="empty-state">
-        {children}
-      </td>
-    </tr>
   );
 }
 
@@ -237,70 +427,6 @@ export function useForm<T extends Record<string, string | boolean>>(initial: T) 
     onChange: (event: { target: { checked: boolean } }) => setValues((current) => ({ ...current, [key]: event.target.checked })),
   });
   return { values, setValues, bind, check };
-}
-
-// Téléchargement d'un tableau en PDF : la première ligne porte les intitulés des colonnes.
-export function downloadPdf(name: string, title: string, subtitle: string, rows: Array<Array<string | number | null | undefined>>) {
-  void listPdf(name, title, subtitle, rows).catch((failure) => toast(messageOf(failure), "error"));
-}
-
-// ---------- Accueil par cartes ----------
-
-// Bulle d'aide d'une carte : elle s'ouvre au survol et au focus clavier.
-export function InfoTip({ text }: { text: string }) {
-  return (
-    <span className="info-tip" tabIndex={0} role="note" aria-label={text}>
-      <Info size={16} aria-hidden="true" focusable="false" />
-      <span className="info-tip-bubble" aria-hidden="true">{text}</span>
-    </span>
-  );
-}
-
-// Point d'interrogation à côté d'un champ : la bulle explique le réglage et ce que change sa valeur.
-export function FieldHelp({ text }: { text: string }) {
-  return (
-    <span className="info-tip inline" tabIndex={0} role="note" aria-label={text}>
-      <CircleHelp size={15} aria-hidden="true" focusable="false" />
-      <span className="info-tip-bubble" aria-hidden="true">{text}</span>
-    </span>
-  );
-}
-
-// Valeur d'une carte dont les chiffres sont encore en chargement : la carte affiche alors un squelette.
-export const PENDING_VALUE = "…";
-
-export type HubCard<Key extends string> = { key: Key; icon: LucideIcon; title: string; value: string; detail: string; tone?: "alert" | "warn"; info: string };
-
-// Une carte par tâche : son chiffre clé, sa bulle d'aide, et un clic pour ouvrir son écran.
-export function HubCards<Key extends string>({ cards, onOpen }: { cards: HubCard<Key>[]; onOpen: (key: Key) => void }) {
-  return (
-    <div className="hub-grid">
-      {cards.map((card) => (
-        <article className={`hub-card ${card.tone ?? ""}`} key={card.key}>
-          <button type="button" className="hub-card-open" onClick={() => onOpen(card.key)}>
-            <span className="hub-card-icon"><card.icon size={22} aria-hidden="true" focusable="false" /></span>
-            <span className="hub-card-title">{card.title}</span>
-            <strong>{card.value === PENDING_VALUE ? <span className="skeleton-bar skeleton-value" aria-label="Chargement" /> : card.value}</strong>
-            <small>{card.detail}</small>
-            <span className="hub-card-more">Ouvrir <ChevronRight size={15} aria-hidden="true" focusable="false" /></span>
-          </button>
-          <InfoTip text={card.info} />
-        </article>
-      ))}
-    </div>
-  );
-}
-
-export function HubBack({ label, onBack }: { label: string; onBack: () => void }) {
-  return <button type="button" className="settings-back" onClick={onBack}><ChevronLeft size={16} aria-hidden="true" /> {label}</button>;
-}
-
-// Pagination d'une liste déjà chargée : 20 lignes par page.
-export function usePaged<T>(items: T[], pageSize = 20) {
-  const [page, setPage] = useState(1);
-  const pageCount = Math.max(1, Math.ceil(items.length / pageSize));
-  const current = Math.min(page, pageCount);
-  return { items: items.slice((current - 1) * pageSize, current * pageSize), page: current, pageCount, total: items.length, setPage };
 }
 
 export function PageBar({ page, pageCount, total, noun, onPage }: { page: number; pageCount: number; total: number; noun: string; onPage: (page: number) => void }) {

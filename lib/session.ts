@@ -1,3 +1,4 @@
+import { dayText, localDay } from "@/lib/periods";
 import { User } from "@/lib/types";
 
 // Utilisateur connecté (session en ligne ou session locale hors ligne).
@@ -20,8 +21,8 @@ export function currentUserName(): string {
 
 // Mention portée sur les documents édités : qui les a générés, quel jour et à quelle heure.
 export function generatedByLine(date = new Date()): string {
-  const day = date.toLocaleDateString("fr-FR", { day: "2-digit", month: "long", year: "numeric" });
+  const day = dayText(localDay(date));
   const time = date.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
   const name = currentUserName();
-  return `Généré par : ${name || "utilisateur non identifié"}, le ${day} à ${time}`;
+  return `Préparé par : ${name || "utilisateur non identifié"}, le ${day} à ${time}`;
 }

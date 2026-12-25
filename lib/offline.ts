@@ -1,6 +1,9 @@
 import { API_URL, checkServer, isOffline, reportServerReachable } from "./connectivity";
 import { matchLevel } from "@/lib/search-match";
 import { dataKeyFingerprint, deriveDataKey, rememberDataKey, seal, Sealed, unseal } from "./local-crypto";
+import { LessonDay, StoredCourse, dayFromSlots, mergeLessons } from "./lessons";
+import { mergeStudents } from "./offline-students";
+import type { StudentsList } from "./students";
 
 export { API_URL };
 
@@ -255,6 +258,20 @@ export async function readCachedProspectRelances(
   return undefined;
 }
 
+/** Tout ce que l'appareil garde d'une liste, quels que soient les filtres demandés. */
+async function cachedLists<T>(resource: string, token = window.sessionStorage.getItem("ipaim-token")) {
+  const prefix = `${scope(token)}:`;
+  return (await listCachedResponses())
+    .filter((entry) => entry.key.startsWith(prefix) && new URL(entry.key.slice(prefix.length), window.location.origin).pathname === resource && Array.isArray(entry.value))
+    .flatMap((entry) => entry.value as T[]);
+}
+
+/** Sans connexion, les cours d'un jour se retrouvent dans les emplois du temps téléchargés. */
+export async function readCachedLessonDay(date: string, token: string | null) {
+  const slots = await cachedLists<Parameters<typeof dayFromSlots>[1][number]>("/academique/emploi-du-temps", token);
+  return slots.length ? dayFromSlots(date, slots) : undefined;
+}
+
 export async function listOfflineOperations(token?: string | null) {
   const operations = await store<OfflineOperation[]>("queue", "readonly", (objectStore) => objectStore.getAll());
   return (token === undefined ? operations : operations.filter((operation) => operation.userId === scope(token)))
@@ -300,6 +317,35 @@ export async function enqueueOperation(path: string, method: OfflineMethod, body
   return operation;
 }
 
+/** De qui parle chaque enregistrement en attente, d'après les listes gardées sur l'appareil. */
+export async function namesOfWaiting(operations: OfflineOperation[]): Promise<Map<string, string>> {
+  const known = new Map<string, string>();
+  const learn = (person: Record<string, unknown> | undefined, ...ids: unknown[]) => {
+    const name = [person?.prenom, person?.nom].filter((word) => typeof word === "string" && word).join(" ");
+    if (name) for (const id of ids) if (typeof id === "string") known.set(id, name);
+  };
+  if (operations.length)
+    for (const entry of await listCachedResponses()) {
+      const box = asRecord(entry.value);
+      const rows = [entry.value, box?.data, box?.etudiants].find(Array.isArray) as unknown[] | undefined;
+      for (const row of (rows ?? []).map(asRecord)) {
+        if (!row) continue;
+        const person = asRecord(row.personne) ?? row;
+        learn(person, person.id, row.id, row.personneId, row.inscriptionId);
+      }
+    }
+  for (const operation of operations) {
+    const person = asRecord(asRecord(operation.body)?.nouvellePersonne) ?? (operation.path === "/personnes" ? asRecord(operation.body) : undefined);
+    learn(person, operation.temporaryId, operation.temporaryRelatedId, `${operation.temporaryId}:person`);
+  }
+  return new Map(operations.flatMap((operation) => {
+    const body = asRecord(isQueuedUpload(operation.body) ? operation.body.fields : operation.body);
+    const ids = [operation.temporaryId, body?.inscriptionId, body?.personneId, body?.demandeBourseId, ...operation.path.split("/")];
+    const name = ids.map((id) => (typeof id === "string" ? known.get(id) : undefined)).find(Boolean) ?? (typeof body?.objet === "string" ? body.objet : undefined);
+    return name ? [[operation.id, name] as const] : [];
+  }));
+}
+
 export async function updateOfflineOperation(operation: OfflineOperation) {
   await store("queue", "readwrite", (objectStore) => objectStore.put(operation));
   window.dispatchEvent(new Event("ipaim-offline-change"));
@@ -312,6 +358,16 @@ export async function removeOfflineOperation(id: string) {
 
 async function idMappings() {
   return store<IdMapping[]>("mappings", "readonly", (objectStore) => objectStore.getAll());
+}
+
+/** Une adresse écrite avec des numéros provisoires, réécrite avec les vrais. Le plus long d'abord : « x:person » contient « x ». */
+const withRealIds = (path: string, mappings: Iterable<[string, string]>) =>
+  [...mappings].sort(([first], [second]) => second.length - first.length).reduce((text, [temporaryId, realId]) => text.replaceAll(temporaryId, realId), path);
+
+/** La fiche ouverte a été créée sans internet, puis envoyée : sa vraie adresse. Rien si elle n'a pas changé. */
+export async function sentAddress(address: string) {
+  const real = withRealIds(address, (await idMappings()).map((mapping): [string, string] => [mapping.temporaryId, mapping.realId]));
+  return real === address ? null : real;
 }
 
 function replaceIds(value: unknown, mappings: Map<string, string>): unknown {
@@ -417,12 +473,12 @@ export async function syncOfflineQueue(token: string) {
     let rejected = false;
     try {
       const mappings = new Map((await idMappings()).map((mapping) => [mapping.temporaryId, mapping.realId]));
-      const resolvedPath = [...mappings].reduce((path, [temporaryId, realId]) => path.replaceAll(temporaryId, realId), operation.path);
+      const resolvedPath = withRealIds(operation.path, mappings);
       if (isOffline()) break;
       const serializedOperation = `${operation.path} ${JSON.stringify(operation.body)}`;
       if (rejectedLocalIds.some((localId) => serializedOperation.includes(localId))) {
         rejected = true;
-        throw new Error("Cet enregistrement dépend d’un autre enregistrement à vérifier.");
+        throw new Error("Il attend un autre enregistrement qui n'a pas pu partir : regardez d'abord celui-là.");
       }
       let response: Response;
       try {
@@ -452,7 +508,7 @@ export async function syncOfflineQueue(token: string) {
         });
       } catch {
         void checkServer();
-        throw new Error("Serveur injoignable. Un nouvel essai sera fait automatiquement.");
+        throw new Error("Internet a coupé pendant l'envoi. Un autre essai se fera tout seul.");
       }
       reportServerReachable();
       const payload = await response.json().catch(() => null);
@@ -462,7 +518,7 @@ export async function syncOfflineQueue(token: string) {
         rejected = response.status >= 400 && response.status < 500 && ![401, 408, 429].includes(response.status);
         if (response.status === 401) window.dispatchEvent(new Event("ipaim-session-expired"));
         const message = Array.isArray(payload?.message) ? payload.message.join(", ") : payload?.message;
-        throw new Error(typeof message === "string" && message ? message : "Envoi impossible.");
+        throw new Error(typeof message === "string" && message ? message : "L'envoi n'a pas marché.");
       }
       if (payload && typeof payload.id === "string")
         await store("mappings", "readwrite", (objectStore) => objectStore.put({ temporaryId: operation.temporaryId, realId: payload.id } satisfies IdMapping));
@@ -509,7 +565,7 @@ export async function syncOfflineQueue(token: string) {
     } catch (failure) {
       await updateOfflineOperation({
         ...operation,
-        error: failure instanceof Error ? failure.message : "Synchronisation impossible.",
+        error: failure instanceof Error ? failure.message : "L'envoi n'a pas marché.",
       });
       if (!rejected) break;
       rejectedLocalIds.push(operation.temporaryId);
@@ -562,7 +618,7 @@ function applyPendingProspectRelances(
       statutRelance: body.statutRelance,
       date: new Date(operation.createdAt).toISOString(),
       dateProchaineRelance: body.dateProchaineRelance ?? null,
-      utilisateurNom: "En attente de synchronisation",
+      utilisateurNom: "Vous (pas encore envoyé)",
       _offline: true,
     });
     pendingByProspect.set(match[1], relances);
@@ -599,6 +655,21 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
       operations,
     )[0];
     return (asRecord(prospectWithPendingRelances)?.relances ?? value) as T;
+  }
+  if (resource === "/etudiants" && Array.isArray(asRecord(value)?.etudiants)) {
+    const token = window.sessionStorage.getItem("ipaim-token");
+    const operations = await listOfflineOperations(token);
+    if (!operations.length) return value;
+    // Les personnes déjà connues : on réinscrit quelqu'un par son identifiant seulement.
+    const people = new Map<string, Record<string, unknown>>();
+    for (const entry of await listCachedResponses()) {
+      if (!entry.key.startsWith(`${scope(token)}:`)) continue;
+      for (const row of (asRecord(entry.value)?.data as unknown[] | undefined ?? []).map(asRecord)) {
+        const person = asRecord(row?.personne) ?? row;
+        if (person?.id) people.set(String(person.id), person);
+      }
+    }
+    return mergeStudents(value as unknown as StudentsList, operations, people) as T;
   }
   if (resource === "/paiements/non-affectes" && Array.isArray(value)) {
     const token = window.sessionStorage.getItem("ipaim-token");
@@ -758,6 +829,18 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
       };
     }) as T;
   }
+  if (resource === "/rh/pointage/enseignants" && Array.isArray(asRecord(value)?.lignes)) {
+    // Les cours notés sans connexion apparaissent déjà dans la journée.
+    const date = parsedUrl.searchParams.get("date");
+    const waiting = (await listOfflineOperations(window.sessionStorage.getItem("ipaim-token"))).flatMap((operation) => {
+      const body = operation.path === "/scolarite/seances" && operation.method === "POST" ? asRecord(operation.body) : null;
+      return body && body.date === date
+        ? [{ id: operation.temporaryId, coursId: String(body.coursId), date: String(body.date), heureDebut: String(body.heureDebut), dureeMinutes: Number(body.dureeMinutes ?? 0), horsCreneau: body.horsCreneau === true, absents: Array.isArray(body.absents) ? body.absents.length : 0 }]
+        : [];
+    });
+    if (!waiting.length) return value;
+    return mergeLessons(value as unknown as LessonDay, waiting, await cachedLists<StoredCourse>("/academique/cours")) as T;
+  }
   if (resource === "/scolarite/seances" && Array.isArray(value)) {
     // Séances déclarées hors ligne (cahier de textes et appel) de la classe affichée.
     const classId = parsedUrl.searchParams.get("classeId");
@@ -779,7 +862,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
         heureDebut: body.heureDebut,
         dureeMinutes: Number(body.dureeMinutes ?? 0),
         contenu: body.contenu,
-        saisieParNom: "En attente de synchronisation",
+        saisieParNom: "Vous (pas encore envoyé)",
         enseignant: course.enseignant ?? null,
         cours: { id: course.id, matiere: course.matiere },
         absences: (Array.isArray(body.absents) ? body.absents : []).flatMap((absent) => {
@@ -825,18 +908,18 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
     } as T;
   }
   if (/^\/notes\/evaluations\/[^/]+\/copies$/.test(resource) && Array.isArray(gradeGrid?.copies)) {
-    const pendingCopies = new Map<number, Record<string, unknown>>();
+    const pendingCopies = new Map<string, Record<string, unknown>>();
     for (const operation of await listOfflineOperations(window.sessionStorage.getItem("ipaim-token"))) {
       const notes = asRecord(operation.body)?.notes;
       if (operation.method !== "PUT" || operation.path !== resource || !Array.isArray(notes)) continue;
-      for (const note of notes.map(asRecord)) if (note) pendingCopies.set(Number(note.numero), note);
+      for (const note of notes.map(asRecord)) if (note) pendingCopies.set(String(note.code), note);
     }
     if (!pendingCopies.size) return value;
     return {
       ...gradeGrid,
       copies: gradeGrid.copies.map((item) => {
         const copy = asRecord(item);
-        const note = copy ? pendingCopies.get(Number(copy.numero)) : undefined;
+        const note = copy ? pendingCopies.get(String(copy.code)) : undefined;
         return note ? { ...copy, valeur: note.absent || note.valeur === null || note.valeur === "" ? null : Number(note.valeur), absent: Boolean(note.absent) } : item;
       }),
     } as T;
@@ -845,7 +928,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
     // Brouillons de dépense préparés hors ligne : visibles en tête de la première page.
     const query = parsedUrl.searchParams;
     const status = query.get("statut");
-    if ((query.get("page") ?? "1") !== "1" || query.get("q") || (status && status !== "BROUILLON")) return value;
+    if ((query.get("page") ?? "1") !== "1" || query.get("q") || (status && !status.split(",").includes("BROUILLON"))) return value;
     const allOperations = await listOfflineOperations(window.sessionStorage.getItem("ipaim-token"));
     const operations = allOperations.filter((operation) => operation.path === "/depenses" && operation.method === "POST");
     if (!operations.length) return value;
@@ -869,7 +952,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
         niveauxRequis: 1,
         horsBudget: false,
         initiateurId: operation.userId,
-        initiateurNom: "Vous (hors ligne)",
+        initiateurNom: "vous (pas encore envoyé)",
         dateCreation: new Date(operation.createdAt).toISOString(),
         categorieId: body.categorieId,
         categorie: categories.find((item) => item?.id === body.categorieId) ?? { id: body.categorieId, nom: "—", livraisonRequise: false, actif: true },
@@ -1122,7 +1205,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
     if (!search) return true;
     const person = asRecord(item.personne);
     const parts = [item.nom, item.prenom, item.filiere, item.filiereSouhaitee, person?.nom, person?.prenom].filter((part): part is string => typeof part === "string");
-    return matchLevel(search, ...parts) > 0;
+    return matchLevel(search, ...parts) > 1;
   });
   const knownIds = new Set(data.map((item) => asRecord(item)?.id));
   const mergedPending = filtered.filter((item) => !knownIds.has(item.id));

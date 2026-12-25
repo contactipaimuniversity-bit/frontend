@@ -1,33 +1,63 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Search } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
-import { softFilter } from "@/lib/search-match";
+import { matchLevel, softFilter } from "@/lib/search-match";
 import { canAccessView, canOpenPersonFile, hasAccess } from "@/lib/access";
-import { LOCATION_EVENT, navigateTo, pathForDossier, pathForPerson, pathForStudent, pathForView } from "@/lib/routes";
-import { ApplicationPage, EnrollmentPage, ExpenseSummary, Person, ProspectPage, Supplier, User, formatDate, formatMoney, fullName, statusLabels } from "@/lib/types";
+import { expenseMark } from "@/lib/expenses";
+import { closedHow, searchHow } from "@/lib/how-to";
+import { useBackCloses } from "@/lib/phone-back";
+import { LOCATION_EVENT, navigateTo, pathForEmployee, pathForPerson, pathForStudent, pathForView } from "@/lib/routes";
+import { openTask } from "@/lib/tasks";
+import { personName } from "@/components/ui-kit";
+import { ExpenseSummary, Person, ProspectPage, Supplier, User, formatDate, formatMoney, fullName, statusLabels } from "@/lib/types";
+import { phoneText } from "@/lib/words";
 
-type Result = { key: string; group: string; title: string; detail: string; badge: string; path: string };
+type Result = { key: string; group: string; title: string; detail: string; badge: string; path: string; words?: string };
 type StudentHit = { id: string; nom: string; prenom: string; matricule: string | null; classe: { nom: string; annee: string } | null };
 type ReceiptHit = { id: string; numeroRecu: string | null; montant: string | number; datePaiement: string; typePaiement: string; personne?: Person };
 type EmployeeHit = { id: string; matricule: string; nom: string; prenom: string; fonction: string; statut: string };
 type FutureStudentHit = { id: string; nom: string; prenom: string; ecole: string; classe: string; serie: string; tuteurTelephone: string; contacte: boolean };
 
-const EXPENSE_STATUS: Record<string, string> = {
-  BROUILLON: "Brouillon",
-  SOUMISE: "À valider",
-  VALIDATION_FINALE: "Validation finale",
-  VALIDEE: "Validée",
-  RECEPTIONNEE: "Livrée",
-  FACTUREE: "À payer",
-  PAYEE_PARTIELLEMENT: "Payée en partie",
-  PAYEE: "Payée",
-  REJETEE: "Rejetée",
-  ANNULEE: "Annulée",
+const PER_GROUP = 4;
+const WAY_COUNT = 5;
+
+// Ce que l'on peut faire et où : trouvé sur place, sans attendre le serveur,
+// avec un mot, un mot mal écrit ou une phrase entière. Ce qui se fait dans une
+// fiche s'ouvre dans l'assistant, qui explique quoi toucher.
+const WAYS = ["Ce que vous pouvez faire", "Comment faire ?", "Écrans et réglages"];
+const findWays = (query: string, user: User | null): Result[] => searchHow(user, query, WAY_COUNT).map((item) => {
+  const read = !item.icon && item.kind !== "ecran";
+  return {
+    key: `${item.icon ? "tache" : item.kind}:${item.key}`, group: WAYS[item.icon ? 0 : read ? 1 : 2], title: item.title, words: item.words,
+    detail: item.hint ?? "", badge: read ? "Lire" : "Ouvrir", path: read ? `${pathForView("Assistant")}?faire=${item.key}` : item.path!,
+  };
+}).sort((one, other) => WAYS.indexOf(one.group) - WAYS.indexOf(other.group));
+
+/** À quel point une réponse ressemble à ce qui est tapé : 3 c'est son nom, 2 il en est question, 1 presque, 0 de loin. */
+const closeness = (query: string, result: Result) => {
+  if (matchLevel(query, result.title) > 2) return 3;
+  const level = matchLevel(query, result.title, result.words, result.detail);
+  return level > 2 ? 2 : level === 2 ? 1 : 0;
 };
 
-const PER_GROUP = 4;
+/** Ce qui ressemble le plus vient en premier ; ce qui n'y ressemble que de loin disparaît dès qu'il y a mieux. */
+function arrange(query: string, results: Result[], ways: Result[]) {
+  const groups = new Map<string, { results: Result[]; close: number }>();
+  for (const result of [...results, ...ways]) {
+    const group = groups.get(result.group) ?? { results: [], close: 0 };
+    group.results.push(result);
+    group.close = Math.max(group.close, closeness(query, result));
+    groups.set(result.group, group);
+  }
+  const top = Math.max(0, ...[...groups.values()].map((group) => group.close));
+  const kept = [...groups.values()].filter((group) => group.close > 0 || top === 0).sort((a, b) => b.close - a.close);
+  const rows = kept.flatMap((group) => group.results);
+  // Une phrase qui mène à un écran n'a pas à être écrite « exactement » : la remarque ne vaut que pour les noms.
+  return { rows, near: top < 2 && rows.some((result) => !ways.includes(result)) };
+}
+
 const take = <T,>(items: T[] | null | undefined) => (items ?? []).slice(0, PER_GROUP);
 const EXPENSE_AREAS = ["expenses", "expense-approval", "expense-final-approval", "expense-payment"] as const;
 
@@ -43,12 +73,9 @@ async function search(query: string, user: User | null): Promise<{ results: Resu
   const seesPeople = canOpenPersonFile(user);
   const seesExpenses = EXPENSE_AREAS.some(can);
   const expenseView = (["États de besoin", "Validation des dépenses", "Exécution des dépenses"] as const).find((view) => canAccessView(user, view));
-  const [people, students, applications, enrollments, prospects, future, receipts, expenses, employees, suppliers] = await Promise.all([
+  const [people, students, prospects, future, receipts, expenses, employees, suppliers] = await Promise.all([
     seesPeople ? apiFetch<{ data: Person[] }>(`/personnes?page=1&limit=${PER_GROUP}&q=${q}`, options).catch(echec) : null,
     !seesPeople && (can("academics") || can("deliberations")) ? apiFetch<StudentHit[]>(`/deliberations/etudiants?q=${q}`, options).catch(echec) : null,
-    // Sans la fiche personne, on retombe sur les dossiers eux-mêmes.
-    !seesPeople && can("scholarships") ? apiFetch<ApplicationPage>(`/demandes-bourse?page=1&limit=${PER_GROUP}&q=${q}`, options).catch(echec) : null,
-    !seesPeople && can("enrollments") ? apiFetch<EnrollmentPage>(`/inscriptions?page=1&limit=${PER_GROUP}&q=${q}`, options).catch(echec) : null,
     can("prospects") ? apiFetch<ProspectPage>(`/prospects?page=1&limit=${PER_GROUP}&q=${q}`, options).catch(echec) : null,
     can("prospects") ? apiFetch<{ data: FutureStudentHit[] }>(`/futurs-etudiants?page=1&limit=${PER_GROUP}&q=${q}`, options).catch(echec) : null,
     can("payments") ? apiFetch<ReceiptHit[]>(`/paiements?q=${q}&limit=${PER_GROUP}`, options).catch(echec) : null,
@@ -61,9 +88,9 @@ async function search(query: string, user: User | null): Promise<{ results: Resu
     ...take(people?.data).map((item) => ({
       key: `personne:${item.id}`,
       group: "Personnes",
-      title: fullName(item),
-      detail: [item.matricule, item.telephone, item.quartier].filter(Boolean).join(" · "),
-      badge: "Fiche",
+      title: personName(item),
+      detail: [item.matricule, phoneText(item.telephone), item.quartier].filter(Boolean).join(" · "),
+      badge: "Ouvrir",
       path: pathForPerson(item.id),
     })),
     ...take(students).map((item) => ({
@@ -71,47 +98,31 @@ async function search(query: string, user: User | null): Promise<{ results: Resu
       group: "Étudiants",
       title: `${item.nom} ${item.prenom}`,
       detail: [item.matricule, item.classe && `${item.classe.nom} · ${item.classe.annee}`].filter(Boolean).join(" · "),
-      badge: "Parcours",
+      badge: "Ouvrir",
       path: pathForStudent(item.id),
     })),
-    ...take(applications?.data).map((item) => ({
-      key: `demande:${item.id}`,
-      group: "Demandes de bourse",
-      title: fullName(item.personne),
-      detail: [item.filiereSouhaitee, item.personne?.telephone].filter(Boolean).join(" · "),
-      badge: statusLabels[item.statut] ?? item.statut,
-      path: pathForDossier({ type: "demande-bourse", id: item.id }),
-    })),
-    ...take(enrollments?.data).map((item) => ({
-      key: `inscription:${item.id}`,
-      group: "Inscriptions",
-      title: fullName(item.personne),
-      detail: [item.filiere, item.niveau, item.anneeScolaire].filter(Boolean).join(" · "),
-      badge: statusLabels[item.statut] ?? item.statut,
-      path: pathForDossier({ type: "inscription", id: item.id }),
-    })),
-    // Le serveur a déjà trié les reçus (numéro ou nom, en recherche souple).
-    ...take(receipts).map((item) => ({
+    // Le serveur a déjà trié les reçus ; l'argent passé d'un frais à l'autre n'en a pas.
+    ...take(receipts?.filter((item) => item.numeroRecu)).map((item) => ({
       key: `recu:${item.id}`,
       group: "Reçus et paiements",
-      title: item.numeroRecu ?? "Opération sans reçu",
+      title: item.numeroRecu!,
       detail: [fullName(item.personne), formatMoney(item.montant), formatDate(item.datePaiement)].join(" · "),
       badge: statusLabels[item.typePaiement] ?? item.typePaiement,
-      path: `${pathForView("Paiements")}?vue=journal&q=${encodeURIComponent(item.numeroRecu ?? fullName(item.personne))}`,
+      path: `${pathForView("Paiements")}?vue=journal&q=${encodeURIComponent(item.numeroRecu!)}`,
     })),
     ...take(expenses?.data).map((item) => ({
       key: `depense:${item.id}`,
-      group: "États de besoin",
+      group: "Dépenses",
       title: `${item.numero} · ${item.objet}`,
       detail: [item.fournisseur?.nom, formatMoney(item.montant), item.initiateurNom].filter(Boolean).join(" · "),
-      badge: EXPENSE_STATUS[item.statut] ?? item.statut,
+      badge: expenseMark(item).text,
       path: `${pathForView(expenseView ?? "États de besoin")}?depense=${encodeURIComponent(item.id)}`,
     })),
-    ...take(softFilter(suppliers ?? [], query, (item) => [item.nom, item.telephone])).map((item) => ({
+    ...take(softFilter(suppliers ?? [], query, (item) => [item.nom, item.telephone], true)).map((item) => ({
       key: `fournisseur:${item.id}`,
       group: "Fournisseurs",
       title: item.nom,
-      detail: [item.telephone, item.email].filter(Boolean).join(" · "),
+      detail: [phoneText(item.telephone), item.email].filter(Boolean).join(" · "),
       badge: item.actif ? "Actif" : "Inactif",
       path: `${pathForView("Paramètres finances")}?vue=fournisseurs`,
     })),
@@ -120,22 +131,22 @@ async function search(query: string, user: User | null): Promise<{ results: Resu
       group: "Personnel",
       title: `${item.nom} ${item.prenom}`,
       detail: [item.matricule, item.fonction].filter(Boolean).join(" · "),
-      badge: item.statut === "ACTIF" ? "En activité" : item.statut === "SORTI" ? "Sorti" : "Suspendu",
-      path: `${pathForView("Personnel")}?vue=dossiers&employe=${encodeURIComponent(item.id)}`,
+      badge: item.statut === "SORTI" ? "A quitté l'école" : "",
+      path: pathForEmployee(item.id),
     })),
     ...take(prospects?.data).map((item) => ({
       key: `prospect:${item.id}`,
-      group: "Prospects",
-      title: fullName(item.personne),
-      detail: [item.filiereSouhaitee, item.personne?.telephone].filter(Boolean).join(" · "),
+      group: "Personnes intéressées",
+      title: personName(item.personne),
+      detail: [item.filiereSouhaitee, phoneText(item.personne?.telephone)].filter(Boolean).join(" · "),
       badge: statusLabels[item.statutRelance] ?? item.statutRelance,
       path: seesPeople && item.personne?.id ? pathForPerson(item.personne.id) : pathForView("Prospects"),
     })),
     ...take(future?.data).map((item) => ({
       key: `futur:${item.id}`,
-      group: "Futurs étudiants",
+      group: "Lycéens du site",
       title: `${item.nom} ${item.prenom}`,
-      detail: [item.ecole, `${item.classe} · série ${item.serie}`, item.tuteurTelephone].filter(Boolean).join(" · "),
+      detail: [item.ecole, `${item.classe} · série ${item.serie}`, phoneText(item.tuteurTelephone)].filter(Boolean).join(" · "),
       badge: item.contacte ? "Contacté" : "À contacter",
       path: `${pathForView("Futurs étudiants")}?q=${encodeURIComponent(item.nom)}`,
     })),
@@ -197,12 +208,16 @@ export function GlobalSearch({ user }: { user: User | null }) {
     };
   }, []);
 
-  const visible = term.length >= 2 ? results ?? [] : [];
+  // À ressemblance égale, les personnes d'abord : c'est ce que l'on cherche le plus.
+  const { rows: visible, near } = term.length >= 2 ? arrange(term, loading ? [] : results ?? [], findWays(term, user)) : { rows: [], near: false };
+  const closed = term.length >= 2 && !loading && !visible.length ? closedHow(user, term) : null;
+  useBackCloses(() => { setOpen(false); input.current?.blur(); }, open && term.length > 0);
   const choose = (result: Result) => {
     setOpen(false);
     setQuery("");
     input.current?.blur();
-    navigateTo(result.path);
+    if (result.key.startsWith("tache:")) openTask(result);
+    else navigateTo(result.path);
   };
 
   return (
@@ -215,8 +230,8 @@ export function GlobalSearch({ user }: { user: User | null }) {
           role="combobox"
           aria-expanded={open && term.length >= 2}
           aria-controls="global-search-results"
-          aria-label="Rechercher une personne, un dossier, un reçu ou une dépense"
-          placeholder="Nom, matricule, téléphone, n° de reçu ou d'état de besoin…"
+          aria-label="Chercher une personne, un reçu ou une action"
+          placeholder="Chercher un nom, un reçu, ou ce que vous voulez faire"
           value={query}
           onChange={(event) => { setQuery(event.target.value); setOpen(true); }}
           onFocus={() => setOpen(true)}
@@ -227,13 +242,14 @@ export function GlobalSearch({ user }: { user: User | null }) {
             if (event.key === "Enter" && visible[activeIndex]) { event.preventDefault(); choose(visible[activeIndex]); }
           }}
         />
-        <kbd>Ctrl K</kbd>
+        {query && <button type="button" className="global-search-clear" aria-label="Effacer" onClick={() => { setQuery(""); input.current?.focus(); }}><X size={17} aria-hidden="true" /></button>}
       </div>
       {open && term.length >= 2 && (
         <div className="global-search-panel" id="global-search-results" role="listbox">
           {loading && !visible.length && <p className="global-search-empty">Recherche…</p>}
-          {!loading && !visible.length && !failed && <p className="global-search-empty">Rien ne correspond à « {term} ».</p>}
-          {!loading && failed && <p className="global-search-empty">Le serveur n&apos;a pas répondu pour une partie de la recherche : réessayez dans un instant.</p>}
+          {!loading && !visible.length && !failed && <p className="global-search-empty">{closed ? <>« {closed.title} » n&apos;est pas ouvert à votre poste. Demandez à un administrateur.</> : <>Rien ne ressemble à « {term} ». Essayez seulement le début du nom, ou un autre mot.</>}</p>}
+          {!loading && near && visible.length > 0 && <p className="global-search-empty">Rien ne s&apos;écrit exactement comme ça. Voici ce qui y ressemble.</p>}
+          {!loading && failed && <p className="global-search-empty">La recherche n&apos;est pas complète : la connexion a été coupée. Réessayez dans un instant.</p>}
           {visible.map((result, index) => (
             <div key={result.key}>
               {(index === 0 || visible[index - 1].group !== result.group) && <p className="global-search-group">{result.group}</p>}

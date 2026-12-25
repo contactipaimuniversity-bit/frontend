@@ -52,18 +52,24 @@ export const ACCESS_FEATURES = [
   { key: "tuition-adjustments", label: "Frais de scolarité · réductions et échéanciers individuels" },
   { key: "announcements", label: "Annonces aux étudiants" },
   { key: "website", label: "Site vitrine · carrousel" },
-  { key: "evaluations", label: "Évaluation du personnel · fiches et campagnes" },
+  { key: "evaluations", label: "Évaluations du personnel : questions et notes" },
 ] as const;
 
 export type AccessArea = (typeof ACCESS_FEATURES)[number]["key"];
 export type AccessPermission = `view:${AccessArea}` | `edit:${AccessArea}`;
 
 // Une page ouverte à plusieurs rôles liste toutes les fonctionnalités qui y donnent accès.
+// Les rubriques servies par /rapports/synthese et /rapports/a-faire.
+export const DASHBOARD_FIGURE_AREAS: AccessArea[] = ["dashboard-trend", "dashboard-prospects", "dashboard-applications", "dashboard-applications-open", "dashboard-people", "dashboard-enrollments", "dashboard-collected", "dashboard-receivables", "dashboard-scholarship-types", "dashboard-recent-applications", "dashboard-recent-enrollments"];
+export const DASHBOARD_WORKLIST_AREAS: AccessArea[] = ["dashboard-followups", "dashboard-interviews", "dashboard-incomplete", "dashboard-unpaid"];
+
 export const VIEW_ACCESS: Partial<Record<ViewName, AccessArea | AccessArea[]>> = {
   // La vue d'ensemble est la page d'accueil de tous ; chacun n'y voit que les
   // cartes et les blocs attribués à son poste.
   "Résumé de la journée": "daily-summary",
   "Demandes de bourse": "scholarships",
+  // La liste des étudiants sert à la secrétaire, à la caisse et à la scolarité.
+  Étudiants: ["enrollments", "people", "payments", "certificates", "academics", "deliberations"],
   Inscriptions: "enrollments",
   Certificats: "certificates",
   Paiements: "payments",
@@ -73,8 +79,8 @@ export const VIEW_ACCESS: Partial<Record<ViewName, AccessArea | AccessArea[]>> =
   Personnes: "people",
   Recrutement: "recruiting",
   Référentiels: "references",
-  Synchronisation: "sync",
-  Rapports: "reports",
+  // Le rapport complet, ou les seuls chiffres attribués au poste.
+  Rapports: ["reports", ...DASHBOARD_FIGURE_AREAS],
   "États de besoin": "expenses",
   "Validation des dépenses": ["expense-approval", "expense-final-approval"],
   "Exécution des dépenses": "expense-payment",
@@ -82,7 +88,7 @@ export const VIEW_ACCESS: Partial<Record<ViewName, AccessArea | AccessArea[]>> =
   "Paramètres finances": "finance-settings",
   "Frais de scolarité": "tuition-settings",
   Annonces: "announcements",
-  "Fiches d'accès": ["people", "enrollments"],
+  "Fiches d'accès": ["people", "enrollments", "academics"],
   "Site vitrine": "website",
   // « Mon évaluation » est ouverte à tous : chacun n'y voit que sa fiche.
   "Évaluation du personnel": "evaluations",
@@ -101,10 +107,6 @@ export const VIEW_ACCESS: Partial<Record<ViewName, AccessArea | AccessArea[]>> =
   Paie: ["payroll", "payroll-approval"],
 };
 
-// Les rubriques servies par /rapports/synthese et /rapports/a-faire.
-export const DASHBOARD_FIGURE_AREAS: AccessArea[] = ["dashboard-trend", "dashboard-prospects", "dashboard-applications", "dashboard-applications-open", "dashboard-people", "dashboard-enrollments", "dashboard-collected", "dashboard-receivables", "dashboard-scholarship-types", "dashboard-recent-applications", "dashboard-recent-enrollments"];
-export const DASHBOARD_WORKLIST_AREAS: AccessArea[] = ["dashboard-followups", "dashboard-interviews", "dashboard-incomplete", "dashboard-unpaid"];
-
 export function hasAccess(user: User | null, area: AccessArea, mode: "view" | "edit" = "view") {
   return user?.role === "admin" || Boolean(user?.permissions?.includes(`${mode}:${area}`));
 }
@@ -112,6 +114,14 @@ export function hasAccess(user: User | null, area: AccessArea, mode: "view" | "e
 export function canOpenPersonFile(user: User | null) {
   return (["people", "scholarships", "enrollments", "payments"] as const).some((area) => hasAccess(user, area));
 }
+
+/** Mêmes règles que le serveur pour /etudiants/:id : chacun n'y voit que ce qui le regarde. */
+export function canOpenSheet(user: User | null) {
+  return canOpenPersonFile(user) || (["certificates", "academics", "deliberations"] as const).some((area) => hasAccess(user, area));
+}
+
+/** « Peut-on voir (ou changer) au moins un de ces sujets ? », prêt à poser à n'importe qui. */
+export const opens = (mode: "view" | "edit", ...areas: AccessArea[]) => (user: User | null) => areas.some((area) => hasAccess(user, area, mode));
 
 export function canAccessView(user: User | null, view: ViewName) {
   const areas = VIEW_ACCESS[view];

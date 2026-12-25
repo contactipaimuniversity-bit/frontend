@@ -1,263 +1,219 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { Pencil, Printer } from "lucide-react";
-import { CampaignBadge, MarksGrid, SectionsEditor, SectionsView, missingMarks } from "@/components/evaluation-kit";
+import { CalendarClock, ClipboardCheck, FileText, LockOpen, Printer } from "lucide-react";
+import { EvaluationSheetPage } from "@/components/evaluation-sheet";
 import { askConfirm, toast } from "@/components/feedback";
-import { Badge, Empty, FormActions, HubBack, LoadingBlock, Modal, PageIntro, Panel, Tabs, messageOf, number, send, today, useAction, useForm, useLoad } from "@/components/ui-kit";
+import { ListItem, ListRows } from "@/components/student-rows";
+import { ActionMenu, FormActions, LoadingBlock, MenuAction, Modal, PageActions, PillChoice, SearchBox, send, useAction, useAutoOpen, useForm, useKept, useLoad } from "@/components/ui-kit";
 import { hasAccess } from "@/lib/access";
 import { apiFetch } from "@/lib/api";
-import { PERIOD_LABELS, SHEET_TITLES, average, campaignTitle, evaluationsPdf, sheetsPdf, type Campaign, type EvaluationRecord, type Sheet, type SheetKind } from "@/lib/evaluation-pdf";
+import { evaluationsPdf, sheetsPdf } from "@/lib/evaluation-pdf";
+import { Board, EVALUATIONS, EvaluationRecord, FullRound, Member, Step, hasQuestions, nextRounds, outOfTen, roundName, roundTitle, stepOf, until } from "@/lib/evaluations";
+import { localDay } from "@/lib/periods";
 import { printTask } from "@/lib/print-progress";
-import { User, formatDate } from "@/lib/types";
+import { navigateTo, pathForEvaluation, pathForView } from "@/lib/routes";
+import { searchIn } from "@/lib/search-match";
+import { addDays, dayWords, jobOf } from "@/lib/staff";
+import type { Remark } from "@/lib/students";
+import { User } from "@/lib/types";
 
-type Member = Sheet & { employeId: string; compteLie: boolean };
-type Summary = { id: string; employeId: string | null; titulaire: string; fonction: string; employeLe: string | null; responsableLe: string | null; moyenneEmploye: number | null; moyenneResponsable: number | null };
-type FullCampaign = Campaign & { evaluations: Summary[] };
-type Board = { personnel: Member[]; campagnes: FullCampaign[]; modeles: Array<{ cle: string; fonction: string }> };
+// L'évaluation du personnel : une seule liste, rangée par ce qu'il reste à
+// faire. En haut, ceux qui attendent une note.
 
-const BASE = "/evaluations-personnel";
-const KINDS: SheetKind[] = ["poste", "objectifs", "competences"];
-const LINE_LABELS: Record<SheetKind, string> = { poste: "Mission", objectifs: "Objectif", competences: "Question" };
-const failed = (failure: unknown) => toast(messageOf(failure), "error");
-const filled = (sheet: Sheet) => KINDS.filter((kind) => sheet[kind].some((section) => section.lignes.length)).length;
+const GROUPS: Array<{ step: Step; title: string; button?: string }> = [
+  { step: "noter", title: "À noter", button: "Noter" },
+  { step: "feuille", title: "Feuilles à recopier", button: "Recopier ses notes" },
+  { step: "attente", title: "On attend leurs notes" },
+  { step: "avenir", title: "Prêts pour l'évaluation" },
+  { step: "fait", title: "Déjà notés" },
+  { step: "sansnote", title: "Pas notés" },
+  { step: "questions", title: "Pas encore de questions", button: "Choisir ses questions" },
+];
+const people = (count: number) => `${count} ${count > 1 ? "personnes" : "personne"}`;
 
-// ---------- Évaluation d'une personne ----------
-
-function EvaluationEditor({ record, canEdit, onChange }: { record: EvaluationRecord; canEdit: boolean; onChange: (record: EvaluationRecord) => void }) {
-  // Sans compte, l'auto-évaluation se fait sur papier et se recopie ici.
-  const paper = !record.compteLie && !record.employeLe && record.campagne.etat === "EN_COURS";
-  const canMark = record.campagne.etat !== "CLOTUREE" && (record.employeLe !== null || record.campagne.etat === "TERMINEE");
-  const editing = canEdit && (paper || canMark);
-  const [marks, setMarks] = useState(paper ? record.notesEmploye : record.notesResponsable);
-  const [comment, setComment] = useState((paper ? record.commentaireEmploye : record.commentaireResponsable) ?? "");
-  const action = useAction();
-  const missing = missingMarks(marks, record.grille);
-  const own = average(record.notesEmploye, record.grille);
-  const save = (finish: boolean) =>
-    action.run(async () => {
-      onChange(await send<EvaluationRecord>(`${BASE}/evaluations/${record.id}/${paper ? "fiche-papier" : "responsable"}`, "PUT", { notes: marks, commentaire: comment, terminer: finish }, true));
-      toast(finish ? (paper ? "Auto-évaluation enregistrée." : "Évaluation terminée : la personne voit votre note.") : "Brouillon enregistré.");
-    });
-  return (
-    <>
-      <p className="panel-subtitle">
-        {campaignTitle(record.campagne)} <CampaignBadge campaign={record.campagne} />{" "}
-        {paper
-          ? "Cette personne n'a pas de compte : recopiez ici les notes de sa fiche papier."
-          : record.employeLe
-            ? `Auto-évaluation envoyée le ${formatDate(record.employeLe)}${own === null ? "" : `, moyenne ${number(own)} / 10`}. À vous de noter.`
-            : canMark ? "La personne ne s'est pas évaluée à temps : vous pouvez noter." : "En attente de son auto-évaluation : vous pourrez noter ensuite."}
-      </p>
-      <MarksGrid sections={record.grille} marks={marks} onChange={editing ? setMarks : undefined} other={paper ? undefined : record.notesEmploye} otherLabel="Sa note" />
-      <div className="entity-form">
-        {!paper && record.commentaireEmploye && <p className="marks-other">Son commentaire : {record.commentaireEmploye}</p>}
-        {(editing || comment) && <label>{paper ? "Commentaire de la personne" : "Commentaire du responsable"}<textarea rows={3} maxLength={2000} disabled={!editing} value={comment} onChange={(event) => setComment(event.target.value)} /></label>}
-        {record.responsableLe && <p className="panel-subtitle">Terminée le {formatDate(record.responsableLe)} par {record.responsableParNom}.</p>}
-        {action.error && <p className="form-error">{action.error}</p>}
-        <div className="form-actions">
-          <button type="button" className="secondary-button" onClick={() => void evaluationsPdf([record], !record.employeLe && !record.responsableLe).catch(failed)}><Printer size={15} aria-hidden="true" /> Imprimer</button>
-          {editing && <>
-            <button type="button" className="secondary-button" disabled={action.busy} onClick={() => void save(false)}>Enregistrer le brouillon</button>
-            <button type="button" className="primary-button compact" disabled={action.busy || missing > 0} onClick={() => void save(true)}>{missing ? `${missing} question(s) à noter` : paper ? "Valider l'auto-évaluation" : "Terminer l'évaluation"}</button>
-          </>}
-        </div>
-      </div>
-    </>
-  );
+export function StaffEvaluationPage({ user, refreshSignal, personId, onChanged }: { user: User | null; refreshSignal: number; personId: string | null; onChanged: () => void }) {
+  return personId
+    ? <EvaluationSheetPage key={personId} id={personId} user={user} refreshSignal={refreshSignal} onChanged={onChanged} />
+    : <EvaluationList user={user} refreshSignal={refreshSignal} onChanged={onChanged} />;
 }
 
-function EvaluationTab({ id, canEdit }: { id: string; canEdit: boolean }) {
-  const record = useLoad<EvaluationRecord>(`${BASE}/evaluations/${id}`);
-  const [version, setVersion] = useState(0);
-  if (!record.data) return record.error ? <p className="form-error">{record.error}</p> : <LoadingBlock />;
-  return <EvaluationEditor key={version} record={record.data} canEdit={canEdit} onChange={(next) => { record.setData(next); setVersion((current) => current + 1); }} />;
-}
-
-// ---------- Fiche d'une personne ----------
-
-function SheetTab({ member, kind, board, canEdit, running, onSaved, onDirty }: { member: Member; kind: SheetKind; board: Board; canEdit: boolean; running: boolean; onSaved: (board: Board) => void; onDirty: (dirty: boolean) => void }) {
-  const [draft, setDraftValue] = useState<Sheet["poste"] | null>(null);
-  const [superior, setSuperior] = useState(member.superieur ?? "");
-  const [model, setModel] = useState("");
+function EvaluationList({ user, refreshSignal, onChanged }: { user: User | null; refreshSignal: number; onChanged: () => void }) {
+  const list = useLoad<Board>(EVALUATIONS, refreshSignal);
+  const canEdit = hasAccess(user, "evaluations", "edit");
+  const [roundId, setRoundId] = useKept("evaluations:laquelle", "");
+  const [open, setOpen] = useState<"commencer" | "dates" | null>(null);
+  const [query, setQuery] = useState("");
   const action = useAction();
-  const setDraft = (next: Sheet["poste"] | null) => { setDraftValue(next); onDirty(next !== null); };
-  const save = (body: object, done: string) =>
-    action.run(async () => {
-      onSaved(await send<Board>(`${BASE}/fiches/${member.employeId}`, "PATCH", body, true));
-      setDraft(null);
-      toast(done);
-    });
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void save({ [kind]: draft, ...(kind === "poste" ? { superieur: superior } : {}) }, running ? "Enregistré. La campagne en cours suit la fiche." : "Enregistré.");
+  useAutoOpen("nouveau", () => { if (canEdit) setOpen("commencer"); });
+  const board = list.data;
+  const rounds = board?.campagnes ?? [];
+  const round = rounds.find((item) => item.id === roundId) ?? rounds[0];
+  const running = Boolean(round && round.etat !== "CLOTUREE");
+  const saved = (next: Board) => { list.setData(next); onChanged(); };
+  if (!board) return <div className="content-scroll">{list.error ? <p className="notice warn">{list.error}</p> : <LoadingBlock lines={8} />}</div>;
+
+  const evaluationOf = (member: Member) => round?.evaluations.find((item) => item.employeId === member.employeId);
+  const { rows: shown, near } = searchIn(board.personnel, query, (member) => [member.titulaire, jobOf(member)]);
+  const groups = GROUPS.map((group) => ({ ...group, members: shown.filter((member) => stepOf(member, round, evaluationOf(member)) === group.step) })).filter((group) => group.members.length);
+  const total = round?.evaluations.length ?? 0;
+  const done = round?.evaluations.filter((item) => item.responsableLe).length ?? 0;
+  const allDone = running && total > 0 && done === total;
+
+  const item = (member: Member): ListItem<Member> => {
+    const evaluation = evaluationOf(member);
+    const step = stepOf(member, round, evaluation);
+    const marks: Remark[] = [
+      ...(member.moi ? [{ text: "C'est vous", tone: "off" as const }] : []),
+      ...(step === "noter" && !evaluation?.employeLe ? [{ text: "N'a pas envoyé ses notes", tone: "wait" as const }] : []),
+    ];
+    return { key: member.employeId, name: member.nomListe ?? member.titulaire, detail: jobOf(member), marks, ...(step === "fait" ? { amount: outOfTen(evaluation?.moyenneResponsable ?? null) } : {}), row: member };
   };
-  if (draft)
-    return (
-      <form className="entity-form" onSubmit={submit}>
-        {kind === "poste" && <label>Sous l&apos;autorité de<input maxLength={120} value={superior} onChange={(event) => setSuperior(event.target.value)} /></label>}
-        <SectionsEditor sections={draft} onChange={setDraft} lineLabel={LINE_LABELS[kind]} detailLabel={kind === "objectifs" ? "Indicateur de réussite" : undefined} />
-        {action.error && <p className="form-error">{action.error}</p>}
-        <FormActions busy={action.busy} onCancel={() => setDraft(null)} />
-      </form>
-    );
+  const openMember = (member: Member) => navigateTo(member.moi && evaluationOf(member) ? pathForView("Mon évaluation") : pathForEvaluation(member.employeId));
+
+  const printAll = (from: FullRound, only?: Set<string>) =>
+    void printTask("Préparation des feuilles…", async () => {
+      const records = await apiFetch<EvaluationRecord[]>(`${EVALUATIONS}/campagnes/${from.id}/evaluations`, { skipCache: true });
+      await evaluationsPdf(only ? records.filter((record) => only.has(record.id)) : records, "auto");
+    }).catch(() => undefined);
+  const toWrite = (round?.evaluations ?? []).filter((evaluation) => groups.find((group) => group.step === "feuille")?.members.some((member) => member.employeId === evaluation.employeId));
+  const withSheet = board.personnel.filter((member) => member.poste.length || member.objectifs.length);
+  const printSheets = () => void printTask("Préparation des fiches de poste…", () => sheetsPdf(withSheet, ["poste", "objectifs"])).catch(() => undefined);
+
+  const end = async (target: FullRound) => {
+    const left = target.evaluations.filter((evaluation) => !evaluation.responsableLe);
+    const names = left.length > 4 ? `${left.slice(0, 3).map((evaluation) => evaluation.titulaire).join(", ")} et ${left.length - 3} autres` : left.map((evaluation) => evaluation.titulaire).join(", ");
+    if (!(await askConfirm({ title: `Terminer l'${roundTitle(target).replace("É", "é")} ?`, message: `${left.length ? `${people(left.length)} ${left.length > 1 ? "n'ont" : "n'a"} pas encore vos notes : ${names}. ` : ""}Ensuite, plus aucune note ne pourra changer.`, confirmLabel: "Terminer", danger: left.length > 0 }))) return;
+    void action.run(async () => { saved(await send<Board>(`${EVALUATIONS}/campagnes/${target.id}/cloturer`, "POST", {}, true)); toast("Évaluation terminée."); });
+  };
+  const reopen = async (target: FullRound) => {
+    if (!(await askConfirm({ title: `Rouvrir l'${roundTitle(target).replace("É", "é")} ?`, message: "Vous pourrez de nouveau changer les notes.", confirmLabel: "Rouvrir" }))) return;
+    void action.run(async () => { saved(await send<Board>(`${EVALUATIONS}/campagnes/${target.id}/rouvrir`, "POST", {}, true)); toast("Vous pouvez de nouveau changer les notes."); });
+  };
+  const more: MenuAction[] = [
+    ...(round ? [{ label: "Imprimer les évaluations", hint: "Une feuille par personne, remplie ou à remplir", icon: Printer, onClick: () => printAll(round) }] : []),
+    ...(withSheet.length ? [{ label: "Imprimer les fiches de poste", hint: "Missions et objectifs, à faire signer", icon: FileText, onClick: printSheets }] : []),
+    ...(canEdit && round && running ? [
+      { label: "Changer les dates", hint: `Chacun se note ${until(round)}`, icon: CalendarClock, onClick: () => setOpen("dates") },
+      { label: "Terminer cette évaluation", hint: "Ensuite, les notes ne changent plus", icon: ClipboardCheck, onClick: () => void end(round) },
+    ] : []),
+    ...(canEdit && round && !running ? [{ label: "Rouvrir cette évaluation", hint: "Pour corriger une note", icon: LockOpen, onClick: () => void reopen(round) }] : []),
+  ];
+
+  const state = (name: "chacun" | "vous" | "fin") => {
+    const place = allDone ? 2 : round?.etat === "TERMINEE" ? 1 : 0;
+    const mine = ["chacun", "vous", "fin"].indexOf(name);
+    return mine < place ? "done" : mine === place ? "now" : undefined;
+  };
   return (
-    <>
-      {filled(member) === 0 && canEdit && (
-        <div className="sheet-start">
-          <span>Fiche vide. Partez d&apos;un modèle, puis modifiez-le :</span>
-          <select className="expense-select" aria-label="Modèle de fiche" value={model} onChange={(event) => setModel(event.target.value)}><option value="">Choisir un modèle</option>{board.modeles.map((item) => <option key={item.cle} value={item.cle}>{item.fonction}</option>)}</select>
-          <button type="button" className="outline-button small" disabled={!model || action.busy} onClick={() => void save({ modele: model }, "Modèle repris : relisez-le et modifiez-le.")}>Utiliser</button>
+    <div className="content-scroll">
+      <PageActions>
+        <ActionMenu label="Autres actions" actions={more} />
+        {canEdit && !running && board.personnel.length > 0 && <button type="button" className="primary-button compact" onClick={() => setOpen("commencer")}><ClipboardCheck size={18} aria-hidden="true" /> Commencer une évaluation</button>}
+      </PageActions>
+      {action.error && <p className="form-error" role="alert">{action.error}</p>}
+      {rounds.length > 1 && (
+        <div className="list-tools">
+          <select aria-label="Quelle évaluation ?" value={round?.id} onChange={(event) => setRoundId(event.target.value)}>{rounds.map((option) => <option key={option.id} value={option.id}>{roundName(option)}</option>)}</select>
         </div>
       )}
-      {action.error && <p className="form-error">{action.error}</p>}
-      <SectionsView sections={member[kind]} />
-      <div className="form-actions">
-        <button type="button" className="secondary-button" disabled={!member[kind].length} onClick={() => void sheetsPdf([member], [kind]).catch(failed)}><Printer size={15} aria-hidden="true" /> Imprimer</button>
-        {canEdit && <button type="button" className="primary-button compact" onClick={() => setDraft(member[kind])}><Pencil size={15} aria-hidden="true" /> Modifier</button>}
-      </div>
-    </>
+      {round && running && (
+        <ol className="way">
+          <li className={state("chacun")} aria-current={state("chacun") === "now" ? "step" : undefined}><span>Chacun se note</span><small>{round.etat === "A_VENIR" ? `À partir du ${dayWords(round.dateDebut)}` : until(round)}</small></li>
+          <li className={state("vous")} aria-current={state("vous") === "now" ? "step" : undefined}><span>Vous notez</span><small>{done} sur {total}</small></li>
+          <li className={state("fin")} aria-current={state("fin") === "now" ? "step" : undefined}><span>C&apos;est terminé</span></li>
+        </ol>
+      )}
+      {round && !running && <p className="quiet-note">{roundTitle(round)} : terminée. {people(done)} sur {total} {done > 1 ? "ont été notées" : "a été notée"}.</p>}
+      {allDone && round && canEdit && <p className="notice"><span>Tout le monde est noté.</span><button type="button" className="primary-button compact" disabled={action.busy} onClick={() => void end(round)}>Terminer cette évaluation</button></p>}
+      {!rounds.length && board.personnel.length > 0 && (
+        <p className="notice"><span>Deux fois par an, chaque employé se donne des notes de 1 à 10, puis vous lui donnez les vôtres. Le système prépare les questions selon son travail.</span></p>
+      )}
+      {board.personnel.length > 12 && <div className="list-tools"><SearchBox value={query} onChange={setQuery} placeholder="Nom ou travail" near={near} /></div>}
+      {!board.personnel.length && <div className="list-empty"><p>Il n&apos;y a pas encore d&apos;employé. Les professeurs payés à l&apos;heure ne sont pas évalués ici.</p>{hasAccess(user, "hr", "edit") && <button type="button" className="primary-button compact" onClick={() => navigateTo("/personnel?vue=dossiers&nouveau=1")}>Ajouter un employé</button>}</div>}
+      {query && !shown.length && <div className="list-empty"><p>Personne ne correspond à « {query} ».</p></div>}
+      {rounds.length
+        ? groups.map((group) => (
+            <section key={group.step} className="list-group">
+              <h2>{group.title} <b>{group.members.length}</b>{group.step === "feuille" && round && <button type="button" className="link-button" onClick={() => printAll(round, new Set(toWrite.map((evaluation) => evaluation.id)))}><Printer size={17} aria-hidden="true" /> Imprimer leurs feuilles</button>}</h2>
+              <ListRows items={group.members.map(item)} onOpen={openMember} tail={(member) => group.button && canEdit && !member.moi ? <button type="button" className="secondary-button" onClick={() => openMember(member)}>{group.button}</button> : null} empty={null} />
+            </section>
+          ))
+        : shown.length > 0 && <ListRows items={shown.map((member) => ({ ...item(member), marks: hasQuestions(member) ? [{ text: "Questions prêtes", tone: "ok" }] : [] }))} onOpen={openMember} empty={null} />}
+      {open === "commencer" && <StartWindow board={board} onClose={() => setOpen(null)} onSaved={(next) => { setRoundId(""); saved(next); setOpen(null); }} />}
+      {open === "dates" && round && <DatesWindow round={round} onClose={() => setOpen(null)} onSaved={(next) => { saved(next); setOpen(null); }} />}
+    </div>
   );
 }
 
-type PersonTab = SheetKind | "evaluation";
-
-function PersonPage({ member, evaluation, board, canEdit, running, onBack, onSaved }: { member: Member; evaluation: Summary | undefined; board: Board; canEdit: boolean; running: boolean; onBack: () => void; onSaved: (board: Board) => void }) {
-  const [tab, setTab] = useState<PersonTab>(evaluation ? "evaluation" : "poste");
-  const [dirty, setDirty] = useState(false);
-  const leave = async (next: () => void) => {
-    if (dirty && !(await askConfirm({ title: "Abandonner les modifications ?", message: "Elles ne sont pas enregistrées.", confirmLabel: "Abandonner", danger: true }))) return;
-    setDirty(false);
-    next();
-  };
-  const tabs: Array<[PersonTab, string]> = [...(evaluation ? ([["evaluation", "Évaluation"]] as Array<[PersonTab, string]>) : []), ...KINDS.map((kind) => [kind, SHEET_TITLES[kind]] as [PersonTab, string])];
-  return (
-    <>
-      <HubBack label="Évaluation du personnel" onBack={() => void leave(onBack)} />
-      <Panel eyebrow={member.fonction} title={member.titulaire} subtitle={member.compteLie ? undefined : "Sans compte : pour qu'elle s'évalue elle-même, liez son compte dans Personnel › sa fiche."}>
-        <Tabs label="Rubrique" value={tab} onChange={(next) => void leave(() => setTab(next))} tabs={tabs} />
-        {tab === "evaluation" && evaluation
-          ? <EvaluationTab id={evaluation.id} canEdit={canEdit} />
-          : tab !== "evaluation" && <SheetTab key={tab} member={member} kind={tab} board={board} canEdit={canEdit} running={running} onSaved={onSaved} onDirty={setDirty} />}
-      </Panel>
-    </>
-  );
-}
-
-// ---------- Campagne ----------
-
-function CampaignForm({ campaign, onClose, onSaved }: { campaign: FullCampaign | null; onClose: () => void; onSaved: (board: Board) => void }) {
-  const month = new Date().getMonth();
-  const form = useForm({ periode: campaign?.periode ?? (month >= 2 && month <= 7 ? "MI_ANNEE" : "FIN_ANNEE"), annee: String(campaign?.annee ?? new Date().getFullYear()), dateDebut: campaign?.dateDebut.slice(0, 10) ?? today(), dateFin: campaign?.dateFin.slice(0, 10) ?? "" });
+/** Laquelle, jusqu'à quand, et les questions de ceux qui n'en ont pas encore. */
+function StartWindow({ board, onClose, onSaved }: { board: Board; onClose: () => void; onSaved: (board: Board) => void }) {
+  const choices = nextRounds(board.campagnes).map((round) => ({ value: `${round.periode}|${round.annee}`, label: roundName(round) }));
+  const [which, setWhich] = useState(choices[0]?.value ?? "");
+  const form = useForm({ dateDebut: localDay(), dateFin: addDays(localDay(), 14) });
+  const missing = board.personnel.filter((member) => !hasQuestions(member));
+  const [jobs, setJobs] = useState<Record<string, string>>(() => Object.fromEntries(missing.map((member) => [member.employeId, member.metier])));
   const action = useAction();
+  const invited = board.personnel.length - missing.filter((member) => !jobs[member.employeId]).length;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void action.run(async () => {
-      const { dateDebut, dateFin } = form.values;
-      onSaved(await send<Board>(campaign ? `${BASE}/campagnes/${campaign.id}` : `${BASE}/campagnes`, campaign ? "PATCH" : "POST", campaign ? { dateDebut, dateFin } : form.values, true));
-      toast(campaign ? "Dates enregistrées." : "Campagne ouverte.");
+      const [periode, annee] = which.split("|");
+      const modeles = Object.fromEntries(Object.entries(jobs).filter(([, job]) => job));
+      onSaved(await send<Board>(`${EVALUATIONS}/campagnes`, "POST", { periode, annee: Number(annee), ...form.values, modeles }, true));
+      toast(`C'est parti pour ${people(invited)}.`);
     });
   };
   return (
-    <Modal title={campaign ? `Dates · ${campaignTitle(campaign)}` : "Ouvrir une campagne d'évaluation"} onClose={onClose}>
+    <Modal title="Commencer une évaluation" onClose={onClose}>
       <form className="entity-form" onSubmit={submit}>
-        {!campaign && (
-          <div className="form-grid">
-            <label>Période<select {...form.bind("periode")}>{Object.entries(PERIOD_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
-            <label>Année<input required type="number" min={2020} max={2100} {...form.bind("annee")} /></label>
-          </div>
-        )}
+        <PillChoice label="Laquelle ?" value={which} choices={choices} onChange={setWhich} />
         <div className="form-grid">
-          <label>Date de début<input required type="date" {...form.bind("dateDebut")} /></label>
-          <label>Date de fin<input required type="date" min={form.values.dateDebut} {...form.bind("dateFin")} /></label>
+          <label>Chacun se note à partir du<input required type="date" {...form.bind("dateDebut")} /></label>
+          <label>Jusqu&apos;au<input required type="date" min={form.values.dateDebut} {...form.bind("dateFin")} /></label>
         </div>
-        <p className="panel-subtitle">Entre ces dates, chacun remplit son auto-évaluation. Elle se ferme ensuite toute seule.</p>
-        {action.error && <p className="form-error">{action.error}</p>}
-        <FormActions busy={action.busy} onCancel={onClose} label={campaign ? "Enregistrer" : "Ouvrir la campagne"} />
+        <p className="quiet-note">Chacun se note avec son compte, ou sur une feuille à imprimer. Vous notez ensuite.</p>
+        {missing.length > 0 && (
+          <details className="sheet-more">
+            <summary>Questions choisies pour {people(missing.length)}</summary>
+            <ul className="unit-lines job-lines">
+              {missing.map((member) => (
+                <li key={member.employeId}>
+                  <span><strong>{member.nomListe ?? member.titulaire}</strong><small>{jobOf(member)}</small></span>
+                  <select aria-label={`Questions pour ${member.titulaire}`} value={jobs[member.employeId]} onChange={(event) => setJobs({ ...jobs, [member.employeId]: event.target.value })}>
+                    {board.modeles.map((model) => <option key={model.cle} value={model.cle}>{model.fonction}</option>)}
+                    <option value="">Ne pas évaluer</option>
+                  </select>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {action.error && <p className="form-error" role="alert">{action.error}</p>}
+        <FormActions busy={action.busy} disabled={!which || !invited} label={`Commencer pour ${people(invited)}`} onCancel={onClose} />
       </form>
     </Modal>
   );
 }
 
-// Le personnel, sa fiche et son évaluation : tout sur une seule liste.
-export function StaffEvaluationPage({ user, refreshSignal }: { user: User | null; refreshSignal: number }) {
-  const list = useLoad<Board>(BASE, refreshSignal);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const [campaignId, setCampaignId] = useState("");
-  const [editing, setEditing] = useState<FullCampaign | "new" | null>(null);
+function DatesWindow({ round, onClose, onSaved }: { round: FullRound; onClose: () => void; onSaved: (board: Board) => void }) {
+  const form = useForm({ dateDebut: round.dateDebut.slice(0, 10), dateFin: round.dateFin.slice(0, 10) });
   const action = useAction();
-  const canEdit = hasAccess(user, "evaluations", "edit");
-  const board = list.data;
-  const campaign = board?.campagnes.find((item) => item.id === campaignId) ?? board?.campagnes[0];
-  const evaluationOf = (employeId: string) => campaign?.evaluations.find((item) => item.employeId === employeId);
-  const opened = board?.personnel.find((item) => item.employeId === openId);
-  const ready = board?.personnel.filter((item) => filled(item) > 0) ?? [];
-  const active = campaign && campaign.etat !== "CLOTUREE";
-  const printSheets = () => void sheetsPdf(ready, ["poste", "objectifs"]).catch(failed);
-  const printEvaluations = (from: FullCampaign) =>
-    void printTask("Préparation des évaluations…", async () => {
-      await evaluationsPdf(await apiFetch<EvaluationRecord[]>(`${BASE}/campagnes/${from.id}/evaluations`, { skipCache: true }), "auto");
-    }).catch(failed);
-  const toggle = async (target: FullCampaign) => {
-    const closing = target.etat !== "CLOTUREE";
-    const waiting = target.evaluations.filter((item) => !item.responsableLe).length;
-    if (closing && !(await askConfirm({ title: `Clôturer « ${campaignTitle(target)} » ?`, message: waiting ? `${waiting} évaluation(s) ne sont pas terminées. Plus aucune note ne pourra changer.` : "Plus aucune note ne pourra changer.", confirmLabel: "Clôturer", danger: true }))) return;
-    void action.run(async () => list.setData(await send<Board>(`${BASE}/campagnes/${target.id}/${closing ? "cloturer" : "rouvrir"}`, "POST", {}, true)));
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void action.run(async () => { onSaved(await send<Board>(`${EVALUATIONS}/campagnes/${round.id}`, "PATCH", form.values, true)); toast("Dates changées."); });
   };
-  if (board && opened)
-    return (
-      <div className="content-scroll">
-        <PersonPage key={opened.employeId} member={opened} evaluation={evaluationOf(opened.employeId)} board={board} canEdit={canEdit} running={Boolean(campaign && ["A_VENIR", "EN_COURS"].includes(campaign.etat))} onBack={() => { setOpenId(null); list.reload(); }} onSaved={list.setData} />
-      </div>
-    );
   return (
-    <div className="content-scroll">
-      <PageIntro eyebrow="Ressources humaines" title="Évaluation du personnel" text="Ouvrez une personne pour remplir sa fiche de poste, ses objectifs et ses questions, ou pour la noter pendant une campagne.">
-        {canEdit && !active && board && <button className="primary-button compact" disabled={!ready.length} title={ready.length ? undefined : "Remplissez d'abord une fiche"} onClick={() => setEditing("new")}>Ouvrir une campagne</button>}
-      </PageIntro>
-      {(list.error || action.error) && <p className="form-error">{action.error || list.error}</p>}
-      {!board && !list.error && <LoadingBlock />}
-      {board && campaign && (
-        <Panel
-          eyebrow="Campagne"
-          title={<>{campaignTitle(campaign)} <CampaignBadge campaign={campaign} /></>}
-          subtitle={`Du ${formatDate(campaign.dateDebut)} au ${formatDate(campaign.dateFin)} · ${campaign.evaluations.filter((item) => item.employeLe).length} auto-évaluation(s) reçue(s), ${campaign.evaluations.filter((item) => item.responsableLe).length} terminée(s) sur ${campaign.evaluations.length}`}
-          actions={<>
-            {board.campagnes.length > 1 && <select className="expense-select" aria-label="Campagne affichée" value={campaign.id} onChange={(event) => setCampaignId(event.target.value)}>{board.campagnes.map((item) => <option key={item.id} value={item.id}>{campaignTitle(item)}</option>)}</select>}
-            <button className="outline-button small" onClick={() => printEvaluations(campaign)}><Printer size={14} aria-hidden="true" /> Imprimer les évaluations</button>
-            {canEdit && active && <button className="outline-button small" onClick={() => setEditing(campaign)}>Dates</button>}
-            {canEdit && <button className="outline-button small" disabled={action.busy} onClick={() => void toggle(campaign)}>{active ? "Clôturer" : "Rouvrir"}</button>}
-          </>}
-        >{null}</Panel>
-      )}
-      {board && (
-        <Panel eyebrow="Personnel" title={`${board.personnel.length} personne(s)`} subtitle="Le personnel actif enregistré dans Personnel, hors vacataires." actions={ready.length ? <button className="outline-button small" onClick={printSheets}><Printer size={14} aria-hidden="true" /> Imprimer les fiches</button> : undefined}>
-          <div className="table-wrap">
-            <table>
-              <thead><tr><th>Personne</th><th>Fiches</th>{campaign && <><th>Auto-évaluation</th><th>Responsable</th></>}<th /></tr></thead>
-              <tbody>
-                {board.personnel.map((member) => {
-                  const done = filled(member);
-                  const evaluation = evaluationOf(member.employeId);
-                  return (
-                    <tr key={member.employeId}>
-                      <td className="strong-cell">{member.titulaire}<small className="cell-detail">{member.fonction}</small></td>
-                      <td>{done === 3 ? <Badge tone="ok">Remplies</Badge> : <Badge tone="wait">{done ? `${done} sur 3` : "À remplir"}</Badge>}</td>
-                      {campaign && <>
-                        <td>{!evaluation ? "—" : evaluation.employeLe ? <Badge tone="ok">{number(evaluation.moyenneEmploye)} / 10</Badge> : <Badge tone="wait">En attente</Badge>}</td>
-                        <td>{!evaluation ? "—" : evaluation.responsableLe ? <Badge tone="ok">{number(evaluation.moyenneResponsable)} / 10</Badge> : evaluation.employeLe ? <Badge tone="bad">À noter</Badge> : "—"}</td>
-                      </>}
-                      <td className="action-group"><button className="row-action" onClick={() => setOpenId(member.employeId)}>Ouvrir</button></td>
-                    </tr>
-                  );
-                })}
-                {!board.personnel.length && <Empty columns={campaign ? 5 : 3}>Aucun personnel actif. Ajoutez-le dans Personnel.</Empty>}
-              </tbody>
-            </table>
-          </div>
-        </Panel>
-      )}
-      {editing && <CampaignForm campaign={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(next) => { list.setData(next); setCampaignId(""); setEditing(null); }} />}
-    </div>
+    <Modal title="Changer les dates" onClose={onClose}>
+      <form className="entity-form" onSubmit={submit}>
+        <div className="form-grid">
+          <label>Chacun se note à partir du<input required type="date" {...form.bind("dateDebut")} /></label>
+          <label>Jusqu&apos;au<input required type="date" min={form.values.dateDebut} {...form.bind("dateFin")} /></label>
+        </div>
+        <p className="quiet-note">Après cette date, on ne peut plus se donner de notes, mais vous pouvez encore noter.</p>
+        {action.error && <p className="form-error" role="alert">{action.error}</p>}
+        <FormActions busy={action.busy} onCancel={onClose} />
+      </form>
+    </Modal>
   );
 }

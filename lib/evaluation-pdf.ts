@@ -1,42 +1,13 @@
+import { EvaluationRecord, Section, Sheet, SheetKind, SheetLine, average, roundName } from "@/lib/evaluations";
 import { createPdf, footer, header } from "@/lib/pdf-docs";
 import { savePdf } from "@/lib/print-progress";
 import { formatDate, pdfSafe } from "@/lib/types";
 
-// Fiches de poste, fiches d'objectifs et grilles d'évaluation, à imprimer et signer.
+// Fiches de poste, fiches d'objectifs et feuilles d'évaluation, à imprimer et signer.
 
-export type SheetLine = { id: string; texte: string; detail: string | null };
-export type Section = { id: string; titre: string; lignes: SheetLine[]; source?: string };
-export type Marks = Record<string, { note: number | null; commentaire: string | null }>;
-export type SheetKind = "poste" | "objectifs" | "competences";
-export type Sheet = { titulaire: string; fonction: string; superieur: string | null; poste: Section[]; objectifs: Section[]; competences: Section[] };
-export type Campaign = { id: string; periode: string; annee: number; dateDebut: string; dateFin: string; statut: string; etat: "A_VENIR" | "EN_COURS" | "TERMINEE" | "CLOTUREE" };
-export type EvaluationRecord = {
-  id: string;
-  titulaire: string;
-  fonction: string;
-  grille: Section[];
-  notesEmploye: Marks;
-  commentaireEmploye: string | null;
-  employeLe: string | null;
-  employeParNom: string | null;
-  notesResponsable: Marks;
-  commentaireResponsable: string | null;
-  responsableLe: string | null;
-  responsableParNom: string | null;
-  compteLie: boolean;
-  campagne: Campaign;
-};
-
-export const SHEET_TITLES: Record<SheetKind, string> = { poste: "Fiche de poste", objectifs: "Fiche d'objectifs", competences: "Fiche d'évaluation" };
-export const SOURCE_TITLES: Record<string, string> = { POSTE: "Missions du poste", OBJECTIFS: "Objectifs", COMPETENCES: "Compétences et performances" };
-export const PERIOD_LABELS: Record<string, string> = { MI_ANNEE: "Milieu d'année", FIN_ANNEE: "Fin d'année" };
-export const campaignTitle = (campaign: { periode: string; annee: number }) => `${PERIOD_LABELS[campaign.periode] ?? campaign.periode} ${campaign.annee}`;
-
-export function average(marks: Marks, sections: Section[]): number | null {
-  const values = sections.flatMap((section) => section.lignes).flatMap((line) => (marks[line.id]?.note ? [marks[line.id].note as number] : []));
-  return values.length ? Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 100) / 100 : null;
-}
-const mark = (value: number | null | undefined) => (value === null || value === undefined ? "" : String(value).replace(".", ","));
+const SHEET_TITLES: Record<SheetKind, string> = { poste: "Fiche de poste", objectifs: "Fiche d'objectifs", competences: "Fiche d'évaluation" };
+const SOURCE_TITLES: Record<string, string> = { POSTE: "Missions du poste", OBJECTIFS: "Objectifs", COMPETENCES: "Façon de travailler" };
+const mark = (value: number | null | undefined) => (value === null || value === undefined ? "" : value.toLocaleString("fr-FR", { maximumFractionDigits: 1 }));
 
 type Pdf = Awaited<ReturnType<typeof createPdf>>;
 const LEFT = 15;
@@ -122,7 +93,7 @@ function sheetPage(pdf: Pdf, sheet: Sheet, kind: SheetKind) {
   let y = identity(pdf, [["Nom", sheet.titulaire], ["Fonction", sheet.fonction], ["Sous l'autorité de", sheet.superieur || "-"]]);
   const sections = sheet[kind];
   if (!sections.length) {
-    pdf.setFont("helvetica", "italic").setFontSize(9.5).text("Aucune rubrique pour l'instant.", LEFT, y + 4);
+    pdf.setFont("helvetica", "italic").setFontSize(9.5).text("Rien n'est encore écrit.", LEFT, y + 4);
     y += 12;
   } else if (kind === "objectifs") {
     y = grid(pdf, y, [10, 88, 82], ["N°", "Objectif", "Indicateur de réussite"], numbered(sections, (line) => [line.texte, line.detail ?? ""]), [0]);
@@ -152,11 +123,11 @@ export async function sheetsPdf(sheets: Sheet[], kinds: SheetKind[], fileName?: 
 }
 
 function evaluationPage(pdf: Pdf, record: EvaluationRecord, blank: boolean) {
-  header(pdf, "ÉVALUATION DES COMPÉTENCES ET DES PERFORMANCES", `${campaignTitle(record.campagne)} · ${record.titulaire}`);
+  header(pdf, "ÉVALUATION DU PERSONNEL", `${roundName(record.campagne)} · ${record.titulaire}`);
   let y = identity(pdf, [
     ["Nom", record.titulaire],
     ["Fonction", record.fonction],
-    ["Campagne", `${campaignTitle(record.campagne)} · du ${formatDate(record.campagne.dateDebut)} au ${formatDate(record.campagne.dateFin)}`],
+    ["Période", `${roundName(record.campagne)} · du ${formatDate(record.campagne.dateDebut)} au ${formatDate(record.campagne.dateFin)}`],
   ]);
   pdf.setFont("helvetica", "italic").setFontSize(8.5).text("Chaque ligne est notée de 1 (insuffisant) à 10 (excellent).", LEFT, y);
   y += 4;

@@ -1,8 +1,6 @@
-"use client";
-
-import { useState } from "react";
-import { BriefcaseBusiness, Cpu, Factory, Leaf } from "lucide-react";
-import { POLES, PROGRAMS, type Pole } from "@/lib/site-content";
+import Link from "next/link";
+import { BriefcaseBusiness, ChevronDown, Cpu, Factory, Leaf } from "lucide-react";
+import { CONTACT, PROGRAMS, type Pole } from "@/lib/site-content";
 
 const POLE_ICONS: Record<Pole, typeof Cpu> = {
   Technologique: Cpu,
@@ -11,53 +9,36 @@ const POLE_ICONS: Record<Pole, typeof Cpu> = {
   "Agricole & environnement": Leaf,
 };
 
-function PoleIcon({ pole }: { pole: Pole }) {
-  const Glyph = POLE_ICONS[pole];
-  return <Glyph size={22} strokeWidth={1.8} aria-hidden="true" />;
-}
-
-// Les filières, pôle par pôle.
+// Les formations : une ligne chacune, le détail s'ouvre sur place.
 export function Programs() {
-  const [pole, setPole] = useState<Pole | "Tous">("Tous");
-  const shown = PROGRAMS.filter((item) => pole === "Tous" || item.pole === pole);
   return (
-    <>
-      <div className="site-chips" role="tablist" aria-label="Filtrer par pôle">
-        {(["Tous", ...POLES] as const).map((item) => (
-          <button key={item} type="button" role="tab" aria-selected={pole === item} className={pole === item ? "is-active" : ""} onClick={() => setPole(item)}>
-            {item === "Tous" ? "Tous les pôles" : `Pôle ${item.toLowerCase()}`}
-          </button>
-        ))}
-      </div>
-      <div className="program-grid">
-        {shown.map((item) => (
-          <article key={item.name} className="program-card">
-            <div className="program-head">
-              <span className="site-round-icon"><PoleIcon pole={item.pole} /></span>
-              <div>
-                <small>Pôle {item.pole.toLowerCase()}</small>
-                <h3>{item.name}</h3>
-              </div>
+    <div className="programs">
+      {PROGRAMS.map((item) => {
+        const Glyph = POLE_ICONS[item.pole];
+        return (
+          <details key={item.name} name="formation">
+            <summary>
+              <span className="program-icon"><Glyph size={22} strokeWidth={1.8} aria-hidden="true" /></span>
+              <span className="program-name"><strong>{item.name}</strong><small>{item.summary}</small></span>
+              <ChevronDown size={20} aria-hidden="true" />
+            </summary>
+            <div className="program-body">
+              {item.learn.length > 0 ? (
+                <>
+                  <div><h3>Ce que vous apprenez</h3><ul>{item.learn.map((line) => <li key={line}>{line}</li>)}</ul></div>
+                  <div><h3>Les métiers ensuite</h3><ul>{item.careers.map((line) => <li key={line}>{line}</li>)}</ul></div>
+                  <Link className="site-btn site-btn-primary" href={`/enregistrements?etudes=${encodeURIComponent(item.name)}`}>Choisir cette formation</Link>
+                </>
+              ) : (
+                <>
+                  <p>L&apos;université vous explique le programme par téléphone ou sur place.</p>
+                  <a className="site-btn site-btn-primary" href={CONTACT.phoneHref}>Appeler le {CONTACT.phone}</a>
+                </>
+              )}
             </div>
-            <p>{item.summary}</p>
-            {item.learn.length ? (
-            <div className="program-lists">
-              <div>
-                <strong>Enseignements</strong>
-                <ul>{item.learn.map((line) => <li key={line}>{line}</li>)}</ul>
-              </div>
-              <div>
-                <strong>Débouchés</strong>
-                <ul>{item.careers.map((line) => <li key={line}>{line}</li>)}</ul>
-              </div>
-            </div>
-            ) : (
-              <a className="site-link-arrow" href="#contact">Se renseigner auprès du service d&apos;information</a>
-            )}
-            <p className="program-levels">BTS · Licence</p>
-          </article>
-        ))}
-      </div>
-    </>
+          </details>
+        );
+      })}
+    </div>
   );
 }

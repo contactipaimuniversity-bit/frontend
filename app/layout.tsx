@@ -1,26 +1,15 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono, Inter, Lora, Nunito, Poppins, Source_Sans_3 } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import "./design-system.css";
 import "./ui-styles.css";
 import "./studio.css";
+import "./clair.css";
+import "./parcours.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-// Polices proposées dans Paramètres → Apparence.
-const inter = Inter({ variable: "--font-inter", subsets: ["latin"] });
-const poppins = Poppins({ variable: "--font-poppins", subsets: ["latin"], weight: ["400", "500", "600", "700", "800"] });
-const nunito = Nunito({ variable: "--font-nunito", subsets: ["latin"] });
-const sourceSans = Source_Sans_3({ variable: "--font-source", subsets: ["latin"] });
-const lora = Lora({ variable: "--font-lora", subsets: ["latin"] });
+// Figtree, la police de toute l'interface. Le fichier est dans le projet (licence
+// libre, à côté) : elle s'affiche tout de suite, même sans internet.
+const figtree = localFont({ src: "./fonts/figtree.woff2", variable: "--font-figtree", weight: "300 900" });
 
 export const metadata: Metadata = {
   title: "IPAIM | Gestion scolaire",
@@ -40,7 +29,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="fr"
-      className={`${geistSans.variable} ${geistMono.variable} ${inter.variable} ${poppins.variable} ${nunito.variable} ${sourceSans.variable} ${lora.variable} h-full antialiased`}
+      className={`${figtree.variable} h-full antialiased`}
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: CAPTURE_INSTALL }} />

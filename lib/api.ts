@@ -6,15 +6,22 @@ import {
   listOfflineOperations,
   mergeOfflineRecords,
   OfflineMethod,
+  readCachedLessonDay,
   readCachedProspectRelances,
   readCachedResponse,
   responseCacheKey,
   toQueuedBody,
 } from "./offline";
 
-import { toast } from "../components/feedback";
-import { hasAccess } from "./access";
+import { toast, toastKept } from "../components/feedback";
+import { canOpenSheet, hasAccess } from "./access";
 import { checkServer, isOffline, reportServerReachable } from "./connectivity";
+import { expensesPath, seesAllExpenses } from "./expenses";
+import { composeSheet } from "./offline-students";
+import { localDay } from "./periods";
+import { refusalText } from "./server-message";
+import type { StudentsList } from "./students";
+import type { Application, Enrollment, Person, Prospect } from "./types";
 
 /** Refus du serveur, avec son code HTTP. */
 export class ApiError extends Error {
@@ -31,12 +38,14 @@ const PREFETCH_INTERVAL_MS = 5 * 60 * 1000;
 const FULL_PREFETCH_INTERVAL_MS = 24 * 60 * 60 * 1000;
 const ACADEMIC_PREFETCH_INTERVAL_MS = 30 * 60 * 1000;
 const PREFETCH_KEY = "ipaim-donnees-locales";
-const SERVER_UNREACHABLE = "Le serveur est injoignable. Cette action nécessite une connexion.";
-const OFFLINE_SAVED = "Enregistré sur cet appareil. L’envoi se fera au retour de la connexion.";
+const SERVER_UNREACHABLE = "Le serveur ne répond pas. Vérifiez internet, puis réessayez.";
+const NEEDS_INTERNET = "Il faut internet pour faire cela.";
+const NOT_ON_DEVICE = "Sans internet, cet appareil n'a pas ces informations.";
+const OFFLINE_SAVED = "Gardé sur cet appareil. L'envoi se fera tout seul au retour d'internet.";
 const SUCCESS_MESSAGES: Record<string, string> = {
-  POST: "Enregistrement effectué.",
-  PATCH: "Modification enregistrée.",
-  DELETE: "Suppression effectuée.",
+  POST: "C'est enregistré.",
+  PATCH: "C'est corrigé.",
+  DELETE: "C'est supprimé.",
 };
 const offlineCreatablePaths = new Set([
   "/personnes",
@@ -194,18 +203,42 @@ async function getOfflineCollection(path: string, token: string | null) {
 // Journal des paiements : la copie locale sert quel que soit l'ordre demandé.
 async function getOfflinePayments(path: string, token: string | null) {
   if (path !== "/paiements" && !path.startsWith("/paiements?")) return undefined;
-  const ascending = new URLSearchParams(path.split("?", 2)[1] ?? "").get("ordreDate") === "asc";
+  const query = new URLSearchParams(path.split("?", 2)[1] ?? "");
+  const ascending = query.get("ordreDate") === "asc";
+  const personId = query.get("personneId");
   for (const candidate of ["/paiements", "/paiements?ordreDate=desc", "/paiements?ordreDate=asc"]) {
     const cached = await readCachedResponse<Row[]>(responseCacheKey(`${API_URL}${candidate}`, token));
     if (!Array.isArray(cached)) continue;
-    return [...cached].sort((left, right) => (ascending ? 1 : -1) * String(left.datePaiement ?? "").localeCompare(String(right.datePaiement ?? "")));
+    return cached.filter((row) => !personId || (row.personne as Row | undefined)?.id === personId).sort((left, right) => (ascending ? 1 : -1) * String(left.datePaiement ?? "").localeCompare(String(right.datePaiement ?? "")));
   }
   return [];
+}
+
+// La fiche d'une personne, refaite à partir des listes téléchargées et des saisies en attente.
+async function getOfflineSheet(path: string, token: string | null) {
+  const id = path.match(/^\/etudiants\/([^/?]+)$/)?.[1];
+  if (!id) return undefined;
+  const all = async <R,>(resource: string) => {
+    const whole = `${resource}?page=1&limit=100000`;
+    const page = await mergeOfflineRecords(whole, await getOfflineCollection(whole, token) ?? emptyOfflineResponse(whole));
+    return (page as { data: R[] }).data;
+  };
+  const [people, enrollments, applications, prospects, list] = await Promise.all([
+    all<Person>("/personnes"),
+    all<Enrollment>("/inscriptions"),
+    all<Application>("/demandes-bourse"),
+    all<Prospect>("/prospects"),
+    readCachedResponse<StudentsList>(responseCacheKey(`${API_URL}/etudiants`, token)),
+  ]);
+  const students = (await mergeOfflineRecords("/etudiants", list ?? { annee: null, annees: [], etudiants: [] })).etudiants;
+  return composeSheet(decodeURIComponent(id), { people, enrollments, applications, prospects, students });
 }
 
 async function getCachedGet<T>(path: string, token: string | null) {
   const offlineFinance = await getOfflineFinance(path, token);
   if (offlineFinance !== undefined) return offlineFinance as T;
+  const sheet = await getOfflineSheet(path, token);
+  if (sheet) return sheet as T;
   if (path.startsWith("/elements-requis?")) {
     const cachedFiltered = await readCachedResponse<T>(responseCacheKey(`${API_URL}${path}`, token));
     if (Array.isArray(cachedFiltered) && cachedFiltered.length > 0)
@@ -226,6 +259,11 @@ async function getCachedGet<T>(path: string, token: string | null) {
   }
   const cached = await readCachedResponse<T>(responseCacheKey(`${API_URL}${path}`, token));
   if (cached !== undefined) return mergeOfflineRecords(path, cached);
+  const lessonDay = path.match(/^\/rh\/pointage\/enseignants\?date=(\d{4}-\d{2}-\d{2})$/)?.[1];
+  if (lessonDay) {
+    const day = await readCachedLessonDay(lessonDay, token);
+    return day && mergeOfflineRecords(path, day as T);
+  }
   if (path.startsWith("/academique/classes?anneeId=")) {
     const current = await readCachedResponse<{ annee?: { id?: string } | null }>(responseCacheKey(`${API_URL}/academique/classes`, token));
     if (current?.annee?.id === path.split("=")[1]) return current as T;
@@ -261,8 +299,42 @@ type RequestOptions<T> = RequestInit & {
   skipCache?: boolean;
   /** Délai propre à une lecture longue (assistant), en millisecondes. */
   timeoutMs?: number;
+  /** Lecture pour la copie de l'appareil : personne ne l'attend. */
+  behind?: boolean;
   onCached?: (value: T) => void;
 };
+
+// La copie pour le « sans internet » demande des centaines de lectures. Elles passent
+// quatre à la fois, et aucune ne part tant que la personne attend quelque chose.
+const BEHIND_AT_ONCE = 4;
+let awaited = 0;
+let behind = 0;
+const queue: Array<() => void> = [];
+/** Quand quelque chose a été enregistré pour la dernière fois : ce qui a été compté avant est à recompter. */
+let writtenAt = 0;
+export const lastWriteAt = () => writtenAt;
+function nextBehind() {
+  while (!awaited && behind < BEHIND_AT_ONCE && queue.length) {
+    behind += 1;
+    queue.shift()!();
+  }
+}
+const sessionToken = () => typeof window === "undefined" ? null : window.sessionStorage.getItem("ipaim-token");
+/**
+ * Une lecture que personne n'attend : elle laisse passer les autres. Elle ne part plus
+ * si la personne s'en est allée : elle serait faite au nom du collègue suivant.
+ */
+export async function readBehind<T>(path: string, options: RequestOptions<T> = {}) {
+  const token = options.token ?? sessionToken();
+  await new Promise<void>((go) => { queue.push(go); nextBehind(); });
+  try {
+    if (sessionToken() !== token) throw new Error("La session a changé.");
+    return await apiFetch<T>(path, { ...options, token, behind: true });
+  } finally {
+    behind -= 1;
+    nextBehind();
+  }
+}
 
 export async function apiFetch<T>(
   path: string,
@@ -274,7 +346,7 @@ export async function apiFetch<T>(
       ? options.token
       : typeof window === "undefined"
         ? null
-        : window.sessionStorage.getItem("ipaim-token");
+        : sessionToken();
   const offlineSession = currentOfflineSession();
   const headers = new Headers(options.headers);
   // Un envoi de fichier (FormData) fixe lui-même son en-tête multipart.
@@ -289,7 +361,7 @@ export async function apiFetch<T>(
     referenceWritePath.test(path) &&
     (offline || Boolean(offlineSession))
   )
-    throw new Error("Les référentiels ne peuvent être modifiés que lorsque vous êtes connecté.");
+    throw new Error(NEEDS_INTERNET);
   const idempotencyKey = method === "POST" && token ? crypto.randomUUID() : null;
   if (idempotencyKey) headers.set("Idempotency-Key", idempotencyKey);
   // Identifiant donné sur l'appareil : le même avant et après l'envoi (référence du reçu).
@@ -300,24 +372,24 @@ export async function apiFetch<T>(
     if (method === "GET") {
       const cached = await getCachedGet<T>(path, token);
       if (cached !== undefined) return cached;
-      throw new Error("Vous êtes hors ligne et cette donnée n’est pas disponible sur cet appareil.");
+      throw new Error(NOT_ON_DEVICE);
     }
     if (supportsOfflineWrite(method, path)) {
       return queuedResult<T>(await enqueueOperation(path, method as OfflineMethod, toQueuedBody(options.body), idempotencyKey ?? crypto.randomUUID(), token, localId));
     }
-    throw new Error("Cette action nécessite une connexion en ligne.");
+    throw new Error(NEEDS_INTERNET);
   }
 
   if (offlineSession && !token && !options.bypassOffline) {
     if (method === "GET") {
       const cached = await getCachedGet<T>(path, null);
       if (cached !== undefined) return cached;
-      throw new Error("Cette donnée n’a pas encore été téléchargée sur cet appareil.");
+      throw new Error(NOT_ON_DEVICE);
     }
     if (supportsOfflineWrite(method, path)) {
       return queuedResult<T>(await enqueueOperation(path, method as OfflineMethod, toQueuedBody(options.body), crypto.randomUUID(), null));
     }
-    throw new Error("Cette action nécessite une connexion en ligne.");
+    throw new Error(NEEDS_INTERNET);
   }
 
   if (method === "GET" && options.onCached && typeof window !== "undefined") {
@@ -327,6 +399,7 @@ export async function apiFetch<T>(
   }
 
   let response: Response;
+  if (!options.behind) awaited += 1;
   try {
     const fetchOptions: RequestInit = { ...options };
     delete (fetchOptions as RequestInit & { token?: string | null }).token;
@@ -334,6 +407,8 @@ export async function apiFetch<T>(
     delete (fetchOptions as RequestInit & { silent?: boolean }).silent;
     delete (fetchOptions as RequestInit & { skipCache?: boolean }).skipCache;
     delete (fetchOptions as RequestInit & { timeoutMs?: number }).timeoutMs;
+    delete (fetchOptions as RequestInit & { behind?: boolean }).behind;
+    if (options.behind) fetchOptions.priority = "low";
     delete (fetchOptions as RequestInit & { onCached?: (value: T) => void }).onCached;
     if (method === "GET") {
       const timeoutSignal = AbortSignal.timeout(options.timeoutMs ?? GET_TIMEOUT_MS);
@@ -357,39 +432,37 @@ export async function apiFetch<T>(
     }
     if (failure instanceof TypeError && !options.bypassOffline) throw new Error(SERVER_UNREACHABLE);
     throw failure;
+  } finally {
+    if (!options.behind) {
+      awaited -= 1;
+      nextBehind();
+    }
   }
   reportServerReachable();
-  const payload = (await response.json().catch(() => null)) as {
-    message?: string | string[];
-  } | null;
+  const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
     if (response.status === 401 && typeof window !== "undefined")
       window.dispatchEvent(new Event("ipaim-session-expired"));
     // Session refusée : une fenêtre dédiée l'explique, le message technique du serveur n'apporte rien.
     if (response.status === 401 && token)
-      throw new Error("Votre session a expiré. Reconnectez-vous pour continuer.");
-    const message = Array.isArray(payload?.message)
-      ? payload.message.join(", ")
-      : payload?.message;
-    throw new ApiError(message || "Une erreur est survenue avec le serveur.", response.status);
+      throw new Error("Entrez de nouveau votre mot de passe pour continuer.");
+    throw new ApiError(refusalText(payload, response.status), response.status);
   }
+  if (method !== "GET") writtenAt = Date.now();
   if (method === "GET" && options.skipCache) return payload as T;
   if (method === "GET") {
     await cacheResponse(responseCacheKey(`${API_URL}${path}`, token), payload).catch(() => {});
     return mergeOfflineRecords(path, payload as T);
   }
-  if (!options.bypassOffline && !options.silent) toast(SUCCESS_MESSAGES[method] ?? "Opération effectuée.");
+  if (!options.bypassOffline && !options.silent) toast(SUCCESS_MESSAGES[method] ?? "C'est fait.");
   return payload as T;
 }
-
-let lastOfflineNotice = 0;
 
 // Réponse rendue à l'écran pour une saisie mise en file. L'identifiant provisoire de la
 // personne permet d'y rattacher aussitôt une photo, elle aussi mise en file.
 function queuedResult<T>(queued: import("./offline").OfflineOperation) {
   // Un dossier et ses pièces partent en file d'un seul geste : un seul message.
-  if (Date.now() - lastOfflineNotice > 3000) toast(OFFLINE_SAVED, "info");
-  lastOfflineNotice = Date.now();
+  toastKept(OFFLINE_SAVED);
   const person = queued.temporaryRelatedId ?? (queued.body as { personneId?: unknown } | undefined)?.personneId;
   return { id: queued.temporaryId, ...(typeof person === "string" ? { personneId: person } : {}), _offline: true } as T;
 }
@@ -416,7 +489,7 @@ export function lastOfflineDownload(): number | null {
   }
 }
 
-let prefetching: Promise<void> | null = null;
+let prefetching: { token: string; done: Promise<void> } | null = null;
 
 /**
  * Télécharge les données utiles sans connexion. Sans `force`, pas plus d'une fois toutes
@@ -424,10 +497,13 @@ let prefetching: Promise<void> | null = null;
  */
 export function downloadOfflineReferenceData(force: boolean | "complet" = false) {
   if (typeof navigator === "undefined" || isOffline() || currentOfflineSession()) return Promise.resolve();
-  if (!window.sessionStorage.getItem("ipaim-token")) return Promise.resolve();
+  const token = sessionToken();
+  if (!token) return Promise.resolve();
+  if (prefetching?.token === token) return prefetching.done;
   if (!force && Date.now() - (lastOfflineDownload() ?? 0) < PREFETCH_INTERVAL_MS) return Promise.resolve();
-  prefetching ??= prefetchOfflineData(force).finally(() => { prefetching = null; });
-  return prefetching;
+  const current = { token, done: prefetchOfflineData(force, token).finally(() => { if (prefetching === current) prefetching = null; }) };
+  prefetching = current;
+  return current.done;
 }
 
 /** Oublie l'état du dernier téléchargement : le prochain sera complet. */
@@ -437,20 +513,19 @@ export function resetOfflineDownload() {
   } catch {}
 }
 
-async function inBatches(paths: string[]) {
-  for (let index = 0; index < paths.length; index += 20) {
-    if (isOffline()) return false;
-    await Promise.allSettled(paths.slice(index, index + 20).map((path) => apiFetch<unknown>(path)));
-  }
-  return true;
-}
-
-async function prefetchOfflineData(force: boolean | "complet") {
+async function prefetchOfflineData(force: boolean | "complet", token: string) {
+  // Tout est lu pour la personne qui a commencé ; si elle s'en va, la copie s'arrête là.
+  const stopped = () => isOffline() || sessionToken() !== token;
+  const read = <T>(path: string, options: RequestOptions<T> = {}) => readBehind<T>(path, { ...options, token });
+  const inBatches = async (paths: string[]) => {
+    for (let index = 0; index < paths.length && !stopped(); index += 20)
+      await Promise.allSettled(paths.slice(index, index + 20).map((path) => read<unknown>(path)));
+    return !stopped();
+  };
   let user: import("./types").User | null = null;
   try {
     user = JSON.parse(window.sessionStorage.getItem("ipaim-user") ?? "null") as import("./types").User | null;
   } catch {}
-  const token = window.sessionStorage.getItem("ipaim-token");
   // On ne demande que ce que l'utilisateur a le droit de consulter.
   const can = (area: import("./access").AccessArea) => hasAccess(user, area);
   const none = Promise.resolve<string[]>([]);
@@ -469,7 +544,7 @@ async function prefetchOfflineData(force: boolean | "complet") {
     let page = 1;
     let totalPages = 1;
     do {
-      const result = await apiFetch<DossierPage>(
+      const result = await read<DossierPage>(
         `/${resource}?${filters ? `${filters}&` : ""}page=${page}&limit=100`,
       );
       ids.push(...result.data.map((dossier) => dossier.id));
@@ -484,25 +559,29 @@ async function prefetchOfflineData(force: boolean | "complet") {
   type Changes = { horodatage: string; complet: boolean; demandesBourse?: string[]; inscriptions?: string[]; prospects?: string[] };
   const fullDue = force === "complet" || Date.now() - Number(remembered(":complet") ?? 0) > FULL_PREFETCH_INTERVAL_MS;
   const since = fullDue ? "" : remembered(":serveur") ?? "";
-  const changes = await apiFetch<Changes>(`/synchronisation/changements?depuis=${encodeURIComponent(since)}`, { skipCache: true }).catch(() => null);
+  const changes = await read<Changes>(`/synchronisation/changements?depuis=${encodeURIComponent(since)}`, { skipCache: true }).catch(() => null);
 
   // Mêmes règles que le backend (auth/access-control.ts) pour ces deux catalogues.
   const seesCatalog = can("references") || can("scholarships") || can("enrollments") || can("payments");
   const [, , applications, enrollments, prospects] = await Promise.allSettled([
-    seesCatalog ? apiFetch<unknown[]>("/elements-requis") : none,
-    seesCatalog ? apiFetch<unknown[]>("/types-bourse") : none,
+    seesCatalog ? read<unknown[]>("/elements-requis") : none,
+    seesCatalog ? read<unknown[]>("/types-bourse") : none,
     can("scholarships") || can("payments") || can("certificates") ? loadDossierIds("demandes-bourse") : none,
     can("enrollments") || can("payments") || can("certificates") ? loadDossierIds("inscriptions") : none,
     can("prospects") ? loadDossierIds("prospects") : none,
     can("people") ? loadDossierIds("personnes") : none,
     can("recruiting") ? loadDossierIds("candidatures-personnel") : none,
-    can("payments") ? apiFetch<unknown>("/paiements") : none,
+    can("payments") ? read<unknown>("/paiements") : none,
+    canOpenSheet(user) ? read<unknown>("/etudiants") : none,
+    // Années, niveaux et filières : de quoi inscrire quelqu'un sans connexion.
+    ...(can("enrollments") || can("scholarships") ? ["/academique/annees", "/academique/niveaux", "/academique/filieres"].map((path) => read<unknown>(path)) : []),
     // Référentiels du formulaire de dépense, pour préparer un brouillon sans connexion.
-    can("expenses") ? apiFetch<unknown>("/finances/categories") : none,
-    can("expenses") ? apiFetch<unknown>("/finances/fournisseurs") : none,
-    // Première page de « Mes demandes » : l'écran des dépenses s'ouvre aussi sans connexion.
-    can("expenses") ? apiFetch<unknown>("/depenses?vue=mes&page=1&limit=20") : none,
-    can("expenses") ? apiFetch<unknown>("/depenses/compteurs") : none,
+    can("expenses") ? read<unknown>("/finances/categories") : none,
+    can("expenses") ? read<unknown>("/finances/fournisseurs") : none,
+    // Les demandes en cours et le budget : l'écran des dépenses s'ouvre aussi sans connexion.
+    can("expenses") ? read<unknown>(`${expensesPath(!seesAllExpenses(user))}&page=1&limit=100`) : none,
+    can("expenses") ? read<unknown>("/finances/budget") : none,
+    can("expenses") ? read<unknown>("/depenses/compteurs") : none,
   ]);
   await import("jspdf").catch(() => undefined);
   let applicationIds = applications.status === "fulfilled" ? applications.value : [];
@@ -539,28 +618,30 @@ async function prefetchOfflineData(force: boolean | "complet") {
   if (academicDue && (can("teaching") || can("grades"))) {
     type ClassList = { annee: { id: string } | null; classes: Array<{ id: string }> };
     type GradeGrid = { evaluations: Array<{ id: string; anonyme: boolean; statut: string }> };
-    const [, classList] = await Promise.allSettled([apiFetch<unknown>("/academique/annees"), apiFetch<ClassList>("/academique/classes")]);
+    const [, classList] = await Promise.allSettled([read<unknown>("/academique/annees"), read<ClassList>("/academique/classes")]);
     const classIds = classList.status === "fulfilled" ? classList.value.classes.map((item) => item.id) : [];
-    const courseLists = await Promise.allSettled(classIds.map((id) => apiFetch<Array<{ id: string }>>(`/academique/cours?classeId=${id}`)));
+    const courseLists = await Promise.allSettled(classIds.map((id) => read<Array<{ id: string }>>(`/academique/cours?classeId=${id}`)));
     const courseIds = courseLists.flatMap((result) => result.status === "fulfilled" ? result.value.map((course) => course.id) : []);
     const academicDone = await inBatches([
       ...classIds.map((id) => `/academique/classes/${id}`),
-      ...(can("teaching") ? classIds.flatMap((id) => [`/scolarite/seances?classeId=${id}`, `/academique/emploi-du-temps?classeId=${id}`]) : []),
+      ...(can("teaching") ? ["/academique/emploi-du-temps", `/rh/pointage/enseignants?date=${localDay()}`, ...classIds.flatMap((id) => [`/scolarite/seances?classeId=${id}`, `/academique/emploi-du-temps?classeId=${id}`])] : []),
     ]);
     if (!academicDone) return;
     if (can("grades")) {
       for (let index = 0; index < courseIds.length; index += 20) {
-        if (isOffline()) return;
-        const grids = await Promise.allSettled(courseIds.slice(index, index + 20).map((id) => apiFetch<GradeGrid>(`/notes/cours/${id}`)));
+        if (stopped()) return;
+        const grids = await Promise.allSettled(courseIds.slice(index, index + 20).map((id) => read<GradeGrid>(`/notes/cours/${id}`)));
         // Évaluations corrigées sous anonymat : la liste des copies se saisit aussi hors ligne.
         await inBatches(grids.flatMap((grid) => grid.status === "fulfilled"
           ? grid.value.evaluations.filter((evaluation) => evaluation.anonyme && evaluation.statut === "OUVERTE").map((evaluation) => `/notes/evaluations/${evaluation.id}/copies`)
           : []));
       }
     }
+    if (stopped()) return;
     remember(":academique", String(Date.now()));
   }
 
+  if (stopped()) return;
   remember("", String(Date.now()));
   window.dispatchEvent(new Event("ipaim-offline-change"));
 }

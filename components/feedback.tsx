@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { MISSING_APP_FILE_MESSAGE, isMissingAppFile } from "@/lib/app-version";
+import { useBackCloses } from "@/lib/phone-back";
 
 type ToastTone = "success" | "error" | "info";
 type Toast = { id: number; message: string; tone: ToastTone };
@@ -18,8 +19,19 @@ type PendingDialog = DialogRequest & { resolve: (value: string | boolean | null)
 const TOAST_EVENT = "ipaim-toast";
 const DIALOG_EVENT = "ipaim-dialog";
 
+let keptAt = 0;
+
+/** Sans internet, un enregistrement attend sur l'appareil : on le dit une fois, même s'il en part plusieurs d'un seul geste. */
+export function toastKept(message: string) {
+  const recent = Date.now() - keptAt < 3000;
+  keptAt = Date.now();
+  if (!recent) toast(message, "info");
+}
+
 export function toast(message: string, tone: ToastTone = "success") {
   if (typeof window === "undefined") return;
+  // L'écran croit que c'est fini alors que ça attend encore : un seul message, le bon.
+  if (tone === "success" && Date.now() - keptAt < 1500) return;
   window.dispatchEvent(new CustomEvent(TOAST_EVENT, { detail: { message, tone } }));
 }
 
@@ -71,6 +83,15 @@ export function FeedbackHost() {
     };
   }, []);
 
+  // Une case à corriger cachée sous « Plus de choix » : on la montre, sinon le bouton ne ferait rien.
+  useEffect(() => {
+    const show = (event: Event) => {
+      for (let node = (event.target as Element).closest("details"); node; node = node.parentElement?.closest("details") ?? null) node.open = true;
+    };
+    document.addEventListener("invalid", show, true);
+    return () => document.removeEventListener("invalid", show, true);
+  }, []);
+
   useEffect(() => {
     if (!dialog) return;
     if (!dialog.reason) confirmButton.current?.focus();
@@ -87,6 +108,7 @@ export function FeedbackHost() {
     dialog?.resolve(value);
     setDialog(null);
   };
+  useBackCloses(() => close(null), Boolean(dialog));
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (!dialog) return;
@@ -112,11 +134,12 @@ export function FeedbackHost() {
             {dialog.reason && (
               <label>
                 {dialog.reason.label}
-                <textarea autoFocus required minLength={dialog.reason.minLength} maxLength={500} value={reason} placeholder={dialog.reason.placeholder} onChange={(event) => setReason(event.target.value)} />
+                <textarea autoFocus required={dialog.reason.minLength > 0} minLength={dialog.reason.minLength} maxLength={500} value={reason} placeholder={dialog.reason.placeholder} onChange={(event) => setReason(event.target.value)} />
               </label>
             )}
             <div className="form-actions">
-              <button type="button" className="secondary-button" onClick={() => close(null)}>Annuler</button>
+              {/* « Annuler » à côté de « Annuler ce paiement » ferait hésiter. */}
+              <button type="button" className="secondary-button" onClick={() => close(null)}>{/annul/i.test(dialog.confirmLabel ?? "") ? "Retour" : "Annuler"}</button>
               <button ref={confirmButton} type="submit" disabled={reasonTooShort} className={dialog.danger ? "danger-solid-button" : "primary-button compact"}>
                 {dialog.confirmLabel ?? "Confirmer"}
               </button>

@@ -5,7 +5,6 @@ import { ApiError, login, notifySessionChanged } from "@/lib/api";
 import { enrollOfflineAccount, forgetOfflineAccount, unlockOfflineAccount } from "@/lib/offline";
 import { User } from "@/lib/types";
 import { BrandLogo } from "@/components/brand-logo";
-import { ArrowRight, Eye, EyeOff, IdCard, Landmark, LockKeyhole, Mail, School, ShieldCheck, UserPlus, WifiOff } from "lucide-react";
 
 export function LoginScreen({
   onLoggedIn,
@@ -25,7 +24,7 @@ export function LoginScreen({
         const opened = await openLocalSession(form.email, form.motDePasse, onLoggedIn);
         if (opened !== true) setError(opened === "expired" ? offlineLoginExpired : offlineLoginUnavailable);
       } catch {
-        setError("Le déverrouillage local est indisponible sur cet appareil.");
+        setError("Il n’y a pas internet, et cet appareil ne permet pas d’entrer sans.");
       } finally {
         setBusy(false);
       }
@@ -58,7 +57,7 @@ export function LoginScreen({
           if (opened === true) return;
           setError(opened === "expired" ? offlineLoginExpired : offlineLoginUnavailable);
         } catch {
-          setError("Le déverrouillage local est indisponible sur cet appareil.");
+          setError("Il n’y a pas internet, et cet appareil ne permet pas d’entrer sans.");
         }
       } else {
         // Identifiants refusés par le serveur (mot de passe changé, compte retiré) :
@@ -72,91 +71,35 @@ export function LoginScreen({
     }
   };
   return (
-    <main className="lg-shell">
-      {/* Décor : formes floues en arrière-plan et au premier plan, comme une profondeur de champ. */}
-      <div className="lg-scene" aria-hidden="true">
-        <span className="lg-blob b1" />
-        <span className="lg-blob b2" />
-        <span className="lg-blob b3" />
-        <span className="lg-ring r1" />
-        <span className="lg-ring r2 blur" />
-        <svg className="lg-ribbon v1" viewBox="0 0 200 120"><defs><linearGradient id="lgRibbon" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#bcd4ff" /><stop offset="1" stopColor="#3f7cf0" /></linearGradient></defs><path d="M10 90 C 40 10, 70 10, 80 60 S 130 110, 150 40 S 190 20, 190 60" /></svg>
-        <svg className="lg-ribbon v2 blur" viewBox="0 0 200 120"><path d="M10 60 C 50 10, 80 110, 120 60 S 170 10, 190 70" /></svg>
-        <svg className="lg-ribbon v3" viewBox="0 0 120 60"><path d="M8 40 C 24 14, 40 14, 52 34 S 84 52, 112 22" /></svg>
-        <span className="lg-window" />
-      </div>
-
-      <div className="lg-card">
-        <section className="lg-form-side">
-          <header className="lg-brand">
-            <span className="lg-brand-logo"><BrandLogo compact /></span>
-            <span><strong>IPAIM</strong><small>Gestion scolaire</small></span>
-          </header>
-          <div className="lg-form-wrap">
-            <div className="lg-heading">
-              <h1>Connexion</h1>
-              <p>Espace réservé à l&apos;équipe de l&apos;institut.</p>
-            </div>
-            <form onSubmit={submit} className="lg-form">
-              <label className="lg-field">
-                <span>Adresse email</span>
-                <span className="lg-input">
-                  <Mail size={17} aria-hidden="true" />
-                  <input type="email" required autoComplete="username" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} placeholder="vous@ipaim.edu" />
-                </span>
-              </label>
-              <label className="lg-field">
-                <span>Mot de passe</span>
-                <span className="lg-input">
-                  <LockKeyhole size={17} aria-hidden="true" />
-                  <input type={showPassword ? "text" : "password"} required autoComplete="current-password" value={form.motDePasse} onChange={(event) => setForm({ ...form, motDePasse: event.target.value })} placeholder="Votre mot de passe" />
-                  <button type="button" className="lg-eye" onClick={() => setShowPassword((shown) => !shown)} aria-label={showPassword ? "Masquer le mot de passe" : "Afficher le mot de passe"} title={showPassword ? "Masquer" : "Afficher"}>
-                    {showPassword ? <EyeOff size={17} aria-hidden="true" /> : <Eye size={17} aria-hidden="true" />}
-                  </button>
-                </span>
-              </label>
-              {error && <p className="lg-error" role="alert">{error}</p>}
-              <button className="lg-submit" disabled={busy}>
-                {busy ? <><span className="lg-spinner" aria-hidden="true" /> Connexion…</> : <>Se connecter <ArrowRight size={17} aria-hidden="true" /></>}
-              </button>
-            </form>
-            <p className="lg-note"><WifiOff size={15} aria-hidden="true" /> Après une première connexion en ligne, cet appareil pourra s&apos;ouvrir hors ligne. Votre mot de passe n’y est pas conservé.</p>
-          </div>
-          <footer className="lg-foot">Powered by PEJOSOFT CORPORATION</footer>
-        </section>
-
-        <section className="lg-art" aria-label="Présentation">
-          <span className="lg-art-glow" aria-hidden="true" />
-          <div className="lg-art-top">
-            <ShieldCheck size={16} aria-hidden="true" /> Espace équipe
-          </div>
-          <div className="lg-showcase" aria-hidden="true">
-            <article className="lg-float main">
-              <strong>Un seul espace pour toute l&apos;équipe</strong>
-              <ul>
-                <li><UserPlus size={15} /> Admissions</li>
-                <li><School size={15} /> Académique</li>
-                <li><Landmark size={15} /> Finances</li>
-                <li><IdCard size={15} /> Ressources humaines</li>
-              </ul>
-            </article>
-            <article className="lg-float badge">
-              <span className="lg-float-logo"><BrandLogo compact /></span>
-              <span><strong>IPAIM University</strong><small>Gestion scolaire</small></span>
-            </article>
-          </div>
-          <div className="lg-art-copy">
-            <h2>Chaque dossier mérite un suivi attentif.</h2>
-            <p>Admissions, scolarité, finances et personnel : pilotez l&apos;institut depuis un espace clair et partagé.</p>
-          </div>
-        </section>
-      </div>
+    <main className="login">
+      <section className="login-card">
+        <header>
+          <span className="login-logo"><BrandLogo compact /></span>
+          <h1>IPAIM</h1>
+          <p>Gestion de l&apos;école</p>
+        </header>
+        <form onSubmit={submit}>
+          <label>Adresse email
+            <input type="email" required autoComplete="username" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} />
+          </label>
+          <label>Mot de passe
+            <span className="login-password">
+              <input type={showPassword ? "text" : "password"} required autoComplete="current-password" value={form.motDePasse} onChange={(event) => setForm({ ...form, motDePasse: event.target.value })} />
+              <button type="button" onClick={() => setShowPassword((shown) => !shown)}>{showPassword ? "Cacher" : "Voir"}</button>
+            </span>
+          </label>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <button className="primary-button" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}</button>
+        </form>
+        <p className="login-help"><strong>Mot de passe oublié ?</strong> Demandez-en un nouveau à un administrateur de l&apos;école.</p>
+      </section>
+      <footer>PEJOSOFT CORPORATION</footer>
     </main>
   );
 }
 
-const offlineLoginExpired = "Cet appareil ne s’est pas connecté au serveur depuis plus de 14 jours. Reconnectez-vous en ligne pour rouvrir l’accès local.";
-const offlineLoginUnavailable = "Impossible de vérifier vos identifiants en ligne. Pour ouvrir l’espace hors ligne, connectez-vous d’abord en ligne sur cet appareil et utilisez le même courriel et mot de passe.";
+const offlineLoginExpired = "Cet appareil n’a pas eu internet depuis plus de 14 jours. Connectez-vous une fois avec internet pour continuer.";
+const offlineLoginUnavailable = "Il n’y a pas internet. Pour entrer quand même, il faut s’être déjà connecté sur cet appareil, avec le même email et le même mot de passe.";
 
 async function openLocalSession(email: string, password: string, onLoggedIn: (token: string, user: User, offlineReady?: boolean) => void) {
   const localAccount = await unlockOfflineAccount(email, password);

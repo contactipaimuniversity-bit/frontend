@@ -1,11 +1,13 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
 import { API_URL } from "@/lib/connectivity";
+import { CONTACT } from "@/lib/site-content";
 
 type Question = { id: string; question: string; reponse: string };
 
-// Questions fréquentes publiées depuis l'administration.
+// Les questions écrites par l'école dans « Site internet ».
 export function SiteFaq() {
   const [items, setItems] = useState<Question[] | null>(null);
 
@@ -21,12 +23,12 @@ export function SiteFaq() {
   }, []);
 
   if (items === null) return <div className="news-loading" aria-hidden="true" />;
-  if (!items.length) return <p className="muted">Une question ? Le service d&apos;information vous répond au +242 06 400 04 71.</p>;
+  if (!items.length) return <p>Une question ? Appelez l&apos;université au <a href={CONTACT.phoneHref}>{CONTACT.phone}</a>.</p>;
   return (
     <div className="faq">
       {items.map((item) => (
-        <details key={item.id}>
-          <summary>{item.question}</summary>
+        <details key={item.id} name="question">
+          <summary>{item.question}<ChevronDown size={20} aria-hidden="true" /></summary>
           {item.reponse.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
         </details>
       ))}

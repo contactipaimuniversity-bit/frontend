@@ -7,8 +7,8 @@ import { EmptyState, Loaded, ScreenHeader, Section } from "@/components/etudiant
 import { Announcement, markAnnouncementsRead, shortDate, useAnnouncements } from "@/lib/student-api";
 
 function when(value: string) {
-  const date = new Date(value);
-  const days = Math.floor((Date.now() - date.getTime()) / 86_400_000);
+  // En jours du calendrier : un message d'hier soir est « Hier », même ce matin.
+  const days = Math.round((new Date().setHours(0, 0, 0, 0) - new Date(value).setHours(0, 0, 0, 0)) / 86_400_000);
   if (days <= 0) return "Aujourd'hui";
   if (days === 1) return "Hier";
   if (days < 7) return `Il y a ${days} jours`;
@@ -22,8 +22,8 @@ export function AnnouncementCard({ item, unread, open = false }: { item: Announc
     <article className={`stu-message${item.importance === "IMPORTANTE" ? " stu-message-important" : ""}${unread ? " stu-message-unread" : ""}`}>
       <header>
         <span className="stu-message-meta">
-          {item.epinglee && <Pin size={13} aria-label="Épinglée" />}
-          {item.personnelle ? "Pour toi · " : ""}{item.importance === "IMPORTANTE" ? "Important · " : ""}{when(item.publieeLe)}
+          {item.epinglee && <Pin size={13} aria-label="Gardé en haut" />}
+          {[item.importance === "IMPORTANTE" && "Important", item.personnelle && "Pour toi", when(item.publieeLe)].filter(Boolean).join(" · ")}
         </span>
         {unread && <span className="stu-message-dot" aria-label="Non lu" />}
       </header>
@@ -51,13 +51,13 @@ export function AnnouncementsScreen() {
 
   return (
     <div className="stu-screen">
-      <ScreenHeader title="Messages" subtitle="Annonces de l'administration" back="/etudiant" />
+      <ScreenHeader title="Messages" subtitle="De l'administration de l'école" />
       <Loaded resource={announcements} lines={3}>
         {(items) =>
           items.length ? (
             <div className="stu-list">{items.map((item) => <AnnouncementCard key={item.id} item={item} unread={Boolean(unreadAtOpen?.has(item.id))} open={items.length === 1} />)}</div>
           ) : (
-            <EmptyState icon={null} title="Aucun message pour l'instant." />
+            <EmptyState title="Aucun message pour l'instant." />
           )
         }
       </Loaded>
@@ -81,7 +81,7 @@ export function HomeAnnouncements() {
 export function MessagesBell() {
   const { unread } = useAnnouncements();
   return (
-    <Link href="/etudiant/annonces" className="stu-icon-button stu-bell" aria-label={unread.length ? `${unread.length} message(s) non lu(s)` : "Messages"}>
+    <Link href="/etudiant/annonces" className="stu-icon-button stu-bell" aria-label={unread.length ? `Messages : ${unread.length === 1 ? "1 nouveau" : `${unread.length} nouveaux`}` : "Messages"}>
       <Bell size={22} aria-hidden="true" />
       {unread.length > 0 && <span className="stu-badge">{unread.length > 9 ? "9+" : unread.length}</span>}
     </Link>

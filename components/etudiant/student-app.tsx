@@ -4,12 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
 import { BookOpenCheck, CalendarDays, House, UserRound, Wallet } from "lucide-react";
-import { InstallModal } from "@/components/etudiant/install-banner";
 import { AnnouncementsScreen } from "@/components/etudiant/student-announcements";
 import { StudentLogin } from "@/components/etudiant/student-login";
-import { NotificationsModal } from "@/components/etudiant/student-notifications";
 import { syncPushSubscription } from "@/lib/student-push";
 import { StudentSplash } from "@/components/etudiant/student-splash";
+import { useTrail } from "@/components/etudiant/student-ui";
 import { AbsencesScreen, HomeScreen, TimetableScreen } from "@/components/etudiant/student-screens";
 import { FeesScreen, GradesScreen } from "@/components/etudiant/student-money-grades";
 import { CardScreen, PasswordScreen, ProfileScreen } from "@/components/etudiant/student-profile";
@@ -48,7 +47,6 @@ export function StudentApp() {
   return (
     <div className="stu-root">
       <StudentSplash />
-      <InstallModal />
       {token ? <StudentShell /> : <StudentLogin />}
     </div>
   );
@@ -59,6 +57,7 @@ function StudentShell() {
   const tab = pathname.replace(/^\/etudiant\/?/, "").split("/")[0] ?? "";
   const profile = useStudentResource<StudentProfile>("/etudiant/moi");
   const photo = useStudentPhoto(Boolean(profile.data?.etudiant.aPhoto));
+  useTrail(pathname);
 
   useEffect(() => {
     window.scrollTo({ top: 0 });
@@ -104,7 +103,6 @@ function StudentShell() {
 
   return (
     <>
-      <NotificationsModal />
       <main className={`stu-main${tab === "carte" ? " stu-main-card" : ""}`}>
         {screen}
       </main>

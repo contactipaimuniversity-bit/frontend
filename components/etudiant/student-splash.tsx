@@ -7,16 +7,16 @@ const DURATION_MS = 2900;
 const TITLE = "IPAIM Étudiant";
 
 // Animation d'ouverture : une goutte tombe, frappe une flaque qui ondule, puis
-// le nom de l'application s'écrit dessous. Jouée une fois par ouverture de
-// l'application (pas à chaque changement d'écran) ; un toucher la passe.
+// le nom de l'application s'écrit dessous. Jouée la toute première fois sur ce
+// téléphone ; ensuite l'application s'ouvre tout de suite. Un toucher la passe.
 export function StudentSplash() {
   const [phase, setPhase] = useState<"pending" | "show" | "done">("pending");
 
   useEffect(() => {
     let seen = false;
     try {
-      seen = window.sessionStorage.getItem(SEEN_KEY) === "1";
-      window.sessionStorage.setItem(SEEN_KEY, "1");
+      seen = window.localStorage.getItem(SEEN_KEY) === "1";
+      window.localStorage.setItem(SEEN_KEY, "1");
     } catch {
       /* stockage indisponible : on joue l'animation */
     }

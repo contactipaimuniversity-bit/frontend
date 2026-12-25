@@ -1,16 +1,23 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, ArrowRight, Eye, EyeOff, ExternalLink, ImagePlus, Pencil, Trash2 } from "lucide-react";
+import { ExternalLink, ImagePlus, Plus } from "lucide-react";
 import { askConfirm, toast } from "@/components/feedback";
-import { Badge, FormActions, LoadingBlock, Modal, PageIntro, Panel, Tabs, messageOf, send, useAction, useLoad } from "@/components/ui-kit";
-import { NewsPanel, QuestionsPanel } from "@/components/website-content";
+import { FileField } from "@/components/file-field";
+import { ListItem, ListRows } from "@/components/student-rows";
+import { FormActions, Modal, PageActions, send, useAction, useLoad, useSection } from "@/components/ui-kit";
 import { hasAccess } from "@/lib/access";
 import { apiFetch } from "@/lib/api";
 import { API_URL } from "@/lib/connectivity";
-import { User, formatDate } from "@/lib/types";
+import { dayText, localDay } from "@/lib/periods";
+import { Remark } from "@/lib/students";
+import { User } from "@/lib/types";
 
-export type Slide = {
+// Ce que les visiteurs voient sur le site de l'école : les grandes images du
+// haut, les actualités et les réponses aux questions. On touche une ligne pour
+// la corriger, un seul bouton en haut pour ajouter.
+
+type Slide = {
   id: string;
   surtitre: string | null;
   titre: string;
@@ -18,188 +25,334 @@ export type Slide = {
   boutonLibelle: string | null;
   boutonLien: string | null;
   image: string | null;
-  ordre: number;
   actif: boolean;
-  creeParNom: string;
-  modifieLe: string;
 };
+type News = {
+  id: string;
+  categorie: string;
+  titre: string;
+  resume: string;
+  contenu: string | null;
+  datePublication: string;
+  lienLibelle: string | null;
+  lien: string | null;
+  aLaUne: boolean;
+  actif: boolean;
+  image: string | null;
+};
+type Question = { id: string; question: string; reponse: string; actif: boolean };
+type Section = "images" | "actualites" | "questions";
 
-// Pages de la vitrine proposées pour le bouton d'une diapositive.
-export const LINKS: Array<[string, string]> = [
-  ["/enregistrements", "Pré-inscription en ligne"],
-  ["/site#formations", "Nos filières"],
-  ["/site#financement", "Financer ses études"],
-  ["/site#admission", "Intégrer l'IPAIM"],
-  ["/site#atouts", "Pourquoi l'IPAIM"],
-  ["/site#vivre", "Vivre l'IPAIM"],
-  ["/site#actualites", "Actualités"],
-  ["/site#questions", "Questions fréquentes"],
-  ["/site#contact", "Contact"],
-  ["/etudiant", "Espace étudiant"],
+const SLIDES = "/vitrine/gestion/diapositives";
+const NEWS = "/vitrine/gestion/actualites";
+const QUESTIONS = "/vitrine/gestion/questions";
+const PICTURES = "image/jpeg,image/png,image/webp";
+const TOPICS = ["Vie académique", "Scolarité", "Financement", "Formations", "Vie de l'université", "Services numériques", "Partenariats", "Institution", "Recrutement", "Événement"];
+/** Les pages du site qu'un bouton peut ouvrir. */
+const PAGES: Array<[path: string, label: string]> = [
+  ["/enregistrements", "La pré-inscription"],
+  ["/site#formations", "Les formations"],
+  ["/site#admission", "Comment s'inscrire"],
+  ["/site#financement", "Les prix et les bourses"],
+  ["/site#actualites", "Les actualités"],
+  ["/site#vivre", "La vie à l'IPAIM"],
+  ["/site#atouts", "L'université"],
+  ["/site#questions", "Vos questions"],
+  ["/site#contact", "Nous joindre"],
+  ["/etudiant", "L'espace étudiant"],
 ];
 
-const empty = { surtitre: "", titre: "", texte: "", boutonLibelle: "", boutonLien: "", actif: true };
+const pictureOf = (path: string | null) => (path ? `${API_URL}${path}` : null);
+const hidden = (item: { actif: boolean }): Remark[] => (item.actif ? [] : [{ text: "Pas montrée", tone: "off" }]);
+const rank = (index: number) => (index === 0 ? "En premier" : `${index + 1}e`);
 
-// Aperçu d'une diapositive telle qu'elle apparaît en haut du site.
-function SlidePreview({ image, surtitre, titre, texte, bouton }: { image: string | null; surtitre?: string | null; titre: string; texte?: string | null; bouton?: string | null }) {
+/** Le même ordre, avec un élément déplacé. */
+function moved<T extends { id: string }>(list: T[], id: string, place: number) {
+  const ids = list.map((item) => item.id).filter((item) => item !== id);
+  ids.splice(place, 0, id);
+  return ids;
+}
+
+export function WebsitePage({ user, refreshSignal }: { user: User | null; refreshSignal: number }) {
+  const [section, setSection] = useSection<Section>(["images", "actualites", "questions"], true);
+  const canEdit = hasAccess(user, "website", "edit");
+  const [adding, setAdding] = useState(false);
+  const label = { images: "Ajouter une image", actualites: "Écrire une actualité", questions: "Ajouter une question" }[section];
+  const panel = { canEdit, refreshSignal, adding, onAdded: () => setAdding(false) };
   return (
-    <div className="slide-preview">
-      {image ? <span className="slide-preview-bg" style={{ backgroundImage: `url("${image}")` }} /> : <span className="slide-preview-bg slide-preview-empty"><ImagePlus size={28} aria-hidden="true" /></span>}
-      <span className="slide-preview-shade" />
-      <span className="slide-preview-glass">
-        {surtitre && <small>{surtitre}</small>}
-        <strong>{titre || "Titre de la diapositive"}</strong>
-        {texte && <span>{texte}</span>}
-        {bouton && <em>{bouton}</em>}
-      </span>
+    <div className="content-scroll">
+      <PageActions>
+        <a className="secondary-button" href="/site" target="_blank" rel="noreferrer"><ExternalLink size={18} aria-hidden="true" /> Voir le site</a>
+        {canEdit && <button type="button" className="primary-button" onClick={() => setAdding(true)}><Plus size={20} aria-hidden="true" /> {label}</button>}
+      </PageActions>
+      <nav className="page-tabs" aria-label="Parties du site">
+        {([["images", "Images du haut"], ["actualites", "Actualités"], ["questions", "Questions"]] as Array<[Section, string]>).map(([key, name]) => (
+          <button key={key} type="button" className={`page-tab${section === key ? " current" : ""}`} aria-current={section === key ? "page" : undefined} onClick={() => setSection(key)}>{name}</button>
+        ))}
+      </nav>
+      {section === "images" && <Slides {...panel} />}
+      {section === "actualites" && <NewsList {...panel} />}
+      {section === "questions" && <Questions {...panel} />}
     </div>
   );
 }
 
-function SlideForm({ slide, onClose, onSaved }: { slide: Slide | "new"; onClose: () => void; onSaved: (list: Slide[]) => void }) {
-  const initial = slide === "new" ? empty : { surtitre: slide.surtitre ?? "", titre: slide.titre, texte: slide.texte ?? "", boutonLibelle: slide.boutonLibelle ?? "", boutonLien: slide.boutonLien ?? "", actif: slide.actif };
-  const [values, setValues] = useState(initial);
-  const [file, setFile] = useState<File | null>(null);
-  const action = useAction();
-  const preview = useMemo(() => (file ? URL.createObjectURL(file) : slide !== "new" && slide.image ? `${API_URL}${slide.image}` : null), [file, slide]);
-  useEffect(() => () => { if (file && preview) URL.revokeObjectURL(preview); }, [file, preview]);
-  const set = (key: keyof typeof empty) => (event: { target: { value: string } }) => setValues((current) => ({ ...current, [key]: event.target.value }));
-  const known = LINKS.some(([value]) => value === values.boutonLien);
-  const [customLink, setCustomLink] = useState(Boolean(values.boutonLien) && !known);
+type PanelProps = { canEdit: boolean; refreshSignal: number; adding: boolean; onAdded: () => void };
 
+/** La liste d'une partie du site, et la fenêtre de l'élément touché. */
+function useSitePart<T extends { id: string }>(path: string, { refreshSignal, adding, onAdded }: PanelProps) {
+  const list = useLoad<T[]>(path, refreshSignal);
+  const [open, setOpen] = useState<T | null>(null);
+  const close = () => { setOpen(null); onAdded(); };
+  return { list, open: adding ? ("new" as const) : open, setOpen, close, saved: (rows: T[]) => { list.setData(rows); close(); } };
+}
+
+function Slides(props: PanelProps) {
+  const part = useSitePart<Slide>(SLIDES, props);
+  const rows = part.list.data;
+  return (
+    <>
+      {part.list.error && <p className="notice warn">{part.list.error}</p>}
+      {!part.list.error && (
+        <ListRows onOpen={props.canEdit ? part.setOpen : undefined} empty={<p>Aucune image choisie. Le haut du site garde ses images d&apos;origine.</p>}
+          items={rows && rows.map((item, index): ListItem<Slide> => ({
+            key: item.id, picture: pictureOf(item.image), name: item.titre, detail: item.texte ?? undefined, side: rows.length > 1 ? rank(index) : undefined,
+            marks: [...(item.image ? [] : [{ text: "Sans photo", tone: "wait" } as Remark]), ...hidden(item)], row: item,
+          }))} />
+      )}
+      {part.open && <SlideWindow slide={part.open === "new" ? null : part.open} all={rows ?? []} onClose={part.close} onSaved={part.saved} />}
+    </>
+  );
+}
+
+function NewsList(props: PanelProps) {
+  const part = useSitePart<News>(NEWS, props);
+  const rows = part.list.data;
+  return (
+    <>
+      {part.list.error && <p className="notice warn">{part.list.error}</p>}
+      {!part.list.error && (
+        <ListRows onOpen={props.canEdit ? part.setOpen : undefined} empty={<p>Aucune actualité. Écrivez la première : une rentrée, un événement, un résultat.</p>}
+          items={rows && rows.map((item): ListItem<News> => ({
+            key: item.id, picture: pictureOf(item.image), name: item.titre, detail: `${item.categorie}, ${dayText(item.datePublication.slice(0, 10), { day: "numeric", month: "long", year: "numeric" })}`,
+            marks: [...(item.aLaUne ? [{ text: "En premier", tone: "ok" } as Remark] : []), ...hidden(item)], row: item,
+          }))} />
+      )}
+      {part.open && <NewsWindow item={part.open === "new" ? null : part.open} all={rows ?? []} onClose={part.close} onSaved={part.saved} />}
+    </>
+  );
+}
+
+function Questions(props: PanelProps) {
+  const part = useSitePart<Question>(QUESTIONS, props);
+  const rows = part.list.data;
+  return (
+    <>
+      {part.list.error && <p className="notice warn">{part.list.error}</p>}
+      {!part.list.error && (
+        <ListRows faces={false} onOpen={props.canEdit ? part.setOpen : undefined} empty={<p>Aucune question. Ajoutez celles que les parents posent le plus souvent.</p>}
+          items={rows && rows.map((item): ListItem<Question> => ({ key: item.id, name: item.question, detail: item.reponse, marks: hidden(item), row: item }))} />
+      )}
+      {part.open && <QuestionWindow item={part.open === "new" ? null : part.open} all={rows ?? []} onClose={part.close} onSaved={part.saved} />}
+    </>
+  );
+}
+
+/** Le lien d'aperçu d'une photo qu'on vient de choisir, ou celle déjà en place. */
+function usePreview(file: File | null, current: string | null) {
+  const picked = useMemo(() => (file ? URL.createObjectURL(file) : null), [file]);
+  useEffect(() => () => { if (picked) URL.revokeObjectURL(picked); }, [picked]);
+  return picked ?? current;
+}
+
+/** Un bouton facultatif : ce qui est écrit dessus, et la page qu'il ouvre. */
+function ButtonFields({ text, link, placeholder, onChange }: { text: string; link: string; placeholder: string; onChange: (patch: { text?: string; link?: string }) => void }) {
+  const [free, setFree] = useState(Boolean(link) && !PAGES.some(([path]) => path === link));
+  return (
+    <>
+      <div className="form-grid">
+        <label>Ajouter un bouton<input maxLength={40} placeholder={placeholder} value={text} onChange={(event) => onChange({ text: event.target.value, ...(event.target.value ? {} : { link: "" }) })} /></label>
+        {text && (
+          <label>Il ouvre
+            <select required value={free ? "autre" : link} onChange={(event) => { const other = event.target.value === "autre"; setFree(other); onChange({ link: other ? "" : event.target.value }); }}>
+              <option value="">Choisir</option>
+              {PAGES.map(([path, name]) => <option key={path} value={path}>{name}</option>)}
+              <option value="autre">Une autre adresse</option>
+            </select>
+          </label>
+        )}
+      </div>
+      {text && free && <label>Quelle adresse ?<input required type="url" placeholder="https://" value={link} onChange={(event) => onChange({ link: event.target.value })} /></label>}
+    </>
+  );
+}
+
+function PlaceField({ count, value, onChange }: { count: number; value: number; onChange: (place: number) => void }) {
+  if (count < 2) return null;
+  return (
+    <label>Sa place
+      <select value={value} onChange={(event) => onChange(Number(event.target.value))}>
+        {Array.from({ length: count }, (_, index) => <option key={index} value={index}>{rank(index)}</option>)}
+      </select>
+    </label>
+  );
+}
+
+function ShownField({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return <label className="check-line"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>Montrer sur le site</span></label>;
+}
+
+function useRemoval(path: string, title: string, question: string, onSaved: (rows: never[]) => void, action: ReturnType<typeof useAction>) {
+  return async () => {
+    if (!(await askConfirm({ title: `Supprimer « ${title} » ?`, message: question, confirmLabel: "Supprimer", danger: true }))) return;
+    void action.run(async () => {
+      const rows = await send<never[]>(path, "DELETE", undefined, true);
+      toast("C'est supprimé.");
+      onSaved(rows);
+    });
+  };
+}
+
+function SlideWindow({ slide, all, onClose, onSaved }: { slide: Slide | null; all: Slide[]; onClose: () => void; onSaved: (rows: Slide[]) => void }) {
+  const before = slide ? all.findIndex((item) => item.id === slide.id) : all.length;
+  const [form, setForm] = useState({ titre: slide?.titre ?? "", texte: slide?.texte ?? "", surtitre: slide?.surtitre ?? "", boutonLibelle: slide?.boutonLibelle ?? "", boutonLien: slide?.boutonLien ?? "", actif: slide?.actif ?? true });
+  const [place, setPlace] = useState(before);
+  const [file, setFile] = useState<File | null>(null);
+  const image = usePreview(file, pictureOf(slide?.image ?? null));
+  const action = useAction();
+  const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
+  const remove = useRemoval(`${SLIDES}/${slide?.id}`, slide?.titre ?? "", "L'image et son texte disparaîtront du site.", onSaved, action);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void action.run(async () => {
-      if (slide === "new" && !file) throw new Error("Choisissez l'image de la diapositive.");
-      const form = new FormData();
-      for (const [key, value] of Object.entries(values)) form.append(key, String(value));
-      if (file) form.append("image", file);
-      const list = await apiFetch<Slide[]>(slide === "new" ? "/vitrine/gestion/diapositives" : `/vitrine/gestion/diapositives/${slide.id}`, { method: slide === "new" ? "POST" : "PATCH", body: form, silent: true });
-      toast(slide === "new" ? "Diapositive ajoutée au site." : "Diapositive enregistrée.");
-      onSaved(list);
+      const body = new FormData();
+      for (const [key, value] of Object.entries(form)) body.append(key, String(value));
+      if (file) body.append("image", file);
+      let rows = await apiFetch<Slide[]>(slide ? `${SLIDES}/${slide.id}` : SLIDES, { method: slide ? "PATCH" : "POST", body, silent: true });
+      const saved = slide ?? rows.find((item) => !all.some((known) => known.id === item.id));
+      if (saved && place !== before) rows = await send<Slide[]>("/vitrine/gestion/ordre", "POST", { ids: moved(rows, saved.id, place) }, true);
+      toast(form.actif ? "C'est sur le site." : "C'est enregistré, sans être montré.");
+      onSaved(rows);
     });
   };
-
   return (
-    <Modal wide title={slide === "new" ? "Nouvelle diapositive" : `Modifier · ${slide.titre}`} onClose={onClose}>
-      <form className="entity-form slide-form" onSubmit={submit}>
-        <SlidePreview image={preview} surtitre={values.surtitre} titre={values.titre} texte={values.texte} bouton={values.boutonLibelle} />
-        <label className="slide-file">
-          <span>Image {slide === "new" ? "" : "(laisser vide pour garder l'actuelle)"}</span>
-          <input type="file" accept="image/jpeg,image/png,image/webp" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-          <small>Photo large, de préférence 1920 × 1080 px (paysage), JPG, PNG ou WEBP, 10 Mo au plus. Elle est légèrement floutée derrière le texte.</small>
-        </label>
-        <div className="form-grid">
-          <label>Surtitre (facultatif)<input maxLength={80} placeholder="Ex. Rentrée 2026-2027" value={values.surtitre} onChange={set("surtitre")} /></label>
-          <label>Titre<input required maxLength={120} placeholder="Ex. Innover. Former. Transformer." value={values.titre} onChange={set("titre")} /></label>
-        </div>
-        <label>Texte (facultatif)<textarea rows={3} maxLength={400} placeholder="Une ou deux phrases, affichées sous le titre." value={values.texte} onChange={set("texte")} /><small className="cell-detail">{values.texte.length} / 400</small></label>
-        <div className="form-grid">
-          <label>Bouton (facultatif)<input maxLength={40} placeholder="Ex. Je m'inscris" value={values.boutonLibelle} onChange={set("boutonLibelle")} /></label>
-          <label>Le bouton mène à
-            <select value={customLink ? "autre" : values.boutonLien} onChange={(event) => { if (event.target.value === "autre") { setCustomLink(true); setValues((current) => ({ ...current, boutonLien: "" })); } else { setCustomLink(false); setValues((current) => ({ ...current, boutonLien: event.target.value })); } }} disabled={!values.boutonLibelle}>
-              <option value="">Choisir une page</option>
-              {LINKS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              <option value="autre">Autre adresse…</option>
-            </select>
-          </label>
-        </div>
-        {customLink && values.boutonLibelle && <label>Adresse du bouton<input required placeholder="https://… ou /…" value={values.boutonLien} onChange={set("boutonLien")} /></label>}
-        <label className="check-row"><input type="checkbox" checked={values.actif} onChange={(event) => setValues((current) => ({ ...current, actif: event.target.checked }))} /><span>Afficher sur le site<small>Décochez pour la garder en réserve sans la montrer.</small></span></label>
-        {action.error && <p className="form-error">{action.error}</p>}
-        <FormActions busy={action.busy} onCancel={onClose} label={slide === "new" ? "Ajouter au site" : "Enregistrer"} />
+    <Modal title={slide ? "Corriger une image du haut" : "Ajouter une image en haut du site"} onClose={onClose}>
+      <form className="entity-form" onSubmit={submit}>
+        <figure className="site-view" style={image ? { backgroundImage: `url("${image}")` } : undefined}>
+          {!image && <ImagePlus size={30} aria-hidden="true" />}
+          <figcaption>
+            {form.surtitre && <small>{form.surtitre}</small>}
+            <strong>{form.titre || "Votre titre"}</strong>
+            {form.texte && <span>{form.texte}</span>}
+            {form.boutonLibelle && <em>{form.boutonLibelle}</em>}
+          </figcaption>
+        </figure>
+        <FileField label={slide?.image ? "Changer la photo" : "Photo"} accept={PICTURES} file={file} required={!slide} hint="Une photo prise en largeur rend mieux." onChange={setFile} />
+        <label>Titre<input required maxLength={120} placeholder="Exemple : Rentrée le 5 octobre" value={form.titre} onChange={(event) => set({ titre: event.target.value })} /></label>
+        <label>Phrase sous le titre (facultatif)<textarea rows={2} maxLength={400} value={form.texte} onChange={(event) => set({ texte: event.target.value })} /></label>
+        <details className="sheet-more">
+          <summary>Bouton, place et petit texte</summary>
+          <ButtonFields text={form.boutonLibelle} link={form.boutonLien} placeholder="Exemple : Je m'inscris" onChange={({ text, link }) => set({ ...(text === undefined ? {} : { boutonLibelle: text }), ...(link === undefined ? {} : { boutonLien: link }) })} />
+          <div className="form-grid">
+            <PlaceField count={slide ? all.length : all.length + 1} value={place} onChange={setPlace} />
+            <label>Petit texte au-dessus du titre<input maxLength={80} placeholder="Exemple : Rentrée 2026-2027" value={form.surtitre} onChange={(event) => set({ surtitre: event.target.value })} /></label>
+          </div>
+        </details>
+        <ShownField checked={form.actif} onChange={(actif) => set({ actif })} />
+        {slide && <p className="sheet-links"><button type="button" className="link-button danger" disabled={action.busy} onClick={() => void remove()}>Supprimer cette image</button></p>}
+        {action.error && <p className="form-error" role="alert">{action.error}</p>}
+        <FormActions busy={action.busy} label={slide ? "Enregistrer" : "Mettre sur le site"} onCancel={onClose} />
       </form>
     </Modal>
   );
 }
 
-// Le grand carrousel en haut de la vitrine publique : images, titres et textes
-// choisis ici, dans l'ordre où ils défilent.
-function SlidesPanel({ canEdit, refreshSignal }: { canEdit: boolean; refreshSignal: number }) {
-  const list = useLoad<Slide[]>("/vitrine/gestion/diapositives", refreshSignal);
-  const [editing, setEditing] = useState<Slide | "new" | null>(null);
-  const slides = list.data ?? [];
-  const visible = slides.filter((item) => item.actif).length;
-
-  const run = async (task: () => Promise<Slide[]>, done: string) => {
-    try {
-      list.setData(await task());
-      toast(done);
-    } catch (failure) {
-      toast(messageOf(failure, "L'opération n'a pas abouti."), "error");
-    }
+function NewsWindow({ item, all, onClose, onSaved }: { item: News | null; all: News[]; onClose: () => void; onSaved: (rows: News[]) => void }) {
+  const [form, setForm] = useState({
+    titre: item?.titre ?? "",
+    resume: item?.resume ?? "",
+    contenu: item?.contenu ?? "",
+    categorie: item?.categorie ?? "Vie de l'université",
+    datePublication: item?.datePublication.slice(0, 10) ?? localDay(),
+    lienLibelle: item?.lienLibelle ?? "",
+    lien: item?.lien ?? "",
+    aLaUne: item?.aLaUne ?? false,
+    actif: item?.actif ?? true,
+  });
+  const [file, setFile] = useState<File | null>(null);
+  const [without, setWithout] = useState(false);
+  const image = usePreview(file, without ? null : pictureOf(item?.image ?? null));
+  const action = useAction();
+  const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
+  const remove = useRemoval(`${NEWS}/${item?.id}`, item?.titre ?? "", "L'actualité disparaîtra du site.", onSaved, action);
+  const topics = [...new Set([...TOPICS, ...all.map((news) => news.categorie)])];
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void action.run(async () => {
+      const body = new FormData();
+      for (const [key, value] of Object.entries(form)) body.append(key, String(value));
+      if (file) body.append("image", file);
+      else if (without) body.append("retirerImage", "true");
+      const rows = await apiFetch<News[]>(item ? `${NEWS}/${item.id}` : NEWS, { method: item ? "PATCH" : "POST", body, silent: true });
+      toast(form.actif ? "C'est sur le site." : "C'est enregistré, sans être montré.");
+      onSaved(rows);
+    });
   };
-  const move = (index: number, step: number) => {
-    const ids = slides.map((item) => item.id);
-    const [moved] = ids.splice(index, 1);
-    ids.splice(index + step, 0, moved);
-    void run(() => send<Slide[]>("/vitrine/gestion/ordre", "POST", { ids }, true), "Ordre enregistré.");
-  };
-  const toggle = (item: Slide) => {
-    const form = new FormData();
-    form.append("actif", String(!item.actif));
-    void run(() => apiFetch<Slide[]>(`/vitrine/gestion/diapositives/${item.id}`, { method: "PATCH", body: form, silent: true }), item.actif ? "Diapositive masquée." : "Diapositive affichée.");
-  };
-  const remove = async (item: Slide) => {
-    if (!(await askConfirm({ title: "Supprimer la diapositive ?", message: `« ${item.titre} » et son image seront retirées du site.`, confirmLabel: "Supprimer", danger: true }))) return;
-    void run(() => send<Slide[]>(`/vitrine/gestion/diapositives/${item.id}`, "DELETE", undefined, true), "Diapositive supprimée.");
-  };
-
   return (
-    <>
-      <Panel eyebrow="Carrousel" title={list.data ? `${slides.length} diapositive(s) · ${visible} affichée(s)` : "Chargement…"} subtitle="Elles défilent dans cet ordre, toutes les sept secondes. Une diapositive sans photo s'affiche sur un fond aux couleurs de l'université : modifiez-la pour y ajouter votre image." actions={canEdit ? <button className="primary-button compact" onClick={() => setEditing("new")}><ImagePlus size={15} aria-hidden="true" /> Nouvelle diapositive</button> : undefined}>
-        {list.error && <p className="form-error">{list.error}</p>}
-        {!list.data && !list.error ? (
-          <LoadingBlock />
-        ) : !slides.length ? (
-          <p className="empty-state">Aucune diapositive pour l&apos;instant. Ajoutez la première : une belle photo de l&apos;université, des étudiants ou d&apos;un événement.</p>
-        ) : (
-          <div className="slide-grid">
-            {slides.map((item, index) => (
-              <article key={item.id} className={`slide-card ${item.actif ? "" : "is-hidden"}`}>
-                <SlidePreview image={item.image ? `${API_URL}${item.image}` : null} surtitre={item.surtitre} titre={item.titre} texte={item.texte} bouton={item.boutonLibelle} />
-                <div className="slide-card-body">
-                  <div className="slide-card-head">
-                    <strong>{index + 1}. {item.titre}</strong>
-                    <span className="action-group">{!item.image && <Badge tone="wait">Sans photo</Badge>}<Badge tone={item.actif ? "ok" : "off"}>{item.actif ? "Affichée" : "Masquée"}</Badge></span>
-                  </div>
-                  <small className="cell-detail">Modifiée le {formatDate(item.modifieLe)} · {item.creeParNom}{item.boutonLien ? ` · bouton vers ${item.boutonLien}` : ""}</small>
-                  {canEdit && (
-                    <div className="action-group">
-                      <button className="row-action icon-action" title="Avancer dans l'ordre" aria-label="Avancer dans l'ordre" disabled={index === 0} onClick={() => move(index, -1)}><ArrowLeft size={15} aria-hidden="true" /></button>
-                      <button className="row-action icon-action" title="Reculer dans l'ordre" aria-label="Reculer dans l'ordre" disabled={index === slides.length - 1} onClick={() => move(index, 1)}><ArrowRight size={15} aria-hidden="true" /></button>
-                      <button className="row-action" onClick={() => setEditing(item)}><Pencil size={14} aria-hidden="true" /> Modifier</button>
-                      <button className="row-action" onClick={() => toggle(item)}>{item.actif ? <><EyeOff size={14} aria-hidden="true" /> Masquer</> : <><Eye size={14} aria-hidden="true" /> Afficher</>}</button>
-                      <button className="row-action icon-action danger-row-action" title="Supprimer" aria-label="Supprimer" onClick={() => void remove(item)}><Trash2 size={15} aria-hidden="true" /></button>
-                    </div>
-                  )}
-                </div>
-              </article>
-            ))}
-          </div>
-        )}
-      </Panel>
-      {editing && <SlideForm slide={editing} onClose={() => setEditing(null)} onSaved={(next) => { list.setData(next); setEditing(null); }} />}
-    </>
+    <Modal title={item ? "Corriger une actualité" : "Écrire une actualité"} onClose={onClose}>
+      <form className="entity-form" onSubmit={submit}>
+        <label>Titre<input required maxLength={140} placeholder="Exemple : Portes ouvertes samedi" value={form.titre} onChange={(event) => set({ titre: event.target.value })} /></label>
+        <label>En une ou deux phrases<textarea required rows={2} maxLength={320} value={form.resume} onChange={(event) => set({ resume: event.target.value })} /></label>
+        <label>Tout le texte (facultatif)<textarea rows={5} maxLength={6000} value={form.contenu} onChange={(event) => set({ contenu: event.target.value })} /><small>Il s&apos;ouvre quand on touche l&apos;actualité.</small></label>
+        {image && <span className="site-picture" style={{ backgroundImage: `url("${image}")` }} />}
+        <FileField label={image ? "Changer la photo" : "Photo (facultatif)"} accept={PICTURES} file={file} onChange={(picked) => { setFile(picked); setWithout(false); }} />
+        {item?.image && !file && !without && <p className="sheet-links"><button type="button" className="link-button" onClick={() => setWithout(true)}>Enlever la photo</button></p>}
+        <div className="form-grid">
+          <label>Date<input required type="date" value={form.datePublication} onChange={(event) => set({ datePublication: event.target.value })} /></label>
+          <label>Sujet<select value={form.categorie} onChange={(event) => set({ categorie: event.target.value })}>{topics.map((topic) => <option key={topic}>{topic}</option>)}</select></label>
+        </div>
+        <label className="check-line"><input type="checkbox" checked={form.aLaUne} onChange={(event) => set({ aLaUne: event.target.checked })} /><span>La montrer en premier<small>Elle prend la place de celle qui est en premier aujourd&apos;hui.</small></span></label>
+        <ShownField checked={form.actif} onChange={(actif) => set({ actif })} />
+        <details className="sheet-more" open={Boolean(item?.lienLibelle)}>
+          <summary>Mettre un bouton sous le texte</summary>
+          <ButtonFields text={form.lienLibelle} link={form.lien} placeholder="Exemple : Je m'inscris" onChange={({ text, link }) => set({ ...(text === undefined ? {} : { lienLibelle: text }), ...(link === undefined ? {} : { lien: link }) })} />
+        </details>
+        {item && <p className="sheet-links"><button type="button" className="link-button danger" disabled={action.busy} onClick={() => void remove()}>Supprimer cette actualité</button></p>}
+        {action.error && <p className="form-error" role="alert">{action.error}</p>}
+        <FormActions busy={action.busy} label={item ? "Enregistrer" : "Publier"} onCancel={onClose} />
+      </form>
+    </Modal>
   );
 }
 
-type Tab = "carrousel" | "actualites" | "questions";
-
-// Le site public, géré depuis l'administration : le carrousel d'ouverture, les
-// actualités et les questions fréquentes.
-export function WebsitePage({ user, refreshSignal }: { user: User | null; refreshSignal: number }) {
-  const [tab, setTab] = useState<Tab>("carrousel");
-  const canEdit = hasAccess(user, "website", "edit");
+function QuestionWindow({ item, all, onClose, onSaved }: { item: Question | null; all: Question[]; onClose: () => void; onSaved: (rows: Question[]) => void }) {
+  const before = item ? all.findIndex((entry) => entry.id === item.id) : all.length;
+  const [form, setForm] = useState({ question: item?.question ?? "", reponse: item?.reponse ?? "", actif: item?.actif ?? true });
+  const [place, setPlace] = useState(before);
+  const action = useAction();
+  const set = (patch: Partial<typeof form>) => setForm({ ...form, ...patch });
+  const remove = useRemoval(`${QUESTIONS}/${item?.id}`, item?.question ?? "", "La question et sa réponse disparaîtront du site.", onSaved, action);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void action.run(async () => {
+      let rows = await send<Question[]>(item ? `${QUESTIONS}/${item.id}` : QUESTIONS, item ? "PATCH" : "POST", form, true);
+      const saved = item ?? rows.find((entry) => !all.some((known) => known.id === entry.id));
+      if (saved && place !== before) rows = await send<Question[]>(`${QUESTIONS}/ordre`, "POST", { ids: moved(rows, saved.id, place) }, true);
+      toast(form.actif ? "C'est sur le site." : "C'est enregistré, sans être montré.");
+      onSaved(rows);
+    });
+  };
   return (
-    <div className="content-scroll">
-      <PageIntro eyebrow="Communication" title="Site vitrine" text="Ce que les visiteurs voient sur le site public de l'université : les images du carrousel, les actualités et les réponses aux questions fréquentes.">
-        <a className="secondary-button compact" href="/site" target="_blank" rel="noreferrer"><ExternalLink size={15} aria-hidden="true" /> Voir le site</a>
-      </PageIntro>
-      <Tabs label="Rubrique du site" value={tab} onChange={setTab} tabs={[["carrousel", "Carrousel"], ["actualites", "Actualités"], ["questions", "Questions fréquentes"]]} />
-      {tab === "carrousel" && <SlidesPanel canEdit={canEdit} refreshSignal={refreshSignal} />}
-      {tab === "actualites" && <NewsPanel canEdit={canEdit} refreshSignal={refreshSignal} />}
-      {tab === "questions" && <QuestionsPanel canEdit={canEdit} refreshSignal={refreshSignal} />}
-    </div>
+    <Modal title={item ? "Corriger une question" : "Ajouter une question"} onClose={onClose}>
+      <form className="entity-form" onSubmit={submit}>
+        <label>Question<input required maxLength={200} placeholder="Exemple : Combien coûte l'inscription ?" value={form.question} onChange={(event) => set({ question: event.target.value })} /></label>
+        <label>Réponse<textarea required rows={5} maxLength={1500} value={form.reponse} onChange={(event) => set({ reponse: event.target.value })} /></label>
+        <PlaceField count={item ? all.length : all.length + 1} value={place} onChange={setPlace} />
+        <ShownField checked={form.actif} onChange={(actif) => set({ actif })} />
+        {item && <p className="sheet-links"><button type="button" className="link-button danger" disabled={action.busy} onClick={() => void remove()}>Supprimer cette question</button></p>}
+        {action.error && <p className="form-error" role="alert">{action.error}</p>}
+        <FormActions busy={action.busy} label={item ? "Enregistrer" : "Mettre sur le site"} onCancel={onClose} />
+      </form>
+    </Modal>
   );
 }

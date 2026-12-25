@@ -6,6 +6,7 @@ import { askConfirm, toast } from "@/components/feedback";
 import { apiFetch } from "@/lib/api";
 import { API_URL } from "@/lib/offline";
 import { Person, User } from "@/lib/types";
+import { de } from "@/lib/words";
 
 const PHOTO_MAX_SIDE = 900;
 const messageOf = (failure: unknown, fallback: string) => (failure instanceof Error ? failure.message : fallback);
@@ -89,7 +90,7 @@ function LiveCamera({ onCapture, onCancel }: { onCapture: (shot: Blob) => void; 
     <div className="photo-camera">
       {error ? <p className="form-error" role="alert">{error}</p> : <video ref={video} playsInline muted aria-label="Aperçu de la caméra" />}
       <div className="photo-actions">
-        {!error && <button type="button" className="primary-button compact" disabled={!ready} onClick={capture}>{ready ? "Prendre la photo" : "Ouverture de la caméra..."}</button>}
+        {!error && <button type="button" className="primary-button compact" disabled={!ready} onClick={capture}>{ready ? "Prendre la photo" : "Ouverture de la caméra…"}</button>}
         <button type="button" className="secondary-button" onClick={onCancel}>{error ? "Fermer" : "Annuler"}</button>
       </div>
     </div>
@@ -239,7 +240,7 @@ export function ProfilePhotoCard({ user, onUpdated }: { user: User | null; onUpd
     <div className="profile-photo">
       <UserAvatar user={user} className="profile-photo-preview" />
       <div className="profile-photo-body">
-        <p className="panel-subtitle">{busy ? "Envoi en cours..." : user?.photoUrl ? "Elle apparaît à côté de votre nom dans le menu." : "Aucune photo : une silhouette s'affiche à côté de votre nom."}</p>
+        <p className="panel-subtitle">{busy ? "Envoi en cours…" : user?.photoUrl ? "Elle apparaît à côté de votre nom dans le menu." : "Aucune photo : une silhouette s'affiche à côté de votre nom."}</p>
         <PhotoSources busy={busy} hasPhoto={Boolean(user?.photoUrl)} onPicked={upload} onRemove={() => void remove()} onError={setError} />
         {error && <p className="form-error" role="alert">{error}</p>}
       </div>
@@ -270,9 +271,9 @@ export function PersonPhotoCard({ person, canEdit = true, onChanged }: { person:
   };
   return (
     <div className="photo-card">
-      <PhotoFrame owner={person} alt={`Photo de ${person.prenom} ${person.nom}`} />
+      <PhotoFrame owner={person} alt={`Photo ${de(`${person.prenom} ${person.nom}`)}`} />
       {!person.photoUrl && <small className="photo-card-note">Aucune photo</small>}
-      {busy && <small className="photo-card-note">Envoi en cours...</small>}
+      {busy && <small className="photo-card-note">Envoi en cours…</small>}
       {canEdit && <PhotoSources busy={busy} hasPhoto={Boolean(person.photoUrl)} onPicked={(photo) => void run(() => uploadPersonPhoto(person.id, photo), "Photo enregistrée.")} onRemove={() => void remove()} onError={setError} />}
       {error && <p className="form-error" role="alert">{error}</p>}
     </div>

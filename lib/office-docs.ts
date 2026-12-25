@@ -9,6 +9,8 @@ const XML_HEAD = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 
 const escapeXml = (value: Cell) =>
   String(value ?? "")
+    // Une espace ordinaire : chercher « 06 611 22 33 » dans le tableur trouve le numéro.
+    .replace(/\u00a0/g, " ")
     // Caractères de contrôle interdits en XML : le fichier ne s'ouvrirait pas.
     .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾￿]/g, "")
     .replace(/&/g, "&amp;")
@@ -90,7 +92,7 @@ function columnName(index: number): string {
 }
 
 export type Tone = "ok" | "wait" | "bad";
-export type SheetColumn = { label: string; center?: boolean; bold?: boolean; tone?: (value: string) => Tone | undefined };
+export type SheetColumn = { label: string; center?: boolean; bold?: boolean; /** Largeur voulue, pour une feuille à remplir. */ width?: number; tone?: (value: string) => Tone | undefined };
 export type Sheet = { name: string; columns: SheetColumn[]; rows: Cell[][] };
 
 // Styles du classeur. Chaque style de ligne existe en blanc et en bande claire (+1).
@@ -131,7 +133,7 @@ const STYLES_XML = `${XML_HEAD}<styleSheet xmlns="http://schemas.openxmlformats.
 
 const HEAD_ROW = 5;
 
-function sheetXml(sheet: Sheet, title: string, subtitle: string, total: string, withLogo: boolean) {
+function sheetXml(sheet: Sheet, title: string, subtitle: string, total: string | undefined, withLogo: boolean) {
   const { columns, rows } = sheet;
   const last = columnName(columns.length - 1);
   const styleOf = (column: SheetColumn, value: Cell) => {
@@ -150,27 +152,29 @@ function sheetXml(sheet: Sheet, title: string, subtitle: string, total: string, 
   const wide = (text: string, row: number, style: number, height: number, from = 1) =>
     `<row r="${row}" ht="${height}" customHeight="1">${columns.map((_, column) => cell(column === Math.min(from, columns.length - 1) ? text : "", row, column, style)).join("")}</row>`;
   const longest = (value: Cell) => Math.max(0, ...String(value ?? "").split("\n").map((part) => part.length));
-  const widths = columns.map((column, index) => (index === 0 ? 11 : Math.min(column.center ? 24 : 50, Math.max(12, column.label.length + 5, ...rows.map((row) => longest(row[index]) * (column.bold ? 1.4 : 1.1) + 4)))));
+  const widths = columns.map((column, index) => column.width ?? (index === 0 ? 11 : Math.min(column.center ? 24 : 50, Math.max(12, column.label.length + 5, ...rows.map((row) => longest(row[index]) * (column.bold ? 1.4 : 1.1) + 4)))));
   const lastRow = HEAD_ROW + rows.length;
-  const merges = [1, 2, 3].map((row) => `${columnName(Math.min(1, columns.length - 1))}${row}:${last}${row}`).concat(`A${lastRow + 1}:${last}${lastRow + 1}`);
+  const endRow = total ? lastRow + 1 : lastRow;
+  const merges = [1, 2, 3].map((row) => `${columnName(Math.min(1, columns.length - 1))}${row}:${last}${row}`).concat(total ? `A${endRow}:${last}${endRow}` : []);
   // Une feuille très large ne se réduit pas : elle deviendrait illisible une fois imprimée.
   const fit = columns.length <= 14;
-  return `${XML_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><tabColor rgb="${NAVY}"/><pageSetUpPr fitToPage="${fit ? 1 : 0}"/></sheetPr><dimension ref="A1:${last}${lastRow + 1}"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="${fit ? 0 : 3}" ySplit="${HEAD_ROW}" topLeftCell="${fit ? "A" : "D"}${HEAD_ROW + 1}" activePane="${fit ? "bottomLeft" : "bottomRight"}" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width.toFixed(1)}" customWidth="1"/>`).join("")}</cols><sheetData>${wide("IPAIM UNIVERSITY", 1, STYLE.brand, 26)}${wide(title, 2, STYLE.title, 20)}${wide(subtitle, 3, STYLE.subtitle, 17)}${wide("", 4, STYLE.rule, 6)}<row r="${HEAD_ROW}" ht="26" customHeight="1">${columns.map((column, index) => cell(column.label, HEAD_ROW, index, column.center || column.tone ? STYLE.headCenter : STYLE.head)).join("")}</row>${rows
+  return `${XML_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><tabColor rgb="${NAVY}"/><pageSetUpPr fitToPage="${fit ? 1 : 0}"/></sheetPr><dimension ref="A1:${last}${endRow}"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="${fit ? 0 : 3}" ySplit="${HEAD_ROW}" topLeftCell="${fit ? "A" : "D"}${HEAD_ROW + 1}" activePane="${fit ? "bottomLeft" : "bottomRight"}" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width.toFixed(1)}" customWidth="1"/>`).join("")}</cols><sheetData>${wide("IPAIM UNIVERSITY", 1, STYLE.brand, 26)}${wide(title, 2, STYLE.title, 20)}${wide(subtitle, 3, STYLE.subtitle, 17)}${wide("", 4, STYLE.rule, 6)}<row r="${HEAD_ROW}" ht="26" customHeight="1">${columns.map((column, index) => cell(column.label, HEAD_ROW, index, column.center || column.tone ? STYLE.headCenter : STYLE.head)).join("")}</row>${rows
     .map((values, index) => {
       const row = HEAD_ROW + 1 + index;
       // La hauteur suit le texte : retours à la ligne et textes plus longs que leur colonne.
       const lines = Math.max(1, ...values.map((value, column) => String(value ?? "").split("\n").reduce((sum, part) => sum + Math.max(1, Math.ceil((part.length + 2) / widths[column])), 0)));
       return `<row r="${row}" ht="${Math.min(400, lines * 15 + 6)}" customHeight="1">${columns.map((column, position) => cell(values[position], row, position, styleOf(column, values[position]) + (index % 2))).join("")}</row>`;
     })
-    .join("")}${wide(total, lastRow + 1, STYLE.total, 22, 0)}</sheetData><autoFilter ref="A${HEAD_ROW}:${last}${lastRow}"/><mergeCells count="${merges.length}">${merges.map((merge) => `<mergeCell ref="${merge}"/>`).join("")}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape"${fit ? ' fitToWidth="1" fitToHeight="0"' : ""}/><headerFooter><oddFooter>&amp;L&amp;8IPAIM University&amp;C&amp;8${escapeXml(escapeFooter(title))}&amp;R&amp;8Page &amp;P / &amp;N</oddFooter></headerFooter>${withLogo ? '<drawing r:id="rId1"/>' : ""}</worksheet>`;
+    .join("")}${total ? wide(total, endRow, STYLE.total, 22, 0) : ""}</sheetData><autoFilter ref="A${HEAD_ROW}:${last}${lastRow}"/><mergeCells count="${merges.length}">${merges.map((merge) => `<mergeCell ref="${merge}"/>`).join("")}</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.4" right="0.4" top="0.5" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape"${fit ? ' fitToWidth="1" fitToHeight="0"' : ""}/><headerFooter><oddFooter>&amp;L&amp;8IPAIM University&amp;C&amp;8${escapeXml(escapeFooter(title))}&amp;R&amp;8Page &amp;P / &amp;N</oddFooter></headerFooter>${withLogo ? '<drawing r:id="rId1"/>' : ""}</worksheet>`;
 }
 
 // Dans un pied de page Excel, « & » annonce une commande : on le double.
 const escapeFooter = (text: string) => text.replace(/&/g, "&&");
 
 /** Classeur mis en page : logo, titre, filtres, tableau, total, prêt à imprimer en A4 paysage. */
-export function xlsxFile(options: { title: string; subtitle: string; total: string; sheets: Sheet[]; logo?: Uint8Array | null }): Uint8Array<ArrayBuffer> {
-  const { logo, title, subtitle, total } = options;
+export function xlsxFile(options: { title: string; subtitle: string; /** La dernière ligne ; rien sur une feuille à remplir. */ total?: string; sheets: Sheet[]; logo?: Uint8Array | null }): Uint8Array<ArrayBuffer> {
+  const { logo, title, total } = options;
+  const subtitle = options.subtitle.charAt(0).toLocaleUpperCase("fr") + options.subtitle.slice(1);
   const names = new Set<string>();
   // Nom d'onglet : 31 caractères, sans signes réservés, jamais deux fois le même.
   const sheets = options.sheets.map((sheet) => {

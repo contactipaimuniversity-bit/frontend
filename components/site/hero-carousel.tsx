@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { Pause, Play } from "lucide-react";
 import { API_URL } from "@/lib/connectivity";
 import { DEFAULT_SLIDES } from "@/lib/site-content";
 
@@ -16,9 +16,8 @@ function SlideButton({ href, className, active, children }: { href: string; clas
     : <a className={className} href={href} tabIndex={active ? 0 : -1}>{children}</a>;
 }
 
-// Carrousel d'ouverture : une grande carte arrondie, la photo en plein fond,
-// le texte à gauche. D'une diapositive à l'autre, l'image passe du flou au net.
-// Les diapositives viennent de l'administration (Site vitrine).
+// Les grandes images d'ouverture, choisies par l'école dans « Site internet » :
+// la photo en plein fond, le texte à gauche. Un point par image, et une pause.
 export function HeroCarousel() {
   const [slides, setSlides] = useState<Slide[]>(DEFAULT_SLIDES);
   const [index, setIndex] = useState(0);
@@ -56,7 +55,7 @@ export function HeroCarousel() {
     <section className="site-container hero-wrap" aria-label="À la une">
       <div
         className="hero"
-        aria-roledescription="carrousel"
+        aria-roledescription="grandes images"
         onKeyDown={(event) => {
           if (event.key === "ArrowRight") go(index + 1);
           if (event.key === "ArrowLeft") go(index - 1);
@@ -72,7 +71,7 @@ export function HeroCarousel() {
         {slides.map((slide, position) => {
           const active = position === index;
           return (
-            <div key={slide.id} className={`hero-slide ${active ? "is-active" : ""}`} aria-hidden={!active} role="group" aria-roledescription="diapositive" aria-label={`${position + 1} sur ${count}`}>
+            <div key={slide.id} className={`hero-slide ${active ? "is-active" : ""}`} aria-hidden={!active} role="group" aria-label={`Image ${position + 1} sur ${count}`}>
               <div className={`hero-media ${slide.image ? "" : `hero-media-default hero-tone-${position % 3}`}`} style={slide.image ? { backgroundImage: `url("${slide.image}")` } : undefined} />
               <div className="hero-shade" />
               <div className="hero-copy">
@@ -81,7 +80,7 @@ export function HeroCarousel() {
                 {slide.texte && <p>{slide.texte}</p>}
                 <div className="hero-actions">
                   {slide.boutonLibelle && slide.boutonLien && <SlideButton className="site-btn site-btn-gold" href={slide.boutonLien} active={active}>{slide.boutonLibelle}</SlideButton>}
-                  <SlideButton className="site-btn site-btn-light" href={slide.boutonLien === "/enregistrements" ? "#formations" : "/enregistrements"} active={active}>{slide.boutonLien === "/enregistrements" ? "Nos formations" : "Pré-inscription"}</SlideButton>
+                  <SlideButton className="site-btn site-btn-light" href={slide.boutonLien === "/enregistrements" ? "#formations" : "/enregistrements"} active={active}>{slide.boutonLien === "/enregistrements" ? "Voir les formations" : "Faire ma pré-inscription"}</SlideButton>
                 </div>
               </div>
             </div>
@@ -90,15 +89,12 @@ export function HeroCarousel() {
 
         {count > 1 && (
           <div className="hero-controls">
-            <span className="hero-count" aria-live="polite">{index + 1} / {count}</span>
-            <button type="button" aria-label={userPaused ? "Reprendre le défilement" : "Mettre en pause"} onClick={() => setUserPaused((value) => !value)}>
+            <button type="button" className="hero-pause" aria-label={userPaused ? "Reprendre" : "Arrêter le défilement"} onClick={() => setUserPaused((value) => !value)}>
               {userPaused ? <Play size={16} aria-hidden="true" /> : <Pause size={16} aria-hidden="true" />}
             </button>
-            <button type="button" aria-label="Diapositive précédente" onClick={() => go(index - 1)}><ChevronLeft size={20} aria-hidden="true" /></button>
-            <button type="button" aria-label="Diapositive suivante" onClick={() => go(index + 1)}><ChevronRight size={20} aria-hidden="true" /></button>
+            {slides.map((slide, position) => <button type="button" key={slide.id} className="hero-dot" aria-label={`Image ${position + 1} sur ${count}`} aria-current={position === index || undefined} onClick={() => go(position)} />)}
           </div>
         )}
-        {count > 1 && <span key={`${index}-${stopped}`} className={`hero-timer ${stopped ? "is-paused" : ""}`} style={{ animationDuration: `${DURATION}ms` }} aria-hidden="true" />}
       </div>
     </section>
   );

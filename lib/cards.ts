@@ -3,7 +3,7 @@
 import { printTask } from "@/lib/print-progress";
 import { send } from "@/components/ui-kit";
 import { API_URL } from "@/lib/offline";
-import { StaffCard, StudentCard, staffCardsPdf, studentCardsPdf } from "@/lib/pdf-docs";
+import { StaffCard, StudentCard, loadPdfTools, staffCardsPdf, studentCardsPdf } from "@/lib/pdf-docs";
 import { logPrint } from "@/lib/print-log";
 
 type IssuedCard = {
@@ -44,7 +44,7 @@ async function cardPhoto(personId: string): Promise<string | null> {
 }
 
 /** Étudiant de la liste resté sans carte, et ce qui lui manque (frais, filière...). */
-export type MissingCard = { nom: string; raison: string };
+export type MissingCard = { inscriptionId: string; nom: string; raison: string };
 
 /**
  * Édite les cartes d'étudiant : le serveur délivre (ou retrouve) la carte de
@@ -57,7 +57,10 @@ export function printStudentCards(inscriptionIds: string[], options: { renouvele
 }
 
 async function issueAndPrint(inscriptionIds: string[], options: { renouveler?: boolean; fileName: string; libelle: (card: IssuedCard) => string }) {
+  await loadPdfTools();
   const { cartes: issued, sansCarte } = await send<{ cartes: IssuedCard[]; sansCarte: MissingCard[] }>("/cartes", "POST", { inscriptionIds, renouveler: Boolean(options.renouveler) }, true);
+  // Personne n'a pu avoir sa carte : rien à imprimer, l'écran dit pourquoi.
+  if (!issued.length) return { missing: sansCarte };
   const photos = await Promise.all(issued.map((card) => (card.personne.photoUrl ? cardPhoto(card.personne.id) : Promise.resolve(null))));
   const cards: StudentCard[] = issued.map((card, index) => ({
     carteId: card.carteId,
@@ -75,7 +78,7 @@ async function issueAndPrint(inscriptionIds: string[], options: { renouveler?: b
   await studentCardsPdf(cards, options.fileName);
   for (const card of issued)
     logPrint({ typeDocument: "CARTE_ETUDIANT", mode: "PDF", dossierType: "inscription", dossierId: card.inscriptionId, libelle: options.libelle(card), reference: `${card.personne.matricule} · ${card.carteId.slice(0, 8).toUpperCase()}` });
-  return { count: issued.length, missing: sansCarte };
+  return { missing: sansCarte };
 }
 
 type IssuedStaffCard = {
@@ -92,6 +95,7 @@ type IssuedStaffCard = {
  */
 export function printStaffCards(employeIds: string[], options: { renouveler?: boolean; fileName: string }) {
   return printTask(employeIds.length > 1 ? `Préparation de ${employeIds.length} cartes professionnelles…` : "Préparation de la carte professionnelle…", async () => {
+    await loadPdfTools();
     const issued = await send<IssuedStaffCard[]>("/rh/cartes", "POST", { employeIds, renouveler: Boolean(options.renouveler) }, true);
     const cards: StaffCard[] = issued.map((card) => ({ carteId: card.carteId, jeton: card.jeton, valableJusquau: card.valableJusquau, creeLe: card.creeLe, ...card.employe }));
     await staffCardsPdf(cards, options.fileName);

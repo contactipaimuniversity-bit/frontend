@@ -1,21 +1,15 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronRight } from "lucide-react";
 import { ReceiptSheet } from "@/components/etudiant/student-receipt";
 import { gradeTone } from "@/components/etudiant/student-screens";
 import { EmptyState, Loaded, Pill, ScreenHeader, Section } from "@/components/etudiant/student-ui";
-import { FeePayment, Fees, Grade, Grades, StudentProfile, money, shortDate, useStudentResource } from "@/lib/student-api";
-
-const DECISIONS: Record<string, { label: string; tone: "ok" | "warn" | "bad" | "info" }> = {
-  VALIDE: { label: "Validé", tone: "ok" },
-  ADMIS: { label: "Admis", tone: "ok" },
-  ADMIS_AVEC_DETTES: { label: "Admis avec dettes", tone: "warn" },
-  AJOURNE: { label: "Ajourné", tone: "bad" },
-  NON_VALIDE: { label: "Non validé", tone: "bad" },
-  REDOUBLE: { label: "Redouble", tone: "bad" },
-  EXCLU: { label: "Exclu", tone: "bad" },
-};
+import { decisionMark } from "@/lib/decisions";
+import { FeePayment, Fees, Grade, Grades, SemesterResult, StudentProfile, average, gradeText, money, paymentTitle, shortDate, useStudentResource } from "@/lib/student-api";
+import { FeeLine, sortFees } from "@/lib/student-fees";
+import { paymentModeLabel } from "@/lib/types";
 
 // ---------- Notes ----------
 
@@ -37,76 +31,65 @@ function groupGrades(notes: Grade[]) {
   return [...units.values()].sort((first, second) => first.semestre - second.semestre || first.code.localeCompare(second.code));
 }
 
+/** Le semestre à montrer d'abord : le dernier où il y a quelque chose à lire. */
+const usualSemester = (data: Grades) => ([2, 1].find((item) => data.notes.some((note) => note.ue.semestre === item) || data.resultats.some((result) => result.semestre === item && result.disponible)) ?? 1);
+
+const PILL_TONES = { ok: "ok", wait: "warn", bad: "bad", off: "muted" } as const;
+
 export function GradesScreen() {
   const grades = useStudentResource<Grades>("/etudiant/moi/notes");
-  const [semester, setSemester] = useState(1);
+  const [chosen, setChosen] = useState<number | null>(null);
+  const semester = chosen ?? (grades.data ? usualSemester(grades.data) : 1);
   const groups = useMemo(() => groupGrades(grades.data?.notes ?? []), [grades.data]);
-  const visible = groups.filter((unit) => unit.semestre === semester);
 
   return (
     <div className="stu-screen">
-      <ScreenHeader title="Notes" subtitle="Épreuves validées uniquement." />
+      <ScreenHeader title="Notes" />
       <div className="stu-segmented">
         {[1, 2].map((item) => (
-          <button key={item} type="button" className={semester === item ? "on" : ""} onClick={() => setSemester(item)}>Semestre {item}</button>
+          <button key={item} type="button" aria-pressed={semester === item} className={semester === item ? "on" : ""} onClick={() => setChosen(item)}>Semestre {item}</button>
         ))}
       </div>
       <Loaded resource={grades} lines={5}>
         {(data) => {
           const result = data.resultats.find((item) => item.semestre === semester);
+          const units = groups.filter((unit) => unit.semestre === semester);
           return (
             <>
-              {result?.disponible ? (
-                <section className="stu-total">
-                  <div className="stu-total-head">
-                    <div>
-                      <span>Moyenne du semestre</span>
-                      <strong>{result.resultat.moyenne !== null ? result.resultat.moyenne.toFixed(2) : "—"}<small>/20</small></strong>
-                    </div>
-                    {DECISIONS[result.resultat.decision] ? <Pill tone={DECISIONS[result.resultat.decision].tone}>{DECISIONS[result.resultat.decision].label}</Pill> : <Pill tone="info">{result.resultat.decision}</Pill>}
-                  </div>
-                  <dl className="stu-figures">
-                    <div><dt>Crédits</dt><dd>{result.resultat.creditsAcquis}/{result.resultat.creditsTotal}</dd></div>
-                    <div><dt>Rang</dt><dd>{result.resultat.rang ? `${result.resultat.rang}${result.resultat.rang === 1 ? "er" : "e"} / ${result.classe.effectif}` : "—"}</dd></div>
-                    <div><dt>Moy. classe</dt><dd>{result.classe.moyenne !== null ? result.classe.moyenne.toFixed(2) : "—"}</dd></div>
-                  </dl>
-                  {result.resultat.mention && <p className="stu-muted">Mention {result.resultat.mention}</p>}
-                </section>
+              {result?.disponible && <SemesterCard result={result} />}
+              {!units.length && !result?.disponible ? (
+                <EmptyState title={`Pas encore de notes au semestre ${semester}.`} text="Elles s'afficheront ici dès que l'école les aura validées." />
               ) : (
-                result && (
+                result && !result.disponible && (
                   <div className="stu-info">
                     <p>{result.message}</p>
+                    {result.retenu && <Link href="/etudiant/paiements" className="stu-link">Mes paiements</Link>}
                   </div>
                 )
               )}
-
-              {visible.length ? (
-                visible.map((unit) => (
-                  <Section key={unit.code} title={`${unit.code} · ${unit.nom}`} action={<span className="stu-muted">{unit.credits} crédits</span>}>
-                    <div className="stu-card stu-rows">
-                      {unit.subjects.map((subject) => (
-                        <div key={subject.id} className="stu-subject">
-                          <div className="stu-subject-head">
-                            <strong>{subject.nom}</strong>
-                            <span>coef. {subject.coefficient}</span>
-                          </div>
-                          {subject.notes.map((note) => (
-                            <div key={note.id} className="stu-row stu-row-compact">
-                              <div>
-                                <span>{note.evaluation.libelle}</span>
-                                {note.evaluation.date && <small>{shortDate(note.evaluation.date)}</small>}
-                              </div>
-                              <b className={gradeTone(note.valeur, note.evaluation.bareme)}>{note.absent ? "Absent" : note.valeur === null ? "—" : `${note.valeur}/${note.evaluation.bareme}`}</b>
-                            </div>
-                          ))}
+              {units.map((unit) => (
+                <Section key={unit.code} title={unit.nom} action={<span className="stu-muted">{unit.credits} crédit{unit.credits > 1 ? "s" : ""}</span>}>
+                  <div className="stu-rows">
+                    {unit.subjects.map((subject) => (
+                      <div key={subject.id} className="stu-subject">
+                        <div className="stu-subject-head">
+                          <strong>{subject.nom}</strong>
+                          <span>coefficient {subject.coefficient.toLocaleString("fr-FR")}</span>
                         </div>
-                      ))}
-                    </div>
-                  </Section>
-                ))
-              ) : (
-                <EmptyState icon={null} title={`Aucune note validée pour le semestre ${semester}.`} />
-              )}
+                        {subject.notes.map((note) => (
+                          <div key={note.id} className="stu-row stu-row-compact">
+                            <div>
+                              <span>{note.evaluation.libelle}</span>
+                              {note.evaluation.date && <small>{shortDate(note.evaluation.date, { day: "numeric", month: "long" })}</small>}
+                            </div>
+                            <b className={gradeTone(note.valeur, note.evaluation.bareme)}>{gradeText(note)}</b>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                </Section>
+              ))}
             </>
           );
         }}
@@ -115,20 +98,36 @@ export function GradesScreen() {
   );
 }
 
-// ---------- Paiements ----------
-
-function lineStatus(line: { reste: number; paye: number; dateLimite?: string | null }) {
-  if (line.reste <= 0) return { label: "Payé", tone: "ok" as const };
-  if (line.dateLimite && new Date(line.dateLimite).getTime() < Date.now()) return { label: "En retard", tone: "bad" as const };
-  if (line.paye > 0) return { label: "Partiel", tone: "warn" as const };
-  return { label: "À venir", tone: "muted" as const };
+/** Le résultat du semestre, une fois validé par l'école. */
+function SemesterCard({ result }: { result: Extract<SemesterResult, { disponible: true }> }) {
+  const { moyenne, creditsAcquis, creditsTotal, rang, mention, decision } = result.resultat;
+  const mark = decisionMark(decision);
+  return (
+    <section className="stu-total">
+      <div className="stu-total-head">
+        <div>
+          <span>Ta moyenne</span>
+          <strong>{moyenne !== null ? average(moyenne) : "—"}<small>/ 20</small></strong>
+        </div>
+        <Pill tone={PILL_TONES[mark.tone]}>{mark.text}</Pill>
+      </div>
+      <dl className="stu-figures">
+        <div><dt>Crédits</dt><dd>{creditsAcquis} / {creditsTotal}</dd></div>
+        <div><dt>Ton rang</dt><dd>{rang ? `${rang}${rang === 1 ? "er" : "e"} / ${result.classe.effectif}` : "—"}</dd></div>
+        <div><dt>La classe</dt><dd>{result.classe.moyenne !== null ? average(result.classe.moyenne) : "—"}</dd></div>
+      </dl>
+      {mention && <p className="stu-muted">Mention {mention}</p>}
+    </section>
+  );
 }
 
-const MODES: Record<string, string> = { ESPECES: "Espèces", MOBILE_MONEY: "Mobile money", VIREMENT: "Virement", CHEQUE: "Chèque" };
+// ---------- Paiements ----------
+
+const longDay = (value: string) => shortDate(value, { day: "numeric", month: "long" });
 
 export function FeesScreen() {
   const fees = useStudentResource<Fees>("/etudiant/moi/scolarite");
-  const [tab, setTab] = useState<"echeancier" | "historique">("echeancier");
+  const [tab, setTab] = useState<"payer" | "recus">("payer");
   const [receipt, setReceipt] = useState<FeePayment | null>(null);
   const profile = useStudentResource<StudentProfile>("/etudiant/moi");
 
@@ -144,7 +143,7 @@ export function FeesScreen() {
     window.history.replaceState(null, "", "/etudiant/paiements");
     if (!found) return;
     queueMicrotask(() => {
-      setTab("historique");
+      setTab("recus");
       setReceipt(found);
     });
   }, [payments, settled]);
@@ -154,87 +153,17 @@ export function FeesScreen() {
       <ScreenHeader title="Paiements" subtitle={fees.data ? `Année ${fees.data.anneeScolaire}` : undefined} />
       <Loaded resource={fees} lines={5}>
         {(data) => {
-          const situation = data.situation;
-          const lines = situation ? [...(situation.fraisBourse ?? []), ...situation.fraisInscription, ...situation.mensualites, ...situation.annexes] : [];
-          const monthIds = new Set(situation?.mensualites.map((line) => line.id) ?? []);
-          // Prix normal d'un mois, barré à côté du prix réduit par la bourse.
-          const normal = data.tarifNormal ?? null;
-          const total = lines.reduce((sum, line) => sum + line.montant, 0);
-          const paid = lines.reduce((sum, line) => sum + line.paye, 0);
-          const ratio = total ? Math.min(100, Math.round((paid / total) * 100)) : 0;
-          const late = lines.filter((line) => lineStatus(line).tone === "bad");
+          // L'argent gardé pour un autre frais n'a pas de reçu à lui : le reçu, c'est celui du jour où il a été donné.
+          const receipts = data.paiements.filter((payment) => payment.type !== "REPORT");
           return (
             <>
-              <section className="stu-total">
-                <div className="stu-total-head">
-                  <div>
-                    <span>Reste à payer</span>
-                    <strong>{situation ? money(situation.resteTotal) : "—"}</strong>
-                  </div>
-                </div>
-                <div className="stu-progress" role="progressbar" aria-valuenow={ratio} aria-valuemin={0} aria-valuemax={100} aria-label="Part déjà payée">
-                  <span style={{ width: `${ratio}%` }} />
-                </div>
-                <dl className="stu-figures">
-                  <div><dt>Déjà payé · {ratio} %</dt><dd>{money(paid)}</dd></div>
-                  <div><dt>Total de l&apos;année</dt><dd>{money(total)}</dd></div>
-                </dl>
-              </section>
-
+              <DueCard fees={data} />
               <ScholarshipCard fees={data} />
-
-              {late.length > 0 && (
-                <div className="stu-info stu-info-bad">
-                  <p>{late.length === 1 ? `Échéance en retard : ${late[0].libelle}.` : `${late.length} échéances en retard.`}</p>
-                </div>
-              )}
-
               <div className="stu-segmented">
-                <button type="button" className={tab === "echeancier" ? "on" : ""} onClick={() => setTab("echeancier")}>Échéancier</button>
-                <button type="button" className={tab === "historique" ? "on" : ""} onClick={() => setTab("historique")}>Mes reçus ({data.paiements.length})</button>
+                <button type="button" aria-pressed={tab === "payer"} className={tab === "payer" ? "on" : ""} onClick={() => setTab("payer")}>À payer</button>
+                <button type="button" aria-pressed={tab === "recus"} className={tab === "recus" ? "on" : ""} onClick={() => setTab("recus")}>Mes reçus{receipts.length ? ` (${receipts.length})` : ""}</button>
               </div>
-
-              {tab === "echeancier" ? (
-                lines.length ? (
-                  <div className="stu-card stu-rows">
-                    {lines.map((line) => {
-                      const status = lineStatus(line);
-                      return (
-                        <div key={line.id} className="stu-row">
-                          <div>
-                            <strong>{line.libelle}</strong>
-                            <span>
-                              {monthIds.has(line.id) && normal !== null && line.montant < normal && <s className="stu-price-normal">{money(normal)}</s>}
-                              {money(line.montant)}{line.dateLimite ? ` · avant le ${shortDate(line.dateLimite, { day: "numeric", month: "long" })}` : ""}
-                            </span>
-                            {line.reste > 0 && line.paye > 0 && <span>Reste {money(line.reste)}</span>}
-                          </div>
-                          <Pill tone={status.tone}>{status.label}</Pill>
-                        </div>
-                      );
-                    })}
-                  </div>
-                ) : (
-                  <EmptyState icon={null} title="Échéancier pas encore établi." />
-                )
-              ) : data.paiements.length ? (
-                <div className="stu-card stu-rows">
-                  {data.paiements.map((payment) => (
-                    <button type="button" key={payment.id} className="stu-row stu-row-button" onClick={() => setReceipt(payment)} aria-label={`Voir le reçu ${payment.numeroRecu ?? ""} de ${money(payment.montant)}`}>
-                                            <div>
-                        <strong>{payment.libelle}</strong>
-                        <span>{shortDate(payment.date, { day: "numeric", month: "long", year: "numeric" })}{payment.mode ? ` · ${MODES[payment.mode] ?? payment.mode}` : ""}</span>
-                        {payment.numeroRecu && <small>Reçu {payment.numeroRecu}</small>}
-                      </div>
-                      <b className={payment.montant < 0 ? "stu-text-bad" : "stu-amount"}>{money(payment.montant)}</b>
-                      <ChevronRight size={18} className="stu-row-chevron" aria-hidden="true" />
-                    </button>
-                  ))}
-                </div>
-              ) : (
-                <EmptyState icon={null} title="Aucun paiement." />
-              )}
-              <p className="stu-footnote">{tab === "historique" ? "Touche un paiement pour voir son reçu. " : ""}En cas d&apos;écart avec tes reçus, adresse-toi à la caisse.</p>
+              {tab === "payer" ? <FeeLines fees={data} /> : <Receipts payments={receipts} onOpen={setReceipt} />}
               {receipt && <ReceiptSheet payment={receipt} student={profile.data?.etudiant ?? null} dossier={data.dossier ?? null} onClose={() => setReceipt(null)} />}
             </>
           );
@@ -244,37 +173,121 @@ export function FeesScreen() {
   );
 }
 
+/** La seule question qui compte : combien payer maintenant. */
+function DueCard({ fees }: { fees: Fees }) {
+  const { lines, due, left, paid, total, next } = sortFees(fees);
+  if (!lines.length) return <EmptyState title="Tes frais ne sont pas encore fixés." text="Ils s'afficheront ici dès que l'école les aura notés." />;
+  const ratio = total ? Math.min(100, Math.round((paid / total) * 100)) : 100;
+  const tooMuch = fees.situation?.tropPercu ?? 0;
+  return (
+    <section className="stu-total">
+      <div className="stu-total-head">
+        {due > 0 ? (
+          <div><span>À payer maintenant</span><strong>{money(due)}</strong><p>À la caisse de l&apos;école.</p></div>
+        ) : left > 0 ? (
+          <div><span>Pour l&apos;instant</span><strong>Rien à payer</strong>{next?.dateLimite && <p>Ensuite : {next.libelle}, {money(next.reste)}, avant le {longDay(next.dateLimite)}.</p>}</div>
+        ) : (
+          <div><span>Année {fees.anneeScolaire}</span><strong>Tout est payé</strong><p>Merci !</p></div>
+        )}
+      </div>
+      <div>
+        <div className="stu-progress" role="progressbar" aria-valuenow={ratio} aria-valuemin={0} aria-valuemax={100} aria-label="Part déjà payée">
+          <span style={{ width: `${ratio}%` }} />
+        </div>
+        <p className="stu-progress-text">{money(paid)} payés sur {money(total)} pour l&apos;année</p>
+      </div>
+      {tooMuch > 0 && <p className="stu-progress-text">Tu as payé {money(tooMuch)} en trop : passe à la caisse.</p>}
+    </section>
+  );
+}
+
+function FeeLines({ fees }: { fees: Fees }) {
+  const [showDone, setShowDone] = useState(false);
+  const { now, later, done } = sortFees(fees);
+  return (
+    <>
+      {now.length > 0 && (
+        <Section title="Maintenant">
+          <div className="stu-rows">{now.map((line) => <FeeRow key={line.id} line={line} late />)}</div>
+        </Section>
+      )}
+      {later.length > 0 && (
+        <Section title="Plus tard">
+          <div className="stu-rows">{later.map((line) => <FeeRow key={line.id} line={line} />)}</div>
+        </Section>
+      )}
+      {done.length > 0 && (
+        <button type="button" className="stu-more" aria-expanded={showDone} onClick={() => setShowDone((value) => !value)}>{showDone ? "Cacher ce qui est payé" : `Voir ce qui est payé (${done.length})`}</button>
+      )}
+      {showDone && (
+        <div className="stu-rows">
+          {done.map((line) => (
+            <div key={line.id} className="stu-row">
+              <div><strong>{line.libelle}</strong></div>
+              <Pill tone="ok">{line.montant > 0 ? `${money(line.montant)} payés` : "Rien à payer"}</Pill>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="stu-footnote">Une erreur ? Montre ton reçu à la caisse.</p>
+    </>
+  );
+}
+
+function FeeRow({ line, late = false }: { line: FeeLine; late?: boolean }) {
+  return (
+    <div className="stu-row">
+      <div>
+        <strong>{line.libelle}</strong>
+        {line.dateLimite && <span className={late ? "stu-text-bad" : ""}>{late ? "En retard depuis le" : "Avant le"} {longDay(line.dateLimite)}</span>}
+        {line.paye > 0 && <span>{money(line.paye)} déjà payés sur {money(line.montant)}</span>}
+      </div>
+      <b className="stu-amount">{money(line.reste)}</b>
+    </div>
+  );
+}
+
+function Receipts({ payments, onOpen }: { payments: FeePayment[]; onOpen: (payment: FeePayment) => void }) {
+  if (!payments.length) return <EmptyState title="Pas encore de reçu." text="Chaque paiement fait à la caisse s'affichera ici." />;
+  return (
+    <div className="stu-rows">
+      {payments.map((payment) => (
+        <button type="button" key={payment.id} className="stu-row stu-row-button" onClick={() => onOpen(payment)} aria-label={`Voir le reçu : ${paymentTitle(payment)}, ${money(Math.abs(payment.montant))}`}>
+          <div>
+            <strong>{paymentTitle(payment)}</strong>
+            <span>{shortDate(payment.date, { day: "numeric", month: "long", year: "numeric" })}{payment.mode ? `, ${paymentModeLabel(payment.mode).toLowerCase()}` : ""}</span>
+          </div>
+          <b className="stu-amount">{money(Math.abs(payment.montant))}</b>
+          <ChevronRight size={18} className="stu-row-chevron" aria-hidden="true" />
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Ce que la bourse change, en clair : l'étudiant voit qu'elle est bien prise en compte. */
 function ScholarshipCard({ fees }: { fees: Fees }) {
   const situation = fees.situation;
-  if (!situation) return null;
+  if (!situation || (!fees.bourse && (fees.reductionIndividuelle === null || fees.reductionIndividuelle === undefined))) return null;
   const months = situation.mensualites.length;
+  const price = situation.mensualites[0]?.montant ?? 0;
   const normal = fees.tarifNormal ?? null;
-  const fullYear = normal !== null && fees.nombreMoisNormal ? normal * fees.nombreMoisNormal : null;
+  const allMonths = fees.nombreMoisNormal ?? 0;
   const yearDue = situation.mensualites.reduce((sum, line) => sum + line.montant, 0);
-  const saved = fullYear !== null ? Math.max(0, fullYear - yearDue) : null;
-
-  if (!fees.bourse) {
-    if (fees.reductionIndividuelle === null || fees.reductionIndividuelle === undefined) return null;
-    return (
-      <div className="stu-scholarship">
-        <span className="stu-scholarship-tag">Réduction</span>
-        <p><strong>{fees.reductionIndividuelle} % de réduction</strong> sur chaque mois{normal !== null ? ` (prix normal ${money(normal)})` : ""}.</p>
-      </div>
-    );
-  }
-  const name = fees.bourse.nom.replace(/^bourse\s+/i, "");
+  const saved = normal !== null && allMonths ? Math.max(0, normal * allMonths - yearDue) : 0;
   const detail =
-    fees.bourse.mode === "MOIS_FIXES"
-      ? `Tu ne paies que ${months} mois${fees.nombreMoisNormal ? ` sur ${fees.nombreMoisNormal}` : ""}${normal !== null ? `, à ${money(situation.mensualites[0]?.montant ?? normal)}` : ""}.`
-      : `${fees.bourse.taux ?? 0} % de réduction sur chaque mois${normal !== null ? ` : ${money(situation.mensualites[0]?.montant ?? 0)} au lieu de ${money(normal)}` : ""}.`;
+    fees.bourse?.mode === "MOIS_FIXES"
+      ? `Tu paies seulement ${months} mois${allMonths ? ` sur ${allMonths}` : ""}${price ? `, à ${money(price)} le mois` : ""}.`
+      : price
+        ? `Tu paies ${money(price)} par mois${normal !== null && normal > price ? ` au lieu de ${money(normal)}` : ""}.`
+        : "Tu ne paies pas les mois de cours.";
   return (
     <div className="stu-scholarship">
-      <span className="stu-scholarship-tag">Boursier</span>
+      <span className="stu-scholarship-tag">{fees.bourse ? "Boursier" : "Réduction"}</span>
       <div>
-        <strong>Bourse {name}</strong>
+        {fees.bourse && <strong>Bourse {fees.bourse.nom.replace(/^bourse\s+/i, "")}</strong>}
         <p>{detail}</p>
-        {saved !== null && saved > 0 && <p className="stu-scholarship-saved">Économie sur l&apos;année : {money(saved)}</p>}
+        {saved > 0 && <p className="stu-scholarship-saved">Tu économises {money(saved)} cette année.</p>}
       </div>
     </div>
   );

@@ -1,8 +1,8 @@
 {
   "id": "/enseignant",
-  "name": "IPAIM Enseignant",
+  "name": "IPAIM Professeur",
   "short_name": "IPAIM Prof",
-  "description": "L'application des enseignants IPAIM University : cours du jour et appel par scan des cartes d'étudiant.",
+  "description": "Les cours du jour et l'appel, pour les professeurs d'IPAIM University.",
   "lang": "fr",
   "start_url": "/enseignant",
   "scope": "/enseignant",

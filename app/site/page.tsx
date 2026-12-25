@@ -1,330 +1,148 @@
 import Image from "next/image";
 import Link from "next/link";
-import {
-  BadgeCheck,
-  Check,
-  ChevronRight,
-  FileText,
-  GraduationCap,
-  Headphones,
-  HeartHandshake,
-  Mail,
-  MapPin,
-  Phone,
-  Smartphone,
-  Wallet,
-} from "lucide-react";
+import { Check, ChevronRight, ClipboardList, GraduationCap, Mail, MapPin, Phone, Smartphone, Wallet } from "lucide-react";
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "@/components/site/brand-icons";
 import { HeroCarousel } from "@/components/site/hero-carousel";
 import { Programs } from "@/components/site/programs";
 import { SiteFaq } from "@/components/site/site-faq";
 import { SiteHeader } from "@/components/site/site-header";
 import { SiteNews } from "@/components/site/site-news";
-import {
-  ADMISSION_STEPS,
-  COMMUNITY,
-  CONTACT,
-  DIGITAL_SERVICES,
-  FIGURES,
-  FILE_PIECES,
-  FUNDING,
-  LEADERSHIP,
-  PATHWAY,
-  STRENGTHS,
-  TEAM,
-} from "@/lib/site-content";
+import { COMMUNITY, CONTACT, FILE_PIECES, FUNDING, PATHWAY, TEAM } from "@/lib/site-content";
 
-const STRENGTH_ICONS = [BadgeCheck, Wallet, GraduationCap, HeartHandshake];
-
-function Heading({ id, kicker, title, text }: { id: string; kicker: string; title: string; text?: string }) {
+function Section({ id, title, text, soft, children }: { id: string; title: string; text?: string; soft?: boolean; children: React.ReactNode }) {
   return (
-    <div className="sec-head">
-      <p className="sec-kicker">{kicker}</p>
-      <h2 id={id}>{title}</h2>
-      {text && <p>{text}</p>}
-    </div>
+    <section className={`sec ${soft ? "sec-soft" : ""}`} aria-labelledby={`titre-${id}`} id={id}>
+      <div className="site-container">
+        <h2 id={`titre-${id}`}>{title}</h2>
+        {text && <p className="sec-lead">{text}</p>}
+        {children}
+      </div>
+    </section>
   );
 }
 
+// La page dit chaque chose une seule fois, dans l'ordre où une famille se la
+// demande : quelle formation, comment s'inscrire, combien, puis le reste.
 export default function SitePage() {
   return (
     <div className="site" id="haut">
       <a className="site-skip" href="#contenu">Aller au contenu</a>
       <SiteHeader />
-
-      <div className="site-advice">
-        <Phone size={14} aria-hidden="true" /> Vous hésitez entre plusieurs filières ? Nos conseillers vous orientent au <a href={CONTACT.phoneHref}>{CONTACT.phone}</a>
-      </div>
-
       <HeroCarousel />
 
       <main id="contenu">
-        {/* Pourquoi l'IPAIM */}
-        <section className="sec" aria-labelledby="t-atouts" id="atouts">
-          <div className="site-container">
-            <Heading id="t-atouts" kicker="Pourquoi l'IPAIM" title="Un enseignement supérieur exigeant, pensé pour l'emploi." text="Implanté à Brazzaville, l'Institut Polytechnique Africain d'Innovation et de Management forme des techniciens et des cadres opérationnels, prêts à intégrer les entreprises congolaises." />
-            <div className="strengths">
-              {STRENGTHS.map((item, position) => {
-                const Glyph = STRENGTH_ICONS[position];
-                return (
-                  <article key={item.title} className="strength">
-                    <span className="strength-icon"><Glyph size={22} strokeWidth={1.7} aria-hidden="true" /></span>
-                    <h3>{item.title}</h3>
-                    <p>{item.text}</p>
-                  </article>
-                );
-              })}
-            </div>
-            <dl className="figures-band">
-              {FIGURES.map((figure) => (
-                <div key={figure.label}><dd>{figure.value}</dd><dt>{figure.label}</dt></div>
-              ))}
-            </dl>
-          </div>
-        </section>
+        <nav className="site-container wants" aria-label="Que cherchez-vous ?">
+          <h2>Que cherchez-vous ?</h2>
+          <a href="#formations"><GraduationCap size={26} strokeWidth={1.7} aria-hidden="true" /><strong>Choisir une formation</strong><small>8 formations, en BTS ou en Licence</small></a>
+          <a href="#admission"><ClipboardList size={26} strokeWidth={1.7} aria-hidden="true" /><strong>M&apos;inscrire</strong><small>4 étapes, et les papiers à apporter</small></a>
+          <a href="#financement"><Wallet size={26} strokeWidth={1.7} aria-hidden="true" /><strong>Les prix et les bourses</strong><small>Une bourse, et 30 % de réduction</small></a>
+          <Link href="/etudiant"><Smartphone size={26} strokeWidth={1.7} aria-hidden="true" /><strong>Mon espace étudiant</strong><small>Notes, cours et paiements</small></Link>
+        </nav>
 
-        {/* Formations */}
-        <section className="sec sec-soft" aria-labelledby="t-formations" id="formations">
-          <div className="site-container">
-            <Heading id="t-formations" kicker="Formations" title="Trouvez la filière qui vous ressemble." text="Huit programmes, regroupés en quatre pôles, accessibles en BTS comme en Licence." />
-            <Programs />
+        <Section id="formations" title="Les formations" text="Touchez une formation pour voir ce qu'on y apprend et les métiers ensuite." soft>
+          <Programs />
+          <div className="pathway" id="parcours">
+            <h3>Du bac au travail</h3>
+            <ol>{PATHWAY.map((item) => <li key={item.step}><strong>{item.step}</strong><p>{item.detail}</p></li>)}</ol>
           </div>
-        </section>
+        </Section>
 
-        {/* Parcours d'études */}
-        <section className="sec" aria-labelledby="t-parcours" id="parcours">
-          <div className="site-container pathway-block">
-            <Heading id="t-parcours" kicker="Parcours d'études" title="Du baccalauréat à la vie active." text="Une progression lisible, organisée en semestres associant cours, travaux dirigés et évaluations." />
-            <ol className="pathway">
-              {PATHWAY.map((item, position) => (
-                <li key={item.step}>
-                  <span className="pathway-dot" aria-hidden="true">{position + 1}</span>
-                  <strong>{item.step}</strong>
-                  <p>{item.detail}</p>
-                </li>
-              ))}
-            </ol>
+        <Section id="admission" title="Comment s'inscrire">
+          <ol className="site-steps">
+            <li>
+              <strong>Faites votre pré-inscription</strong>
+              <p>Gratuite, en ligne, en quelques minutes. L&apos;université vous rappelle.</p>
+              <Link className="site-btn site-btn-primary" href="/enregistrements">Faire ma pré-inscription</Link>
+            </li>
+            <li>
+              <strong>Apportez votre dossier à l&apos;université</strong>
+              <ul>{FILE_PIECES.map((piece) => <li key={piece}><Check size={18} aria-hidden="true" />{piece}</li>)}</ul>
+            </li>
+            <li>
+              <strong>Passez l&apos;entretien</strong>
+              <p>L&apos;université vous donne la date et vous reçoit sur place.</p>
+            </li>
+            <li>
+              <strong>Payez les premiers frais</strong>
+              <p>Votre place est confirmée. Vous recevez votre matricule, votre numéro d&apos;étudiant.</p>
+            </li>
+          </ol>
+        </Section>
+
+        <Section id="financement" title="Les prix et les bourses" soft>
+          <div className="funding">
+            {FUNDING.map((item) => <article key={item.title}><b>{item.value}</b><h3>{item.title}</h3><p>{item.text}</p></article>)}
           </div>
-        </section>
-
-        {/* Financer ses études */}
-        <section className="sec sec-brand" aria-labelledby="t-financement" id="financement">
-          <div className="site-container">
-            <Heading id="t-financement" kicker="Financer ses études" title="Des aides concrètes pour alléger le coût de la formation." />
-            <div className="funding">
-              {FUNDING.map((item) => (
-                <article key={item.title} className="funding-card">
-                  <span className="funding-value">{item.value}</span>
-                  <h3>{item.title}</h3>
-                  <p>{item.text}</p>
-                </article>
-              ))}
-            </div>
-            <p className="sec-note">Le montant de chaque formule de bourse est présenté lors de l&apos;entretien. Les places sont limitées.</p>
+          <div className="site-ask">
+            <p>Combien coûte votre formation ? Demandez, on vous répond.</p>
+            <a className="site-btn site-btn-primary" href={CONTACT.whatsapp} target="_blank" rel="noreferrer"><WhatsAppIcon size={18} /> Demander sur WhatsApp</a>
+            <a className="site-btn site-btn-outline" href={CONTACT.phoneHref}><Phone size={18} aria-hidden="true" /> Appeler</a>
           </div>
-        </section>
+        </Section>
 
-        {/* Intégrer l'IPAIM */}
-        <section className="sec" aria-labelledby="t-admission" id="admission">
-          <div className="site-container admission">
+        <Section id="actualites" title="Les actualités"><SiteNews /></Section>
+
+        <Section id="vivre" title="La vie à l'IPAIM" soft>
+          <div className="life">
             <div>
-              <Heading id="t-admission" kicker="Intégrer l'IPAIM" title="Quatre démarches pour rejoindre la prochaine promotion." />
-              <ol className="admission-steps">
-                {ADMISSION_STEPS.map((step, position) => (
-                  <li key={step.title}>
-                    <span>{String(position + 1).padStart(2, "0")}</span>
-                    <div><strong>{step.title}</strong><p>{step.text}</p></div>
-                  </li>
-                ))}
-              </ol>
-              <div className="cta-actions">
-                <Link className="site-btn site-btn-primary" href="/enregistrements">Commencer ma pré-inscription</Link>
-                <a className="site-btn site-btn-outline" href={CONTACT.phoneHref}>Parler à un conseiller</a>
-              </div>
+              <h3>Vos études dans votre téléphone</h3>
+              <p>Emploi du temps, notes, paiements, carte d&apos;étudiant et annonces : tout est dans l&apos;application. L&apos;administration vous donne votre code d&apos;accès.</p>
+              <Link className="site-btn site-btn-primary" href="/etudiant">Ouvrir l&apos;espace étudiant</Link>
+              <ul>{COMMUNITY.map((item) => <li key={item.title}><strong>{item.title}</strong><p>{item.text}</p></li>)}</ul>
             </div>
-            <aside className="dossier">
-              <FileText size={26} strokeWidth={1.6} aria-hidden="true" />
-              <h3>Votre dossier de candidature</h3>
-              <ul className="ticks">{FILE_PIECES.map((piece) => <li key={piece}><Check size={16} aria-hidden="true" />{piece}</li>)}</ul>
-            </aside>
+            <Image src="/site/etudiante-application.webp" alt="Une étudiante regarde l'application IPAIM sur son téléphone." width={1382} height={1447} sizes="(max-width: 900px) 86vw, 460px" />
           </div>
-        </section>
+        </Section>
 
-        {/* Actualités */}
-        <section className="sec sec-soft" aria-labelledby="t-actualites" id="actualites">
-          <div className="site-container">
-            <Heading id="t-actualites" kicker="Actualités" title="La vie de l'université." />
-            <SiteNews />
-          </div>
-        </section>
-
-        {/* Vivre l'IPAIM */}
-        <section className="sec" aria-labelledby="t-vivre" id="vivre">
-          <div className="site-container app-block">
-            <div>
-              <Heading id="t-vivre" kicker="Vivre l'IPAIM" title="Votre scolarité, accessible partout." text="L'application étudiante IPAIM réunit vos informations et vos démarches. Vos codes d'accès sont remis par le service de la scolarité." />
-              <ul className="ticks ticks-2">{DIGITAL_SERVICES.map((item) => <li key={item}><Check size={16} aria-hidden="true" />{item}</li>)}</ul>
-              <Link className="site-btn site-btn-primary" href="/etudiant"><Smartphone size={17} aria-hidden="true" /> Ouvrir l&apos;espace étudiant</Link>
-            </div>
-            <div className="app-visual">
-              <Image src="/site/etudiante-application.webp" alt="Une étudiante consulte l'application IPAIM sur son téléphone, entourée de notifications et de messages." width={1382} height={1447} sizes="(max-width: 1100px) 86vw, 460px" />
-            </div>
-          </div>
-          <div className="site-container community">
-            {COMMUNITY.map((item) => (
-              <article key={item.title}>
-                <h3>{item.title}</h3>
-                <p>{item.text}</p>
+        <Section id="institution" title="L'université">
+          <p className="sec-lead" id="atouts">L&apos;Institut Polytechnique Africain d&apos;Innovation et de Management forme à Brazzaville des techniciens et des cadres, prêts à travailler dans les entreprises du Congo : des projets, des travaux pratiques, et une équipe facile à joindre.</p>
+          <div className="team" id="equipe">
+            {TEAM.map((member) => (
+              <article key={member.name}>
+                {member.photo ? <Image src={member.photo} alt="" width={144} height={144} /> : <span aria-hidden="true">{member.initials}</span>}
+                <div><strong>{member.name}</strong><small>{member.role}</small><p>{member.text}</p></div>
               </article>
             ))}
           </div>
-        </section>
-
-        {/* L'institution */}
-        <section className="sec sec-soft" aria-labelledby="t-institution" id="institution">
-          <div className="site-container">
-            <Heading id="t-institution" kicker="L'institution" title="Une direction resserrée, au service des étudiants." text="L'IPAIM a pour mission d'offrir à la jeunesse congolaise une formation professionnalisante et accessible." />
-            <div className="org">
-              {LEADERSHIP.map((item) => (
-                <article key={item.title}>
-                  <h3>{item.title}</h3>
-                  <p>{item.text}</p>
-                </article>
-              ))}
-            </div>
-            <div className="team-head" id="equipe">
-              <h3>L&apos;équipe de direction</h3>
-              <p>Les responsables qui font avancer l&apos;IPAIM au quotidien.</p>
-            </div>
-            <div className="team">
-              {TEAM.map((member) => (
-                <article key={member.name} className="member">
-                  <span className="member-photo">
-                    {member.photo ? <Image src={member.photo} alt={member.name} width={240} height={240} /> : <span aria-hidden="true">{member.initials}</span>}
-                  </span>
-                  <div className="member-body">
-                    <strong>{member.name}</strong>
-                    <span className="member-role">{member.role}</span>
-                    <p>{member.text}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-            <div className="join" id="rejoindre">
-              <div><strong>Enseigner ou travailler à l&apos;IPAIM</strong><p>Les candidatures spontanées d&apos;enseignants et de personnel administratif sont étudiées toute l&apos;année.</p></div>
-              <a className="site-btn site-btn-gold" href={`mailto:${CONTACT.email}?subject=Candidature`}>Envoyer ma candidature <ChevronRight size={16} aria-hidden="true" /></a>
-            </div>
+          <div className="site-ask" id="rejoindre">
+            <p>Vous voulez enseigner ou travailler à l&apos;IPAIM ? Écrivez-nous, toute l&apos;année.</p>
+            <a className="site-btn site-btn-outline" href={`mailto:${CONTACT.email}?subject=Candidature`}><Mail size={18} aria-hidden="true" /> Envoyer ma candidature</a>
           </div>
-        </section>
+        </Section>
 
-        {/* Questions fréquentes */}
-        <section className="sec" aria-labelledby="t-questions" id="questions">
-          <div className="site-container faq-block">
-            <Heading id="t-questions" kicker="Questions fréquentes" title="Vous vous posez des questions ?" text="Les réponses aux interrogations les plus courantes des candidats et de leurs familles." />
-            <SiteFaq />
-          </div>
-        </section>
+        <Section id="questions" title="Vos questions" soft><SiteFaq /></Section>
 
-        {/* Contact */}
-        <section className="sec sec-soft" aria-labelledby="t-contact" id="contact">
-          <div className="site-container contact">
-            <div>
-              <Heading id="t-contact" kicker="Contact" title="Échangeons sur votre projet." text="Par téléphone, par écrit ou directement à l'accueil de l'université : nous répondons à toutes vos questions." />
-              <div className="cta-actions">
-                <a className="site-btn site-btn-primary" href={CONTACT.whatsapp} target="_blank" rel="noreferrer"><WhatsAppIcon size={17} /> Nous écrire sur WhatsApp</a>
-                <a className="site-btn site-btn-outline" href={CONTACT.maps} target="_blank" rel="noreferrer"><MapPin size={17} aria-hidden="true" /> Venir à l&apos;université</a>
-              </div>
-            </div>
-            <ul className="contact-list">
-              <li><Phone size={20} strokeWidth={1.7} aria-hidden="true" /><div><small>Téléphone</small><a href={CONTACT.phoneHref}>{CONTACT.phone}</a><a href={CONTACT.phone2Href}>{CONTACT.phone2}</a></div></li>
-              <li><Mail size={20} strokeWidth={1.7} aria-hidden="true" /><div><small>Courriel</small><a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a></div></li>
-              <li><MapPin size={20} strokeWidth={1.7} aria-hidden="true" /><div><small>Adresse</small><span>{CONTACT.address}, République du Congo</span></div></li>
-            </ul>
+        <Section id="contact" title="Nous joindre">
+          <div className="contact">
+            <a href={CONTACT.whatsapp} target="_blank" rel="noreferrer"><WhatsAppIcon size={22} /><span><strong>Écrire sur WhatsApp</strong><small>{CONTACT.phone}</small></span><ChevronRight size={20} aria-hidden="true" /></a>
+            <a href={CONTACT.phoneHref}><Phone size={22} aria-hidden="true" /><span><strong>Appeler</strong><small>{CONTACT.phone}</small></span><ChevronRight size={20} aria-hidden="true" /></a>
+            <a href={CONTACT.phone2Href}><Phone size={22} aria-hidden="true" /><span><strong>Appeler l&apos;autre numéro</strong><small>{CONTACT.phone2}</small></span><ChevronRight size={20} aria-hidden="true" /></a>
+            <a href={`mailto:${CONTACT.email}`}><Mail size={22} aria-hidden="true" /><span><strong>Envoyer un email</strong><small>{CONTACT.email}</small></span><ChevronRight size={20} aria-hidden="true" /></a>
+            <a href={CONTACT.maps} target="_blank" rel="noreferrer"><MapPin size={22} aria-hidden="true" /><span><strong>Venir à l&apos;université</strong><small>{CONTACT.address}</small></span><ChevronRight size={20} aria-hidden="true" /></a>
           </div>
-        </section>
-
-        {/* Réassurance */}
-        <section className="assure" aria-label="Nous joindre">
-          <div className="site-container assure-grid">
-            <div>
-              <Headphones size={30} strokeWidth={1.5} aria-hidden="true" />
-              <strong>Un conseiller dédié</strong>
-              <p>Une orientation personnalisée selon votre série de bac et votre projet professionnel.</p>
-              <a href={CONTACT.phoneHref}>{CONTACT.phone}</a>
-            </div>
-            <div>
-              <MapPin size={30} strokeWidth={1.5} aria-hidden="true" />
-              <strong>Un accueil sur place</strong>
-              <p>L&apos;université, à Moukondo, vous reçoit pour toute information sur les formations.</p>
-              <a href={CONTACT.maps} target="_blank" rel="noreferrer">Obtenir l&apos;itinéraire</a>
-            </div>
-            <div>
-              <FileText size={30} strokeWidth={1.5} aria-hidden="true" />
-              <strong>Une candidature en ligne</strong>
-              <p>La pré-inscription est gratuite et ne prend que quelques minutes.</p>
-              <Link href="/enregistrements">Je me pré-inscris</Link>
-            </div>
-          </div>
-        </section>
+        </Section>
       </main>
 
       <footer className="foot">
         <div className="site-container">
-          <div className="foot-cols">
-            <nav aria-label="Découvrir">
-              <strong>Découvrir</strong>
-              <a href="#atouts">Pourquoi l&apos;IPAIM</a>
-              <a href="#institution">L&apos;institution</a>
-              <a href="#equipe">L&apos;équipe</a>
-              <a href="#actualites">Actualités</a>
-            </nav>
-            <nav aria-label="Étudier">
-              <strong>Étudier</strong>
-              <a href="#formations">Nos filières</a>
-              <a href="#parcours">Parcours d&apos;études</a>
-              <a href="#admission">Admission</a>
-              <a href="#financement">Financement</a>
-            </nav>
-            <nav aria-label="Étudiants">
-              <strong>Étudiants</strong>
-              <Link href="/etudiant">Espace étudiant</Link>
-              <a href="#vivre">Services numériques</a>
-              <a href="#questions">Questions fréquentes</a>
-              <Link href="/enregistrements">Pré-inscription</Link>
-            </nav>
-            <nav aria-label="Contact">
-              <strong>Contact</strong>
-              <a href={CONTACT.phoneHref}>{CONTACT.phone}</a>
-              <a href={CONTACT.phone2Href}>{CONTACT.phone2}</a>
-              <a href={`mailto:${CONTACT.email}`}>{CONTACT.email}</a>
-              <a href="#rejoindre" className="foot-highlight">Rejoindre l&apos;équipe</a>
-            </nav>
+          <div className="foot-brand">
+            <Image src="/etudiant/icon-192.png" alt="" width={48} height={48} />
+            <p><strong>IPAIM University</strong><small>Innover, former, transformer</small></p>
           </div>
-          <div className="foot-band">
-            <div className="foot-brand">
-              <Image src="/etudiant/icon-192.png" alt="" width={44} height={44} />
-              <span><strong>IPAIM University</strong><small>Innover · Former · Transformer</small></span>
-            </div>
-            <p className="foot-motto">Établissement privé d&apos;enseignement supérieur · Brazzaville</p>
-          </div>
-          <div className="foot-legal">
-            <nav aria-label="Informations">
-              <a href="#contact">Contact</a>
-              <a href="#questions">Questions fréquentes</a>
-              <Link href="/enregistrements">Pré-inscription</Link>
-              <Link href="/">Espace de gestion</Link>
-            </nav>
-            <span>© {new Date().getFullYear()} IPAIM University · Brazzaville, République du Congo</span>
-          </div>
+          <nav aria-label="Les espaces">
+            <Link href="/etudiant">Espace étudiant</Link>
+            <Link href="/enseignant">Espace professeur</Link>
+            <Link href="/">Espace de l&apos;administration</Link>
+          </nav>
+          <nav aria-label="Réseaux sociaux">
+            <a href={CONTACT.facebook} target="_blank" rel="noreferrer"><FacebookIcon size={18} /> Facebook</a>
+            <a href={CONTACT.instagram} target="_blank" rel="noreferrer"><InstagramIcon size={18} /> Instagram</a>
+          </nav>
+          <p className="foot-legal">© {new Date().getFullYear()} IPAIM University, établissement privé d&apos;enseignement supérieur, Brazzaville, République du Congo</p>
         </div>
       </footer>
 
-      <nav className="social-dock" aria-label="Suivre IPAIM University">
-        <a href={CONTACT.facebook} target="_blank" rel="noreferrer" aria-label="IPAIM University sur Facebook" className="dock-facebook"><FacebookIcon size={20} /></a>
-        <a href={CONTACT.instagram} target="_blank" rel="noreferrer" aria-label="IPAIM University sur Instagram" className="dock-instagram"><InstagramIcon size={20} /></a>
-        <a href={CONTACT.whatsapp} target="_blank" rel="noreferrer" aria-label="Écrire à IPAIM University sur WhatsApp" className="dock-whatsapp"><WhatsAppIcon size={20} /></a>
-        <a href={`mailto:${CONTACT.email}`} aria-label="Écrire un courriel à IPAIM University" className="dock-mail"><Mail size={19} aria-hidden="true" /></a>
-      </nav>
+      <a className="site-whatsapp" href={CONTACT.whatsapp} target="_blank" rel="noreferrer" aria-label="Écrire à l'université sur WhatsApp"><WhatsAppIcon size={26} /></a>
     </div>
   );
 }

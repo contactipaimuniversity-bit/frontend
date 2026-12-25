@@ -1,17 +1,18 @@
-/* Formulaire public des futurs étudiants. Tout est préfixé « reg- » : rien ici
-   ne touche à l'espace de gestion. Page épurée : fond blanc, pastilles
-   d'étapes, titre, champs soulignés dans des cadres fins, un bouton.
+/* Formulaire public des lycéens. Tout est préfixé « reg- » : rien ici ne
+   touche à l'espace de gestion. Mêmes couleurs que l'appli des étudiants, une
+   seule colonne, un seul gros bouton par écran.
    Toutes les tailles sont fixes, en pixels : rien ne grossit selon l'écran,
    la page a la même allure sur tous les téléphones. */
 .reg {
-  --reg-blue: #0b72ff;
-  --reg-blue-dark: #085fd6;
-  --reg-ink: #23262f;
-  --reg-muted: #6f7787;
-  --reg-line: #e3e6ec;
-  --reg-rule: #dfe3ea;
-  --reg-danger: #d23f31;
-  --reg-ok: #2fa36b;
+  --reg-blue: #1b3a8c;
+  --reg-deep: #0f2257;
+  --reg-tint: #e8eefc;
+  --reg-soft: #eef1f7;
+  --reg-ink: #121a2e;
+  --reg-muted: #5f6880;
+  --reg-line: #e3e7f0;
+  --reg-bad: #ba1a1a;
+  --reg-ok: #146c3f;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -20,93 +21,88 @@
   min-height: 100dvh;
   overflow-x: clip;
   color: var(--reg-ink);
-  background: #fff;
-  font-family: var(--font-inter), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  font-size: 14px;
-  line-height: 1.4;
+  background: #f4f6fb;
+  font-family: var(--font-figtree), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
   -webkit-tap-highlight-color: transparent;
 }
 .reg *, .reg *::before, .reg *::after { box-sizing: border-box; }
+.reg button, .reg a { cursor: pointer; }
 /* Le téléphone ne regonfle pas le texte de lui-même, et la place de la barre
    de défilement est réservée : la page ne bouge pas d'une étape à l'autre. */
 html:has(.reg) { scrollbar-gutter: stable; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 
-/* En-tête : pastilles d'étapes à gauche, logo discret à droite. */
-.reg-top { display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 420px; padding: max(24px, env(safe-area-inset-top)) 20px 0; }
-.reg-top img { width: 32px; height: 32px; border-radius: 6px; object-fit: cover; }
-.reg-dots { display: flex; align-items: center; margin: 0; padding: 0; list-style: none; }
-.reg-dots li { position: relative; width: 10px; height: 10px; border: 2px solid #cfd5df; border-radius: 50%; background: #fff; transition: background .2s ease, border-color .2s ease; }
-.reg-dots li + li { margin-left: 40px; }
-.reg-dots li + li::before { position: absolute; top: 50%; right: calc(100% + 7px); width: 30px; height: 1.5px; background: #cfd5df; content: ""; transform: translateY(-50%); transition: background .2s ease; }
-.reg-dots li.on { border-color: var(--reg-blue); background: var(--reg-blue); }
-.reg-dots li.on::before { background: var(--reg-blue); }
+/* En haut : la flèche de retour, l'étape, le logo. */
+.reg-top, .reg-progress, .reg-card, .reg-foot { width: 100%; max-width: 480px; }
+.reg-top { display: flex; align-items: center; gap: 12px; min-height: 76px; padding: max(16px, env(safe-area-inset-top)) 20px 12px; }
+.reg-top p { margin: 0; font-size: 15px; font-weight: 600; }
+.reg-top img { width: 44px; height: 44px; margin-left: auto; border-radius: 12px; background: #fff; object-fit: cover; }
+.reg .reg-back { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 46px; height: 46px; padding: 0 12px; border: 0; border-radius: 999px; color: var(--reg-ink); background: #fff; box-shadow: 0 1px 2px rgb(16 24 40 / .05), 0 6px 16px rgb(27 58 140 / .07); font: inherit; font-size: 15px; font-weight: 600; text-decoration: none; }
+.reg .reg-back:is(a) { padding-right: 18px; color: var(--reg-blue); }
+.reg-progress { display: flex; gap: 6px; padding: 0 20px; }
+.reg-progress i { flex: 1; height: 5px; border-radius: 999px; background: #dbe1ee; transition: background .25s ease; }
+.reg-progress i.on { background: var(--reg-blue); }
 
-/* Contenu : une seule colonne étroite, la même sur téléphone et sur ordinateur. */
-.reg-card { flex: 1; width: 100%; max-width: 420px; padding: 52px 20px 32px; }
-.reg-card h1, .reg-card h2 { margin: 0 0 10px; color: var(--reg-ink); font-family: var(--font-poppins), var(--font-inter), system-ui, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -.01em; line-height: 1.2; }
+/* Le contenu : une seule colonne, la même sur téléphone et sur ordinateur. */
+.reg-card { flex: 1; padding: 26px 20px 32px; }
+.reg-card h1, .reg-card h2 { margin: 0; color: var(--reg-ink); font-size: 27px; font-weight: 650; letter-spacing: -.01em; line-height: 1.2; }
+.reg-card h1 { font-size: 34px; }
 .reg-card h1 em { color: var(--reg-blue); font-style: normal; }
-.reg-lead, .reg-hero p { margin: 0 0 24px; color: var(--reg-muted); font-size: 13.5px; line-height: 1.5; }
-.reg-promises { display: grid; gap: 10px; margin: 0; padding: 0; color: var(--reg-ink); font-size: 13.5px; list-style: none; }
-.reg-promises li { display: flex; align-items: center; gap: 8px; }
-.reg-promises svg { flex: 0 0 auto; width: 15px; height: 15px; color: var(--reg-ok); }
+.reg-lead, .reg-hero p, .reg-done p { margin: 8px 0 0; color: var(--reg-muted); font-size: 16px; line-height: 1.5; }
+.reg-hero p { margin-top: 14px; }
+.reg-promises { display: grid; gap: 14px; margin: 26px 0 32px; padding: 0; font-size: 16px; list-style: none; }
+.reg-promises li { display: flex; align-items: center; gap: 10px; }
+.reg-promises svg { flex: 0 0 auto; color: var(--reg-ok); }
 
-/* Cadres : un groupe de champs par cadre. */
-.reg-box { margin-bottom: 16px; padding: 18px 20px 4px; border: 1px solid var(--reg-line); border-radius: 6px; background: #fff; }
-.reg-field { display: grid; gap: 2px; min-width: 0; margin: 0 0 16px; padding: 0; border: 0; }
-.reg-field > span, .reg-field > legend { padding: 0; color: var(--reg-ink); font-size: 12.5px; font-weight: 500; }
+.reg-box { display: grid; gap: 22px; margin: 20px 0 24px; padding: 22px 18px; border-radius: 22px; background: #fff; box-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 8px 24px rgb(27 58 140 / .07); }
+.reg-field { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.reg-field > span, .reg-field > legend { padding: 0; font-size: 15px; font-weight: 600; }
 .reg-field > legend { margin-bottom: 8px; }
-/* Champs soulignés, sans boîte. La saisie reste à 16 px : en dessous, les
-   téléphones zooment d'eux-mêmes sur le champ. */
-.reg-field input, .reg-field select { width: 100%; height: 38px; padding: 0 2px; border: 0; border-bottom: 1px solid var(--reg-rule); border-radius: 0; outline: 0; color: var(--reg-ink); background: transparent; font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; transition: border-color .15s ease, box-shadow .15s ease; }
-.reg-field select { padding-right: 20px; background-image: linear-gradient(45deg, transparent 50%, var(--reg-muted) 50%), linear-gradient(135deg, var(--reg-muted) 50%, transparent 50%); background-position: calc(100% - 8px) 52%, calc(100% - 4px) 52%; background-size: 4px 4px; background-repeat: no-repeat; }
-.reg-field input::placeholder { color: #aab1be; }
-.reg-field input:focus, .reg-field select:focus { border-bottom-color: var(--reg-blue); box-shadow: 0 1px 0 var(--reg-blue); }
-.reg-field small { margin-top: 4px; color: var(--reg-muted); font-size: 12px; line-height: 1.4; }
-.reg-field.invalid input, .reg-field.invalid select { border-bottom-color: var(--reg-danger); }
-.reg-field .reg-error { color: var(--reg-danger); }
-.reg-date { display: grid; grid-template-columns: .8fr 1.4fr 1fr; gap: 14px; }
+/* La saisie reste à 16 px : en dessous, les téléphones zooment sur le champ. */
+.reg-field :is(input, select) { width: 100%; height: 52px; padding: 0 16px; border: 1.5px solid transparent; border-radius: 14px; outline: 0; color: var(--reg-ink); background-color: var(--reg-soft); font: inherit; font-size: 16px; -webkit-appearance: none; appearance: none; }
+.reg-field select { padding-right: 32px; background-image: linear-gradient(45deg, transparent 50%, var(--reg-muted) 50%), linear-gradient(135deg, var(--reg-muted) 50%, transparent 50%); background-position: calc(100% - 19px) 23px, calc(100% - 14px) 23px; background-repeat: no-repeat; background-size: 5px 5px; }
+.reg-field input::placeholder { color: #7b849a; }
+.reg-field :is(input, select):focus { border-color: var(--reg-blue); background-color: #fff; box-shadow: 0 0 0 4px rgb(27 58 140 / .1); }
+.reg-field small { color: var(--reg-muted); font-size: 14px; line-height: 1.45; }
+.reg-field.invalid :is(input, select) { border-color: var(--reg-bad); }
+.reg-field .reg-error { color: var(--reg-bad); font-weight: 600; }
+.reg-date { display: grid; grid-template-columns: .85fr 1.35fr 1.05fr; gap: 8px; }
+@media (max-width: 420px) {
+  .reg-date { grid-template-columns: .8fr 1.2fr; }
+  .reg-date select:last-child { grid-column: 1 / -1; }
+}
 
-/* Choix : pastilles fines, la sélection en bleu. */
-.reg-duo, .reg-chips { display: flex; flex-wrap: wrap; gap: 8px; }
-.reg-duo button, .reg-chips button { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-width: 44px; height: 34px; padding: 0 13px; border: 1px solid var(--reg-rule); border-radius: 5px; color: var(--reg-ink); background: #fff; font: inherit; font-size: 13.5px; cursor: pointer; transition: background .15s ease, border-color .15s ease, color .15s ease; }
-.reg-duo button svg, .reg-chips button svg { width: 13px; height: 13px; }
-.reg-duo-mark { display: none; }
-.reg-duo button.selected, .reg-chips button.selected { border-color: var(--reg-blue); color: #fff; background: var(--reg-blue); }
+/* Choix à toucher : deux par ligne, la réponse choisie en bleu. */
+.reg-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.reg-choices button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 52px; padding: 6px 12px; border: 1.5px solid transparent; border-radius: 14px; color: var(--reg-ink); background: var(--reg-soft); font: inherit; font-size: 16px; font-weight: 500; }
+.reg-choices button.selected { color: #fff; background: var(--reg-blue); font-weight: 600; }
+.reg-field.invalid .reg-choices button { border-color: var(--reg-bad); }
 .reg-trap { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
 
-/* Un bouton principal aligné à gauche, le retour en simple lien. */
-.reg-actions { display: flex; align-items: center; gap: 20px; margin-top: 24px; }
-.reg-primary { display: inline-flex; align-items: center; justify-content: center; height: 44px; padding: 0 26px; border: 0; border-radius: 3px; color: #fff; background: var(--reg-blue); font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; transition: background .15s ease; }
-.reg-primary:hover { background: var(--reg-blue-dark); }
-.reg-hero .reg-primary { margin-top: 26px; }
-.reg-ghost { height: 44px; padding: 0 4px; border: 0; color: var(--reg-muted); background: none; font: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; }
-.reg-ghost:hover { color: var(--reg-ink); }
-.reg-primary:disabled, .reg-ghost:disabled { opacity: .6; cursor: default; }
-.reg-primary:focus-visible, .reg-ghost:focus-visible, .reg-duo button:focus-visible, .reg-chips button:focus-visible, .reg-recap button:focus-visible { outline: 3px solid rgb(11 114 255 / .35); outline-offset: 2px; }
+/* Un seul gros bouton par écran. */
+.reg .reg-primary { display: flex; align-items: center; justify-content: center; width: 100%; min-height: 56px; padding: 0 24px; border: 0; border-radius: 999px; color: #fff; background: linear-gradient(135deg, #2a52c9 0%, #1b3a8c 55%, #0f2257 100%); box-shadow: 0 10px 22px rgb(27 58 140 / .25); font: inherit; font-size: 17px; font-weight: 600; text-align: center; text-decoration: none; }
+.reg .reg-ghost { display: block; width: 100%; min-height: 52px; margin-top: 10px; padding: 0 16px; border: 0; border-radius: 999px; color: var(--reg-blue); background: transparent; font: inherit; font-size: 16px; font-weight: 600; }
+.reg :is(.reg-primary, .reg-recap button):disabled { opacity: .6; cursor: default; }
+.reg :is(a, button):focus-visible { outline: 3px solid rgb(27 58 140 / .4); outline-offset: 2px; }
 
-/* Récapitulatif : le même cadre fin, une ligne par partie. */
-.reg-recap { margin: 0; border: 1px solid var(--reg-line); border-radius: 6px; }
-.reg-recap > div { display: grid; grid-template-columns: 1fr auto; gap: 1px 12px; padding: 13px 20px; }
-.reg-recap > div + div { border-top: 1px solid var(--reg-line); }
-.reg-recap dt { display: flex; grid-column: 1 / -1; align-items: center; gap: 5px; color: var(--reg-muted); font-size: 12px; }
-.reg-recap dt svg { width: 13px; height: 13px; }
-.reg-recap dd { min-width: 0; margin: 0; font-size: 14.5px; font-weight: 500; overflow-wrap: anywhere; }
-.reg-recap dd small { display: block; margin-top: 1px; color: var(--reg-muted); font-size: 12.5px; font-weight: 400; }
-.reg-recap button { align-self: center; padding: 6px 0; border: 0; color: var(--reg-blue); background: none; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
-.reg-failure { margin: 16px 0 0; color: var(--reg-danger); font-size: 13px; }
+/* La relecture : on touche une ligne pour la corriger. */
+.reg-recap { margin: 20px 0 24px; overflow: hidden; border-radius: 22px; background: #fff; box-shadow: 0 1px 2px rgb(16 24 40 / .04), 0 8px 24px rgb(27 58 140 / .07); }
+.reg-recap button { display: flex; align-items: center; justify-content: space-between; gap: 14px; width: 100%; padding: 15px 18px; border: 0; color: inherit; background: none; font: inherit; text-align: left; }
+.reg-recap button + button { border-top: 1px solid var(--reg-line); }
+.reg-recap span { display: grid; gap: 2px; min-width: 0; }
+.reg-recap b { font-weight: 600; overflow-wrap: anywhere; }
+.reg-recap small { color: var(--reg-muted); font-size: 14px; }
+.reg-recap em { flex: 0 0 auto; color: var(--reg-blue); font-size: 15px; font-style: normal; font-weight: 600; }
+.reg-failure { margin: 0 0 18px; padding: 14px 16px; border-radius: 14px; color: var(--reg-bad); background: #fde9e6; font-size: 15px; font-weight: 500; }
 
-/* Confirmation. */
-.reg-done { display: grid; justify-items: start; gap: 2px; }
-.reg-done p { margin: 0 0 6px; color: var(--reg-muted); font-size: 13.5px; line-height: 1.5; }
-.reg-wish { color: var(--reg-ink) !important; }
-.reg-check { display: grid; width: 44px; height: 44px; margin-bottom: 18px; place-items: center; border-radius: 50%; color: #fff; background: var(--reg-ok); }
-.reg-check svg { width: 24px; height: 24px; }
-.reg-done .reg-ghost { margin-top: 10px; color: var(--reg-blue); }
-.reg-foot { width: 100%; max-width: 420px; padding: 0 20px calc(18px + env(safe-area-inset-bottom)); color: #a3aab8; font-size: 11.5px; }
+.reg-check { display: grid; width: 72px; height: 72px; margin-bottom: 20px; place-items: center; border-radius: 50%; color: #fff; background: var(--reg-ok); }
+.reg-done .reg-primary { margin-top: 28px; }
+.reg-foot { padding: 0 20px calc(20px + env(safe-area-inset-bottom)); color: var(--reg-muted); font-size: 13px; }
 
 @media (min-width: 720px) {
-  .reg-top { padding-top: 48px; }
+  .reg-top { padding-top: 40px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .reg-dots li, .reg-dots li + li::before, .reg-field input, .reg-field select, .reg-primary { transition: none; }
+  .reg-progress i { transition: none; }
 }

@@ -2,20 +2,44 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { ArrowRight, X } from "lucide-react";
+import { ArrowLeft, Newspaper } from "lucide-react";
 import { API_URL } from "@/lib/connectivity";
+import { closeLayer, useLayer } from "@/lib/layer";
 
 type News = { id: string; categorie: string; titre: string; resume: string; contenu: string | null; datePublication: string; lienLibelle: string | null; lien: string | null; aLaUne: boolean; image: string | null };
 
 const day = (value: string) => new Date(value).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
-const FIRST = 7;
+const FIRST = 4;
 
 function NewsLink({ href, children }: { href: string; children: React.ReactNode }) {
   return href.startsWith("/") ? <Link className="site-btn site-btn-primary" href={href}>{children}</Link> : <a className="site-btn site-btn-primary" href={href} target={href.startsWith("http") ? "_blank" : undefined} rel="noreferrer">{children}</a>;
 }
 
-// Les actualités publiées depuis l'administration : la première, à la une, en
-// grand ; chacune s'ouvre pour être lue en entier.
+function Picture({ item }: { item: News }) {
+  return item.image ? <span className="news-picture" style={{ backgroundImage: `url("${item.image}")` }} /> : <span className="news-picture empty"><Newspaper size={26} strokeWidth={1.5} aria-hidden="true" /></span>;
+}
+
+/** Une actualité ouverte : la flèche, ou le bouton « retour » du téléphone, ramène à la liste. */
+function Article({ item, onClose }: { item: News; onClose: () => void }) {
+  useLayer(onClose);
+  return (
+    <div className="article-back" onClick={closeLayer}>
+      <article className="article" role="dialog" aria-modal="true" aria-labelledby="article-title" onClick={(event) => event.stopPropagation()}>
+        <div className="site-sheet-bar"><button type="button" className="site-round" onClick={closeLayer} aria-label="Retour aux actualités"><ArrowLeft size={22} aria-hidden="true" /></button><strong>Actualités</strong></div>
+        {item.image && <Picture item={item} />}
+        <div className="article-body">
+          <p className="news-date">{day(item.datePublication)}</p>
+          <h3 id="article-title">{item.titre}</h3>
+          <p><b>{item.resume}</b></p>
+          {item.contenu && item.contenu.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
+          {item.lien && item.lienLibelle && <NewsLink href={item.lien}>{item.lienLibelle}</NewsLink>}
+        </div>
+      </article>
+    </div>
+  );
+}
+
+// Les actualités écrites par l'école : les plus récentes, les autres sur demande.
 export function SiteNews() {
   const [items, setItems] = useState<News[] | null>(null);
   const [all, setAll] = useState(false);
@@ -32,69 +56,20 @@ export function SiteNews() {
     };
   }, []);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(null); };
-    window.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
-  }, [open]);
-
-  if (items === null) return <div className="news-loading" aria-hidden="true" />;
-  if (!items.length) return <p className="muted">Les prochaines actualités de l&apos;université seront publiées ici.</p>;
-  const shown = all ? items : items.slice(0, FIRST);
-  const [lead, ...rest] = shown;
-
+  if (items === null) return <div className="site-loading" aria-hidden="true" />;
+  if (!items.length) return <p>Les prochaines actualités de l&apos;université seront publiées ici.</p>;
   return (
     <>
-      <div className="news-layout">
-        <button type="button" className="news-feature" onClick={() => setOpen(lead)}>
-          <span className={`news-visual ${lead.image ? "" : "is-empty"}`} style={lead.image ? { backgroundImage: `url("${lead.image}")` } : undefined} />
-          <span className="news-feature-body">
-            <span className="news-meta"><span>{lead.categorie}</span><time>{day(lead.datePublication)}</time></span>
-            <strong>{lead.titre}</strong>
-            <span className="news-resume">{lead.resume}</span>
-            <span className="news-more">Lire l&apos;article <ArrowRight size={16} aria-hidden="true" /></span>
-          </span>
-        </button>
-        <div className="news-list">
-          {rest.map((item) => (
-            <button key={item.id} type="button" className="news-row" onClick={() => setOpen(item)}>
-              <span className={`news-thumb ${item.image ? "" : "is-empty"}`} style={item.image ? { backgroundImage: `url("${item.image}")` } : undefined} />
-              <span className="news-row-body">
-                <span className="news-meta"><span>{item.categorie}</span><time>{day(item.datePublication)}</time></span>
-                <strong>{item.titre}</strong>
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-      {items.length > FIRST && (
-        <div className="news-toggle">
-          <button type="button" className="site-btn site-btn-outline" onClick={() => setAll((value) => !value)}>
-            {all ? "Afficher moins" : `Voir toutes les actualités (${items.length})`}
+      <div className="news">
+        {(all ? items : items.slice(0, FIRST)).map((item) => (
+          <button key={item.id} type="button" onClick={() => setOpen(item)}>
+            <Picture item={item} />
+            <span className="news-text"><small className="news-date">{day(item.datePublication)}</small><strong>{item.titre}</strong></span>
           </button>
-        </div>
-      )}
-
-      {open && (
-        <div className="news-dialog-backdrop" onMouseDown={() => setOpen(null)}>
-          <article className="news-dialog" role="dialog" aria-modal="true" aria-labelledby="news-dialog-title" onMouseDown={(event) => event.stopPropagation()}>
-            <button type="button" className="news-dialog-close" aria-label="Fermer" onClick={() => setOpen(null)}><X size={20} aria-hidden="true" /></button>
-            {open.image && <span className="news-dialog-visual" style={{ backgroundImage: `url("${open.image}")` }} />}
-            <div className="news-dialog-body">
-              <span className="news-meta"><span>{open.categorie}</span><time>{day(open.datePublication)}</time></span>
-              <h3 id="news-dialog-title">{open.titre}</h3>
-              <p className="news-dialog-lead">{open.resume}</p>
-              {open.contenu && open.contenu.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}
-              {open.lien && open.lienLibelle && <NewsLink href={open.lien}>{open.lienLibelle} <ArrowRight size={16} aria-hidden="true" /></NewsLink>}
-            </div>
-          </article>
-        </div>
-      )}
+        ))}
+      </div>
+      {!all && items.length > FIRST && <button type="button" className="site-btn site-btn-outline" onClick={() => setAll(true)}>Voir les {items.length - FIRST} autres</button>}
+      {open && <Article item={open} onClose={() => setOpen(null)} />}
     </>
   );
 }

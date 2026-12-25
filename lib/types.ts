@@ -1,5 +1,4 @@
 export type User = { id?: string; nom: string; prenom?: string | null; email: string; role: string; posteId?: string | null; poste?: { id: string; nom: string } | null; permissions?: string[]; photoUrl?: string | null };
-export type DateOrder = "asc" | "desc";
 export type JobPosition = { id: string; nom: string; permissions: string[]; _count?: { utilisateurs: number } };
 export type Person = {
   id: string;
@@ -65,24 +64,6 @@ export type TuitionSettings = {
   annexes: TuitionAnnex[];
   aConfirmer: number;
 };
-export type Summary = Partial<SummaryFigures> & {
-  dernieresDemandes?: Array<{ id: string; filiereSouhaitee: string; statut: string; dateDepot: string; personne?: Pick<Person, "nom" | "prenom"> }>;
-  dernieresInscriptions?: Array<{ id: string; filiere: string; anneeScolaire: string; dateInscription: string; personne?: Pick<Person, "nom" | "prenom"> }>;
-};
-type SummaryFigures = {
-  prospectsActifs: number;
-  demandesEnCours: number;
-  demandesTotal: number;
-  effectifsTotal: number;
-  inscriptionsTotal: number;
-  inscriptionsParType: Array<{ typeBourseId: string | null; typeBourse: string; total: number; inscrits: number; acceptesEnAttente: number }>;
-  totalEncaisse: string;
-  resteBourses: string;
-  resteInscriptions: string;
-  resteScolarite: string;
-  totalResteARecouvrer: string;
-  tendance: Array<{ label: string; demandes: number; inscriptions: number }>;
-};
 export type Application = {
   id: string;
   statut: string;
@@ -100,6 +81,10 @@ export type Application = {
   elementsManquants?: string[];
   obligationsImpayees?: Array<{ nom: string; reste: string }>;
   paiementEnAttenteSync?: boolean;
+  /** Les inscriptions faites avec cette bourse. */
+  inscriptions?: Array<{ id: string }>;
+  elementsDossier?: Array<{ statut: string; montantAttendu: string | number | null; elementRequis: { nom: string } }>;
+  _offline?: boolean;
 };
 export type ApplicationPage = {
   data: Application[];
@@ -121,10 +106,6 @@ export type Enrollment = {
   elementsManquants?: string[];
   obligationsImpayees?: Array<{ nom: string; reste: string }>;
   paiementEnAttenteSync?: boolean;
-};
-export type EnrollmentPage = {
-  data: Enrollment[];
-  meta: { page: number; limit: number; total: number; totalPages: number };
 };
 export type Prospect = {
   id: string;
@@ -148,18 +129,6 @@ export type ProspectRelance = {
 export type ProspectPage = {
   data: Prospect[];
   meta: { page: number; limit: number; total: number; totalPages: number };
-};
-export type LatePayment = {
-  echeance: {
-    id?: string;
-    libelle: string;
-    dateEcheance?: string;
-    typeBourse?: { nom: string };
-  };
-  montantAttendu: string;
-  montantPaye: string;
-  resteAPayer: string;
-  dossiers?: Array<{ demandeBourseId: string; personne?: Person; montantPaye: string; resteAPayer: string }>;
 };
 export type UnassignedPayment = {
   id: string;
@@ -244,20 +213,6 @@ export type Echeance = {
   dateEcheance?: string | null;
   montantAttendu?: string | number | null;
 };
-export type IncompleteReport = {
-  total: number;
-  dossiers: Array<{
-    dossierType: "demande-bourse" | "inscription";
-    dossierId: string;
-    personne: Person;
-    dossier: Application | Enrollment;
-    elementsManquants: Array<{
-      id: string;
-      statut: string;
-      elementRequis: { id: string; nom: string; obligatoire?: boolean };
-    }>;
-  }>;
-};
 export type PersonnelApplication = {
   id: string;
   nom: string;
@@ -272,10 +227,6 @@ export type PersonnelApplication = {
   remarques?: string | null;
   dateDepot: string;
   elementsDossier: Array<{ id: string; nom: string; statut: string }>;
-};
-export type PersonnelApplicationPage = {
-  data: PersonnelApplication[];
-  meta: { page: number; limit: number; total: number; totalPages: number };
 };
 export type ApplicationFinance = {
   demandeId: string;
@@ -292,68 +243,57 @@ export type ApplicationFinance = {
   totalAttendu: string;
   totalPaye: string;
 };
-export type ViewName = "Fiches d'accès" | "Annonces" | "Frais de scolarité" | "Vue d'ensemble" | "Demandes de bourse" | "Inscriptions" | "Fiche dossier" | "Aide de la page" | "Suppression des dossiers" | "Résumé de la journée" | "Certificats" | "Paiements" | "États de besoin" | "Validation des dépenses" | "Exécution des dépenses" | "Budget" | "Paramètres finances" | "Prospects" | "Futurs étudiants" | "Personnes" | "Recrutement" | "Référentiels" | "Synchronisation" | "Rapports" | "Corbeille" | "Suggestions" | "Impressions" | "Tableau de bord académique" | "Structure académique" | "Classes et étudiants" | "Enseignement" | "Évaluations et notes" | "Délibérations" | "Statistiques académiques" | "Personnel" | "Paie" | "Comptabilité" | "Sauvegardes" | "Audit" | "Profil" | "Paramètres" | "À propos du SGI" | "Manuel d'utilisation" | "Contrôle des cartes" | "Validation des encaissements" | "Espace" | "Site vitrine" | "Évaluation du personnel" | "Mon évaluation" | "Assistant" | "Journal des entrées et dépenses";
-
-export type DailyActivityReport = {
-  date: string;
-  total: number;
-  parCategorie: Record<string, number>;
-  elementsParCategorie?: Record<string, number>;
-  activites: Array<{
-    id: string;
-    date: string;
-    action: string;
-    detail: string;
-    utilisateur: string | null;
-    categorie: string;
-    montant?: string;
-  }>;
-};
+export type ViewName = "Fiches d'accès" | "Annonces" | "Frais de scolarité" | "Vue d'ensemble" | "Demandes de bourse" | "Étudiants" | "Inscriptions" | "Fiche dossier" | "Résumé de la journée" | "Certificats" | "Paiements" | "États de besoin" | "Validation des dépenses" | "Exécution des dépenses" | "Budget" | "Paramètres finances" | "Prospects" | "Futurs étudiants" | "Personnes" | "Recrutement" | "Référentiels" | "Synchronisation" | "Rapports" | "Corbeille" | "Suggestions" | "Impressions" | "Tableau de bord académique" | "Structure académique" | "Classes et étudiants" | "Enseignement" | "Évaluations et notes" | "Délibérations" | "Statistiques académiques" | "Personnel" | "Paie" | "Comptabilité" | "Sauvegardes" | "Audit" | "Profil" | "Paramètres" | "À propos du SGI" | "Manuel d'utilisation" | "Contrôle des cartes" | "Validation des encaissements" | "Site vitrine" | "Évaluation du personnel" | "Mon évaluation" | "Assistant" | "Journal des entrées et dépenses";
 
 export const statusLabels: Record<string, string> = {
   EN_ATTENTE: "En attente",
-  ENTRETIEN_PROGRAMME: "Entretien programmé",
-  EN_DELIBERATION: "En délibération",
+  ENTRETIEN_PROGRAMME: "Entretien prévu",
+  EN_DELIBERATION: "Réponse à donner",
   ACCEPTEE: "Acceptée",
   REFUSEE: "Refusée",
   EN_COURS: "En cours",
-  COMPLETE: "Complète",
-  ABANDONNEE: "Abandonnée",
-  A_RELANCER: "À relancer",
-  RELANCE: "Relancé",
-  CONVERTI: "Converti",
-  ABANDONNE: "Abandonné",
-  ATTENDU: "Attendu",
-  FOURNI: "Fourni",
-  MANQUANT: "Manquant",
-  SUBSTITUE: "Substitué",
-  DEPOSE: "Dossier déposé",
-  ENTRETIEN_REALISE: "Entretien réalisé",
-  RETENU: "Retenu",
+  COMPLETE: "Terminée",
+  ABANDONNEE: "A quitté l'école",
+  A_RELANCER: "À rappeler",
+  RELANCE: "On attend sa réponse",
+  CONVERTI: "Veut s'inscrire",
+  ABANDONNE: "Ne veut plus venir",
+  ATTENDU: "Attendue",
+  FOURNI: "Reçue",
+  MANQUANT: "Manquante",
+  SUBSTITUE: "Remplacée",
+  DEPOSE: "Dossier reçu",
+  ENTRETIEN_REALISE: "Entretien fait",
+  RETENU: "Retenue",
   FRAIS_DEPOT: "Frais de dépôt",
   FRAIS_INSCRIPTION: "Frais d'inscription",
-  ECHEANCE_BOURSE: "Échéance de bourse",
-  MENSUALITE: "Scolarité mensuelle",
-  FRAIS_ANNEXE: "Frais annexe",
-  REMBOURSEMENT: "Remboursement",
-  REPORT: "Report de trop-perçu",
-  ANNULATION: "Annulation d'un encaissement",
-  REFUSE: "Refusé",
+  ECHEANCE_BOURSE: "Scolarité",
+  MENSUALITE: "Scolarité",
+  FRAIS_ANNEXE: "Autre frais",
+  REMBOURSEMENT: "Argent rendu",
+  REPORT: "Argent gardé pour un autre frais",
+  ANNULATION: "Paiement annulé",
+  REFUSE: "Refusée",
 };
 
+/** « 1er oct. 2026 », « 25 déc. 2026 ». */
 export const formatDate = (date?: string) =>
   date
     ? new Intl.DateTimeFormat("fr-FR", {
-        day: "2-digit",
+        day: "numeric",
         month: "short",
         year: "numeric",
-      }).format(new Date(date))
+      })
+        .format(new Date(date))
+        .replace(/^1 /, "1er ")
     : "-";
-export const formatMoney = (value: string | number) =>
-  `${Number(value).toLocaleString("fr-FR", { minimumFractionDigits: 0 })} F`;
-// Le badge d'une exception : « Exonéré », « −50 % » ou « fixé à 20 000 F ».
+/** Les milliers bien séparés : l'espace du format français est trop fin pour lire un montant d'un coup d'œil. */
+export const spacedNumber = (value: string | number, options?: Intl.NumberFormatOptions) =>
+  Number(value).toLocaleString("fr-FR", options).replace(/\u202f/g, "\u00a0");
+export const formatMoney = (value: string | number) => `${spacedNumber(value)} F`;
+// L'arrangement en quelques mots : « gratuit », « 50 % en moins » ou « prix fixé à 20 000 F ».
 export const tuitionExceptionLabel = (exception: TuitionException) =>
-  exception.mode === "EXONERATION" ? "Exonéré" : exception.mode === "POURCENTAGE" ? `−${exception.valeur ?? 0} %` : `fixé à ${formatMoney(exception.valeur ?? 0)}`;
+  exception.mode === "EXONERATION" ? "gratuit" : exception.mode === "POURCENTAGE" ? `${exception.valeur ?? 0} % en moins` : `prix fixé à ${formatMoney(exception.valeur ?? 0)}`;
 export const fullName = (person?: Pick<Person, "nom" | "prenom">) =>
   person ? `${person.prenom} ${person.nom}` : "Personne inconnue";
 // Les polices standard des PDF ne connaissent pas les espaces insécables du format fr-FR :
@@ -375,8 +315,8 @@ export type ExpenseActions = {
 };
 export type ExpenseCategory = { id: string; nom: string; livraisonRequise: boolean; actif: boolean; compteNumero?: string | null; /** Compte réellement utilisé en comptabilité (choisi, ou déduit du nom). */ compteApplique?: string; compteAppliqueLibelle?: string | null };
 export type Supplier = { id: string; nom: string; telephone?: string | null; email?: string | null; adresse?: string | null; identifiantFiscal?: string | null; actif: boolean };
-export type FiscalYear = { id: string; libelle: string; dateDebut: string; dateFin: string; cloture: boolean };
-export type FinanceRules = { seuilDoubleValidation: string; budgetBloquant: boolean; separationPaiement: boolean };
+export type FiscalYear = { id: string; libelle: string; dateDebut: string; dateFin: string; cloture: boolean; /** Dépenses qui attendent encore un accord ou un paiement. */ depensesEnCours?: number };
+export type FinanceRules = { seuilDoubleValidation: string; budgetBloquant: boolean; separationPaiement: boolean; /** Les noms de ceux qui donnent leur accord et de ceux qui paient. */ qui: { accord: string[]; deuxiemeAccord: string[]; paiement: string[] } };
 export type ExpenseSummary = {
   id: string;
   numero: string;
@@ -423,9 +363,16 @@ export type ExpenseDetail = ExpenseSummary & {
   decaissements: Array<{ id: string; numero: string; montant: string; mode: string; reference?: string | null; datePaiement: string; payeParNom: string }>;
   historique: Array<{ id: string; action: string; statut: string; utilisateurNom: string; commentaire?: string | null; date: string }>;
   budget: { budget: string; disponibleAvant: string } | null;
+  /** Ce qui empêche encore d'envoyer la demande (pour son auteur seulement). */
+  manques: Array<{ quoi: "FOURNISSEUR" | "CATEGORIE" | "DEVIS" | "LETTRE" | "ANNEE" | "BUDGET"; texte: string }>;
+  /** Les personnes qui peuvent faire l'étape suivante. */
+  attend: string[];
 };
-export type ExpensePage = { data: ExpenseSummary[]; meta: { page: number; limit: number; total: number; totalPages: number } };
 export type BudgetReport = {
+  /** Une demande qui dépasse le budget ne peut pas être envoyée. */
+  bloquant: boolean;
+  /** Les personnes qui peuvent changer les montants. */
+  gestionnaires: string[];
   exercice: FiscalYear | null;
   exercices: FiscalYear[];
   lignes: Array<{ categorieId: string; categorie: string; actif: boolean; budget: string; reserve: string; engage: string; paye: string; disponible: string; taux: number | null }>;

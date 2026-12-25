@@ -3,57 +3,32 @@
 import Image from "next/image";
 import { useEffect, useState } from "react";
 import { Download, EllipsisVertical, MonitorSmartphone, Share, SquarePlus, WifiOff, Zap } from "lucide-react";
+import { useBackCloses } from "@/lib/phone-back";
 import { installGuide, useInstall } from "@/lib/student-install";
 
-// Installer l'espace de gestion comme une application (PWA).
-// Proposé dès l'arrivée sur le tableau de bord, tant que l'application n'est pas
-// installée sur l'appareil. Chrome et Edge l'installent d'un clic ; sinon (iPhone,
-// proposition pas encore prête, autre navigateur) on explique le geste. « Plus tard »
-// la met de côté 10 minutes seulement ; elle revient aussi à chaque rechargement.
-// Le menu garde toujours le bouton « Installer ».
+// Installer l'espace de gestion comme une application (PWA). La fenêtre ne
+// s'ouvre que si on la demande, depuis « Mon compte ». Chrome et Edge
+// l'installent d'un clic ; sinon (iPhone, autre navigateur) on montre le geste.
 const DISMISS_KEY = "ipaim-gestion-install-plus-tard";
 const OPEN_EVENT = "ipaim-install-open";
-const DELAY_MS = 1200;
-const CHECK_MS = 1500;
-const SNOOZE_MS = 10 * 60_000;
 
 export function InstallAppModal() {
   const install = useInstall(DISMISS_KEY, true);
-  const [forced, setForced] = useState(false);
-  const [due, setDue] = useState(false);
-  // « Plus tard » ne vaut que quelques minutes : tant que l'application n'est pas
-  // installée, la proposition revient (et à chaque arrivée sur le tableau de bord).
-  const [snoozedUntil, setSnoozedUntil] = useState(0);
+  const [asked, setAsked] = useState(false);
   // Le navigateur n'a pas (encore) donné l'installation en un clic : « Installer »
   // montre alors le geste à faire dans son menu.
   const [showSteps, setShowSteps] = useState(false);
-
-  // Vérifié régulièrement, et seulement quand aucune autre fenêtre n'est ouverte
-  // (bienvenue, confirmation, saisie en cours...).
   useEffect(() => {
-    const check = () => {
-      if (Date.now() < snoozedUntil || document.querySelector(".modal-backdrop")) return;
-      setDue(true);
-    };
-    const first = window.setTimeout(check, DELAY_MS);
-    const timer = window.setInterval(check, CHECK_MS);
-    const open = () => setForced(true);
+    const open = () => setAsked(true);
     window.addEventListener(OPEN_EVENT, open);
-    return () => {
-      window.clearTimeout(first);
-      window.clearInterval(timer);
-      window.removeEventListener(OPEN_EVENT, open);
-    };
-  }, [snoozedUntil]);
-
-  const open = !install.installed && (forced || due);
-  if (!open) return null;
+    return () => window.removeEventListener(OPEN_EVENT, open);
+  }, []);
   const close = () => {
-    setForced(false);
-    setDue(false);
+    setAsked(false);
     setShowSteps(false);
-    setSnoozedUntil(Date.now() + SNOOZE_MS);
   };
+  useBackCloses(close, asked && !install.installed);
+  if (install.installed || !asked) return null;
   const installNow = async () => {
     if (!install.canPrompt) {
       setShowSteps(true);
@@ -92,24 +67,11 @@ export function InstallAppModal() {
   );
 }
 
-// Entrée du menu, tant que l'application n'est pas installée sur cet appareil.
-export function InstallAppButton({ onDone }: { onDone?: () => void }) {
+// Dans « Mon compte », tant que l'application n'est pas installée sur cet appareil.
+export function InstallAppLine() {
   const install = useInstall(DISMISS_KEY, true);
   if (install.installed) return null;
-  return (
-    <button
-      type="button"
-      title="Installer l'application sur cet appareil"
-      className="nav-item"
-      onClick={() => {
-        onDone?.();
-        window.dispatchEvent(new Event(OPEN_EVENT));
-      }}
-    >
-      <span className="nav-icon"><Download size={19} strokeWidth={1.7} aria-hidden="true" focusable="false" /></span>
-      <span className="nav-text">Installer l&apos;application</span>
-    </button>
-  );
+  return <li><button type="button" onClick={() => window.dispatchEvent(new Event(OPEN_EVENT))}><strong>Installer le logiciel sur cet appareil</strong><small>Une icône à toucher, sans passer par le navigateur</small></button></li>;
 }
 
 // Le geste à faire quand le navigateur n'installe pas d'un clic.
@@ -136,7 +98,7 @@ function InstallSteps() {
   if (firefox) return <p className="install-app-note">Firefox ne sait pas installer d&apos;application sur ordinateur. Ouvrez IPAIM dans Chrome ou Edge pour l&apos;installer.</p>;
   return (
     <ol className="install-app-steps">
-      <li>Dans la barre d&apos;adresse, cliquez l&apos;icône <Download size={15} aria-hidden="true" /> <strong>Installer</strong>, à droite.</li>
+      <li>Dans la barre d&apos;adresse, touchez l&apos;icône <Download size={15} aria-hidden="true" /> <strong>Installer</strong>, à droite.</li>
       <li>Sinon, ouvrez le menu <EllipsisVertical size={15} aria-label="du navigateur" /> du navigateur puis <strong>Installer IPAIM</strong> (Edge : <strong>Applications › Installer ce site en tant qu&apos;application</strong>).</li>
     </ol>
   );

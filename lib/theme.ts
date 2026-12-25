@@ -123,18 +123,7 @@ export function subscribeToColorMode(onChange: () => void) {
   };
 }
 
-// ---------- Police et taille du texte (préférences de l'appareil) ----------
-
-export const FONTS = [
-  { id: "geist", label: "Geist", hint: "Moderne et nette · par défaut", family: "var(--font-geist-sans)" },
-  { id: "inter", label: "Inter", hint: "Très lisible à l'écran", family: "var(--font-inter)" },
-  { id: "poppins", label: "Poppins", hint: "Ronde et géométrique", family: "var(--font-poppins)" },
-  { id: "nunito", label: "Nunito", hint: "Douce et arrondie", family: "var(--font-nunito)" },
-  { id: "source", label: "Source Sans", hint: "Sobre, à l'aise dans les tableaux", family: "var(--font-source)" },
-  { id: "lora", label: "Lora", hint: "Avec empattements, style imprimé", family: "var(--font-lora)" },
-  { id: "system", label: "Police du système", hint: "Celle de votre ordinateur", family: 'system-ui, "Segoe UI", Roboto, Arial, sans-serif' },
-] as const;
-export type FontId = (typeof FONTS)[number]["id"];
+// ---------- Taille du texte (préférence de l'appareil) ----------
 
 export const TEXT_SIZES = [
   { id: "small", label: "Petite" },
@@ -144,29 +133,13 @@ export const TEXT_SIZES = [
 ] as const;
 export type TextSizeId = (typeof TEXT_SIZES)[number]["id"];
 
-const fontStorageKey = "ipaim-font";
 const textSizeStorageKey = "ipaim-text-size";
 const typographyChangeEvent = "ipaim-typography-change";
-
-export function readFont(): FontId {
-  if (typeof window === "undefined") return "geist";
-  const saved = window.localStorage.getItem(fontStorageKey);
-  return FONTS.find((font) => font.id === saved)?.id ?? "geist";
-}
 
 export function readTextSize(): TextSizeId {
   if (typeof window === "undefined") return "normal";
   const saved = window.localStorage.getItem(textSizeStorageKey);
   return TEXT_SIZES.find((size) => size.id === saved)?.id ?? "normal";
-}
-
-export function applyFont(id: FontId, persist = true) {
-  if (typeof window === "undefined") return;
-  document.documentElement.dataset.font = id;
-  if (persist) {
-    window.localStorage.setItem(fontStorageKey, id);
-    window.dispatchEvent(new Event(typographyChangeEvent));
-  }
 }
 
 export function applyTextSize(id: TextSizeId, persist = true) {
@@ -188,24 +161,25 @@ export function subscribeToTypography(onChange: () => void) {
 }
 
 // ---------- Style d'interface (préférence de l'appareil) ----------
-// Chaque style est une couche de app/ui-styles.css activée par un attribut sur
-// <html> : revenir à « Classique » retire la couche, rien d'autre n'est modifié.
+// Chaque style est une couche activée par un attribut sur <html> : en changer
+// remplace la couche, rien d'autre n'est modifié. « Clair » est dans app/clair.css.
 
 export const UI_STYLES = [
-  { id: "studio", label: "Studio", hint: "Fond neutre, cartes blanches, menu clair et accents sombres · par défaut", font: "geist" },
-  { id: "classic", label: "Classique", hint: "Panneaux à bordure sur fond teinté, menu bleu nuit", font: "geist" },
-  { id: "airy", label: "Aéré", hint: "Cartes sans bordure, ombres légères, plus d'espace, police Inter", font: "inter" },
-] as const satisfies ReadonlyArray<{ id: string; label: string; hint: string; font: FontId }>;
+  { id: "clair", label: "Clair", hint: "Sobre et reposant : grands textes, peu de couleurs · par défaut" },
+  { id: "studio", label: "Studio", hint: "Menu et fond bleus, accents colorés" },
+  { id: "classic", label: "Classique", hint: "Panneaux à bordure sur fond teinté, menu bleu nuit" },
+  { id: "airy", label: "Aéré", hint: "Cartes sans bordure, ombres légères, plus d'espace" },
+] as const;
 export type UiStyleId = (typeof UI_STYLES)[number]["id"];
 
-// Clé v2 : la refonte « Studio » s'applique à tous, chacun peut revenir à l'ancien style.
-const uiStyleStorageKey = "ipaim-ui-style-v2";
+// Clé v3 : le style « Clair » s'applique à tous, chacun peut revenir à un autre style.
+const uiStyleStorageKey = "ipaim-ui-style-v3";
 const uiStyleChangeEvent = "ipaim-ui-style-change";
 
 export function readUiStyle(): UiStyleId {
-  if (typeof window === "undefined") return "studio";
+  if (typeof window === "undefined") return "clair";
   const saved = window.localStorage.getItem(uiStyleStorageKey);
-  return UI_STYLES.find((style) => style.id === saved)?.id ?? "studio";
+  return UI_STYLES.find((style) => style.id === saved)?.id ?? "clair";
 }
 
 export function applyUiStyle(id: UiStyleId, persist = true) {
@@ -213,10 +187,7 @@ export function applyUiStyle(id: UiStyleId, persist = true) {
   const style = UI_STYLES.find((item) => item.id === id) ?? UI_STYLES[0];
   document.documentElement.dataset.uiStyle = style.id;
   if (!persist) return;
-  // Un style apporte sa police, sauf si l'utilisateur en a choisi une autre.
-  const previous = UI_STYLES.find((item) => item.id === readUiStyle()) ?? UI_STYLES[0];
   window.localStorage.setItem(uiStyleStorageKey, style.id);
-  if (previous.id !== style.id && readFont() === previous.font) applyFont(style.font);
   window.dispatchEvent(new Event(uiStyleChangeEvent));
 }
 

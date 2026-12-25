@@ -3,22 +3,24 @@
 import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useEffect, useState } from "react";
-import { ChevronRight, Download, IdCard, KeyRound, UserX, X } from "lucide-react";
-import { Avatar, Loaded, ScreenHeader, Section } from "@/components/etudiant/student-ui";
+import { ChevronRight, Download, IdCard, KeyRound, UserX } from "lucide-react";
 import { NotificationsSetting } from "@/components/etudiant/student-notifications";
-import { useInstall } from "@/lib/student-install";
-import { forgetPushForSignOut } from "@/lib/student-push";
+import { useInstallHelp } from "@/components/etudiant/student-setup";
+import { Avatar, EmptyState, Loaded, PasswordField, ScreenHeader, Section, Sheet, closeSheet } from "@/components/etudiant/student-ui";
 import { CardInfo, StudentProfile, StudentResource, setStudentToken, shortDate, signOutStudent, studentPost, useStudentResource } from "@/lib/student-api";
+import { forgetPushForSignOut } from "@/lib/student-push";
+import { phoneText } from "@/lib/words";
 
 // ---------- Profil ----------
 
 export function ProfileScreen({ profile, photo }: { profile: StudentResource<StudentProfile>; photo: string | null }) {
-  const install = useInstall();
-  const [iosHelp, setIosHelp] = useState(false);
+  const install = useInstallHelp();
+  const [leaving, setLeaving] = useState(false);
+  const [busy, setBusy] = useState(false);
 
+  // Ce téléphone cesse de recevoir les annonces de ce compte, puis la session s'efface.
   const signOut = () => {
-    if (!window.confirm("Se déconnecter ? Les données enregistrées sur ce téléphone seront effacées.")) return;
-    // Ce téléphone cesse de recevoir les annonces de ce compte, puis la session s'efface.
+    setBusy(true);
     void forgetPushForSignOut().finally(signOutStudent);
   };
 
@@ -32,51 +34,53 @@ export function ProfileScreen({ profile, photo }: { profile: StudentResource<Stu
               <Avatar photo={photo} name={`${etudiant.prenom} ${etudiant.nom}`} size={72} />
               <div>
                 <h2>{etudiant.prenom} {etudiant.nom}</h2>
-                <p>{etudiant.matricule ?? "Matricule non attribué"}</p>
-                {inscription && <p>{inscription.classe?.nom ?? `${inscription.filiere} · ${inscription.niveau}`}</p>}
+                <p>{etudiant.matricule ?? "Matricule pas encore donné"}</p>
+                {inscription && <p>{inscription.classe?.nom ?? `${inscription.filiere}, ${inscription.niveau}`}</p>}
               </div>
             </section>
 
-            <div className="stu-card stu-menu">
+            <div className="stu-menu">
               <Link href="/etudiant/carte"><IdCard aria-hidden="true" />Ma carte d&apos;étudiant<ChevronRight aria-hidden="true" /></Link>
               <Link href="/etudiant/absences"><UserX aria-hidden="true" />Absences et retards<ChevronRight aria-hidden="true" /></Link>
               <Link href="/etudiant/mot-de-passe"><KeyRound aria-hidden="true" />Changer mon mot de passe<ChevronRight aria-hidden="true" /></Link>
-              {!install.installed && (install.canPrompt || install.ios) && (
-                <button type="button" onClick={() => (install.canPrompt ? void install.prompt() : setIosHelp(true))}>
-                  <Download aria-hidden="true" />Installer l&apos;application<ChevronRight aria-hidden="true" />
-                </button>
-              )}
+              {install.available && <button type="button" onClick={install.start}><Download aria-hidden="true" />Installer l&apos;application<ChevronRight aria-hidden="true" /></button>}
             </div>
+            {install.sheet}
 
             <NotificationsSetting />
 
-            {iosHelp && (
-              <div className="stu-info">
-                <p>Sur iPhone : touche <strong>Partager</strong> dans Safari, puis <strong>« Sur l&apos;écran d&apos;accueil »</strong>.</p>
-                <button type="button" className="stu-icon-button" onClick={() => setIosHelp(false)} aria-label="Fermer"><X size={16} aria-hidden="true" /></button>
-              </div>
-            )}
-
-            <Section title="Informations personnelles">
+            <Section title="Mes informations">
               <dl className="stu-recap">
-                <div><dt>Date de naissance</dt><dd>{etudiant.dateNaissance ? `${shortDate(etudiant.dateNaissance, { day: "numeric", month: "long", year: "numeric" })}${etudiant.lieuNaissance ? ` à ${etudiant.lieuNaissance}` : ""}` : "—"}</dd></div>
-                <div><dt>Téléphone</dt><dd>{etudiant.telephone ?? "—"}</dd></div>
-                <div><dt>Quartier</dt><dd>{etudiant.quartier ?? "—"}</dd></div>
-                <div><dt>Parent / tuteur</dt><dd>{[etudiant.tuteurPrenom, etudiant.tuteurNom].filter(Boolean).join(" ") || "—"}{etudiant.tuteurTelephone ? ` · ${etudiant.tuteurTelephone}` : ""}</dd></div>
-                {inscription && <div><dt>Inscription</dt><dd>{inscription.anneeScolaire}{inscription.viaBourse ? " · boursier" : ""}</dd></div>}
+                <Info label="Date de naissance" value={etudiant.dateNaissance && `${shortDate(etudiant.dateNaissance, { day: "numeric", month: "long", year: "numeric" })}${etudiant.lieuNaissance ? ` à ${etudiant.lieuNaissance}` : ""}`} />
+                <Info label="Téléphone" value={phoneText(etudiant.telephone)} />
+                <Info label="Quartier" value={etudiant.quartier} />
+                <Info label="Parent ou tuteur" value={[[etudiant.tuteurPrenom, etudiant.tuteurNom].filter(Boolean).join(" "), phoneText(etudiant.tuteurTelephone)].filter(Boolean).join(", ")} />
+                {inscription && <Info label="Année" value={`${inscription.anneeScolaire}${inscription.viaBourse ? ", avec bourse" : ""}`} />}
               </dl>
-              <p className="stu-footnote">Pour corriger une information, adresse-toi à la scolarité.</p>
+              <p className="stu-footnote">Une erreur ? Passe à l&apos;administration de l&apos;école.</p>
             </Section>
 
-            <button type="button" className="stu-button stu-button-danger" onClick={signOut}>
-              Se déconnecter
-            </button>
+            <button type="button" className="stu-button stu-button-danger" onClick={() => setLeaving(true)}>Se déconnecter</button>
+            {leaving && (
+              <Sheet title="Se déconnecter ?" onClose={() => setLeaving(false)}>
+                <div className="stu-steps">
+                  <p>Pour revenir, il te faudra ton matricule et ton mot de passe.</p>
+                  <button type="button" className="stu-button stu-button-primary stu-button-block" onClick={closeSheet}>Rester</button>
+                  <button type="button" className="stu-button stu-button-danger" disabled={busy} onClick={signOut}>{busy ? "Un instant…" : "Se déconnecter"}</button>
+                </div>
+              </Sheet>
+            )}
+            <p className="stu-footnote stu-footnote-center">IPAIM Étudiant, par PEJOSOFT CORPORATION</p>
           </>
         )}
       </Loaded>
     </div>
   );
 }
+
+const Info = ({ label, value }: { label: string; value?: string | null }) => (
+  <div><dt>{label}</dt><dd className={value ? "" : "stu-muted"}>{value || "Pas renseigné"}</dd></div>
+);
 
 // ---------- Carte d'étudiant ----------
 
@@ -101,7 +105,7 @@ export function CardScreen({ profile, photo }: { profile: StudentProfile | null;
   const student = profile?.etudiant;
   const inscription = profile?.inscription;
   return (
-    <div className="stu-screen stu-card-screen">
+    <div className="stu-screen">
       <ScreenHeader title="Ma carte d'étudiant" back="/etudiant" />
       <Loaded resource={card} lines={5}>
         {(data) =>
@@ -138,19 +142,17 @@ export function CardScreen({ profile, photo }: { profile: StudentProfile | null;
                   <b>Expire le {shortDate(data.carte.valableJusquau, { day: "2-digit", month: "2-digit", year: "numeric" })}</b>
                 </footer>
               </article>
-              <section className="stu-idcard-back" aria-label="Code de contrôle">
+              <section className="stu-idcard-back" aria-label="Code de la carte">
                 <div className="stu-idcard-qr">
                   {/* eslint-disable-next-line @next/next/no-img-element -- QR généré sur l'appareil */}
-                  {qr ? <img src={qr} alt="Code QR de la carte d'étudiant" /> : <span className="stu-qr-placeholder" />}
+                  {qr ? <img src={qr} alt="Code de la carte d'étudiant" /> : <span className="stu-qr-placeholder" />}
                 </div>
-                <p>Présentez ce code à l&apos;entrée et à l&apos;appel en cours.</p>
+                <p>Montre ce code à l&apos;entrée et à l&apos;appel.</p>
               </section>
-              <p className="stu-footnote stu-footnote-center">Disponible sans connexion. Carte perdue ? Prévenez la scolarité.</p>
+              <p className="stu-footnote stu-footnote-center">Marche sans internet. Carte perdue ? Préviens l&apos;administration.</p>
             </>
           ) : (
-            <div className="stu-info">
-              <p>Pas encore de carte pour {data.anneeScolaire}. Elle apparaîtra ici une fois éditée par la scolarité.</p>
-            </div>
+            <EmptyState title="Ta carte n'est pas encore prête." text="Elle s'affichera ici dès que l'école l'aura faite." />
           )
         }
       </Loaded>
@@ -163,25 +165,21 @@ export function CardScreen({ profile, photo }: { profile: StudentProfile | null;
 export function PasswordScreen() {
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
-  const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<{ tone: "ok" | "bad"; text: string } | null>(null);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
-    if (next.length < 8) return setMessage({ tone: "bad", text: "Le nouveau mot de passe doit contenir au moins 8 caractères." });
-    if (next !== confirm) return setMessage({ tone: "bad", text: "Les deux mots de passe sont différents." });
+    if (next.length < 8) return setError("Le nouveau mot de passe est trop court : 8 lettres ou chiffres au moins.");
     setBusy(true);
-    setMessage(null);
+    setError("");
     try {
       const result = await studentPost<{ access_token: string }>("/etudiant/moi/mot-de-passe", { motDePasse: current, nouveauMotDePasse: next });
       setStudentToken(result.access_token);
-      setCurrent("");
-      setNext("");
-      setConfirm("");
-      setMessage({ tone: "ok", text: "Mot de passe modifié. Tes autres appareils sont déconnectés." });
+      setDone(true);
     } catch (failure) {
-      setMessage({ tone: "bad", text: failure instanceof Error ? failure.message : "Changement impossible." });
+      setError(failure instanceof Error ? failure.message : "Ça n'a pas marché. Réessaie dans un instant.");
     } finally {
       setBusy(false);
     }
@@ -189,18 +187,22 @@ export function PasswordScreen() {
 
   return (
     <div className="stu-screen">
-      <ScreenHeader title="Mot de passe" back="/etudiant/profil" />
-      <form className="stu-form" onSubmit={(event) => void submit(event)}>
-        <div className="stu-box">
-        <label className="stu-field"><span>Mot de passe actuel</span><input type="password" value={current} onChange={(event) => setCurrent(event.target.value)} autoComplete="current-password" required /></label>
-        <label className="stu-field"><span>Nouveau mot de passe</span><input type="password" value={next} onChange={(event) => setNext(event.target.value)} autoComplete="new-password" minLength={8} required /></label>
-        <label className="stu-field"><span>Confirmation</span><input type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} autoComplete="new-password" required /></label>
-        </div>
-        {message && <p className={message.tone === "ok" ? "stu-form-ok" : "stu-form-error"} role="status">{message.text}</p>}
-        <div className="stu-form-actions">
-          <button type="submit" className="stu-button stu-button-primary" disabled={busy}>{busy ? "Un instant…" : "Enregistrer"}</button>
-        </div>
-      </form>
+      <ScreenHeader title="Changer mon mot de passe" back="/etudiant/profil" />
+      {done ? (
+        <EmptyState title="C'est changé." text="Utilise ton nouveau mot de passe la prochaine fois." />
+      ) : (
+        <form className="stu-form" onSubmit={(event) => void submit(event)}>
+          <div className="stu-box">
+            <PasswordField label="Ton mot de passe actuel" value={current} onChange={setCurrent} autoComplete="current-password" />
+            <PasswordField label="Ton nouveau mot de passe" value={next} onChange={setNext} clear hint="8 lettres ou chiffres au moins." autoComplete="new-password" />
+          </div>
+          {error && <p className="stu-form-error" role="alert">{error}</p>}
+          <div className="stu-form-actions">
+            <button type="submit" className="stu-button stu-button-primary" disabled={busy}>{busy ? "Un instant…" : "Enregistrer"}</button>
+          </div>
+          <p className="stu-footnote stu-footnote-center">Oublié ? Demande un code à l&apos;administration.</p>
+        </form>
+      )}
     </div>
   );
 }
