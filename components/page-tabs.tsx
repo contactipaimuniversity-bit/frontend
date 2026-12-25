@@ -57,6 +57,14 @@ export function PageTabs({ label, tabs, current, counts }: { label: string; tabs
 function MoreTabs({ tabs }: { tabs: NavTab[] }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  // « Plus » est parfois près du bord gauche : la liste se décale alors, pour se lire en entier.
+  useLayoutEffect(() => {
+    const area = box.current?.closest(".content-area");
+    if (!open || !area || !list.current) return;
+    const missing = area.getBoundingClientRect().left + 12 - list.current.getBoundingClientRect().left;
+    if (missing > 0) list.current.style.right = `${-missing}px`;
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const onPointer = (event: PointerEvent) => {
@@ -77,7 +85,7 @@ function MoreTabs({ tabs }: { tabs: NavTab[] }) {
     <div className="more-tabs" ref={box}>
       <button type="button" className="page-tab" aria-expanded={open} aria-haspopup="menu" onClick={() => setOpen(!open)}>Plus <ChevronDown size={16} aria-hidden="true" /></button>
       {open && (
-        <div className="more-tabs-list" role="menu">
+        <div className="more-tabs-list" role="menu" ref={list}>
           {tabs.map((tab) => (
             <button key={keyOf(tab)} type="button" role="menuitem" onClick={() => { setOpen(false); navigateTo(pathForTab(tab)); }}>
               <strong>{tab.label}</strong>

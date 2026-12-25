@@ -86,9 +86,11 @@ export function WebsitePage({ user, refreshSignal }: { user: User | null; refres
         {canEdit && <button type="button" className="primary-button" onClick={() => setAdding(true)}><Plus size={20} aria-hidden="true" /> {label}</button>}
       </PageActions>
       <nav className="page-tabs" aria-label="Parties du site">
-        {([["images", "Images du haut"], ["actualites", "Actualités"], ["questions", "Questions"]] as Array<[Section, string]>).map(([key, name]) => (
-          <button key={key} type="button" className={`page-tab${section === key ? " current" : ""}`} aria-current={section === key ? "page" : undefined} onClick={() => setSection(key)}>{name}</button>
-        ))}
+        <div className="page-tabs-list">
+          {([["images", "Images du haut"], ["actualites", "Actualités"], ["questions", "Questions"]] as Array<[Section, string]>).map(([key, name]) => (
+            <button key={key} type="button" className={`page-tab${section === key ? " current" : ""}`} aria-current={section === key ? "page" : undefined} onClick={() => setSection(key)}>{name}</button>
+          ))}
+        </div>
       </nav>
       {section === "images" && <Slides {...panel} />}
       {section === "actualites" && <NewsList {...panel} />}

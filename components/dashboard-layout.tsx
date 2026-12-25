@@ -61,7 +61,7 @@ export function DashboardLayout({ user, view, path, detail, work, onRefresh, onO
   const home = view === "Vue d'ensemble";
 
   useEffect(() => {
-    document.title = home ? "IPAIM | Gestion scolaire" : `${place.title} · IPAIM`;
+    document.title = home ? "IPAIM | Système de Gestion Intégré" : `${place.title} · IPAIM`;
   }, [home, place.title]);
   // « Précédent » revient au même endroit de la liste.
   useEffect(() => {

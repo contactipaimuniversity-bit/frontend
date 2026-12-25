@@ -140,7 +140,7 @@ export function SideMenu({ user, active, menu }: { user: User | null; active: st
         <div className="side-in">
         <div className="side-head">
           <span className="side-logo"><BrandLogo compact /></span>
-          <span className="side-text side-name">IPAIM<small>Gestion scolaire</small></span>
+          <span className="side-text side-name">IPAIM<small>Système de Gestion Intégré</small></span>
         </div>
         <nav className="side-nav" aria-label="Menu">
           <SideItem icon={House} label="Accueil" active={active === "accueil"} onClick={() => go("/")} />

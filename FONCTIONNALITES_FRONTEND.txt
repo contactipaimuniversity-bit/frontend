@@ -123,4 +123,10 @@ L'apparence
   app/parcours.css, les couleurs dans app/clair.css, studio.css et ui-styles.css.
   Le bandeau du haut est jaune dans tous les styles, plus doux en mode sombre ;
   sa couleur est --bar-bg, au début de app/parcours.css.
+  « Taille du texte », dans « Mon compte », agrandit tous les textes de la gestion :
+  dans ces fichiers, une taille s'écrit calc(16px * var(--text-zoom)), jamais 16px
+  tout court, sinon ce texte ne grandit pas.
+  Le nom affiché, « Système de Gestion Intégré », est écrit à cinq endroits :
+  components/side-menu.tsx, dashboard-layout.tsx et login-screen.tsx,
+  app/layout.tsx et public/ipaim.webmanifest.
   La police est Figtree (app/fonts).

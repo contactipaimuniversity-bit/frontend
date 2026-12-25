@@ -98,10 +98,10 @@
   }
 
   /* ---------- Textes ---------- */
-  & .app-shell { font-size: 16px; line-height: 1.5; }
+  & .app-shell { font-size: calc(16px * var(--text-zoom)); line-height: 1.5; }
   & .content-area .eyebrow { display: none; }
-  & .content-area .panel-subtitle { font-size: 15px; }
-  & .app-shell .content-area .empty-state, & .app-shell .content-area .table-wrap td.empty-state { padding: 30px 16px; font-size: 16px; }
+  & .content-area .panel-subtitle { font-size: calc(15px * var(--text-zoom)); }
+  & .app-shell .content-area .empty-state, & .app-shell .content-area .table-wrap td.empty-state { padding: 30px 16px; font-size: calc(16px * var(--text-zoom)); }
   & .app-shell .content-area .table-wrap td.empty-state::before { display: none; }
 
   /* ---------- Cartes ---------- */
@@ -113,7 +113,7 @@
   & :is(.app-shell, body > .modal-backdrop, body > .help-layer) :is(.secondary-button, .outline-button, .outline-button.small) { border-color: #c9d0db; box-shadow: none; }
   &[data-color-mode="dark"] :is(.app-shell, body > .modal-backdrop) :is(.secondary-button, .outline-button, .outline-button.small) { border-color: #3b465a; }
   & :is(.app-shell, body > .modal-backdrop) .danger-solid-button { background: #b3202c; box-shadow: none; }
-  & .app-shell .content-area .row-action:not(.icon-action) { min-height: 36px; padding: 0 14px; border-radius: 9px; font-size: 15px; font-weight: 600; }
+  & .app-shell .content-area .row-action:not(.icon-action) { min-height: 36px; padding: 0 14px; border-radius: 9px; font-size: calc(15px * var(--text-zoom)); font-weight: 600; }
 
   /* ---------- Champs ---------- */
   & :is(.app-shell, body > .modal-backdrop) :is(.entity-form input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), .entity-form select) { border-color: #c4ccd8; }
@@ -121,23 +121,23 @@
   &[data-color-mode="dark"] :is(.app-shell, body > .modal-backdrop) :is(.entity-form input, .entity-form select, .entity-form textarea) { border-color: #3b465a; }
   & :is(.app-shell, body > .modal-backdrop) .entity-form :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--st-dark-1); }
   & .app-shell .global-search-field { min-height: 46px; border-color: transparent; border-radius: 11px; background: var(--st-surface-2); }
-  & .app-shell .global-search-field input, &[data-color-mode="dark"] .app-shell .global-search-field input { font-size: 16px; }
+  & .app-shell .global-search-field input, &[data-color-mode="dark"] .app-shell .global-search-field input { font-size: calc(16px * var(--text-zoom)); }
 
   /* ---------- Tableaux ---------- */
-  & .content-area th { background: var(--st-surface); font-size: 14.5px; letter-spacing: 0; text-transform: none; }
-  & .content-area td { font-size: 15.5px; }
-  & .app-shell .content-area .table-wrap th { padding: 13px 16px; color: var(--st-muted); background: var(--st-surface); font-size: 14.5px; font-weight: 600; letter-spacing: 0; text-transform: none; }
-  & .app-shell .content-area .table-wrap td { padding: 14px 16px; color: var(--st-ink-2); font-size: 15.5px; }
-  & .app-shell .content-area .table-wrap td small { font-size: 14px; }
+  & .content-area th { background: var(--st-surface); font-size: calc(14.5px * var(--text-zoom)); letter-spacing: 0; text-transform: none; }
+  & .content-area td { font-size: calc(15.5px * var(--text-zoom)); }
+  & .app-shell .content-area .table-wrap th { padding: 13px 16px; color: var(--st-muted); background: var(--st-surface); font-size: calc(14.5px * var(--text-zoom)); font-weight: 600; letter-spacing: 0; text-transform: none; }
+  & .app-shell .content-area .table-wrap td { padding: 14px 16px; color: var(--st-ink-2); font-size: calc(15.5px * var(--text-zoom)); }
+  & .app-shell .content-area .table-wrap td small { font-size: calc(14px * var(--text-zoom)); }
   & .app-shell .content-area .table-wrap tbody tr:hover td { background: var(--st-surface-2); }
   & .app-shell .content-area .table-wrap tbody tr:hover td:first-child { box-shadow: none; }
-  & .content-area .status { padding: 4px 11px 4px 9px; font-size: 14px; }
-  & .app-shell .content-area .pagination-bar { font-size: 15px; }
+  & .content-area .status { padding: 4px 11px 4px 9px; font-size: calc(14px * var(--text-zoom)); }
+  & .app-shell .content-area .pagination-bar { font-size: calc(15px * var(--text-zoom)); }
   & .app-shell .content-area .pagination-actions .outline-button { min-height: 42px; border-radius: 11px; }
 
   /* ---------- Choix côte à côte ---------- */
   & .app-shell .segmented-options { border: 1px solid var(--st-line); border-radius: 12px; background: var(--st-surface); }
-  & .app-shell .segmented-option { min-height: 38px; border-radius: 9px; font-size: 15px; font-weight: 600; }
+  & .app-shell .segmented-option { min-height: 38px; border-radius: 9px; font-size: calc(15px * var(--text-zoom)); font-weight: 600; }
   & .app-shell .segmented-option[aria-checked="true"] { background: var(--st-dark-1); box-shadow: none; }
 
   /* ---------- Fenêtres : un titre, le contenu, les boutons ---------- */

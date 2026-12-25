@@ -12,11 +12,11 @@ import "./parcours.css";
 const figtree = localFont({ src: "./fonts/figtree.woff2", variable: "--font-figtree", weight: "300 900" });
 
 export const metadata: Metadata = {
-  title: "IPAIM | Gestion scolaire",
+  title: "IPAIM | Système de Gestion Intégré",
   description: "Tableau de bord de gestion des admissions et inscriptions",
   // Installable comme une application (l'espace étudiant a son propre manifeste).
   manifest: "/ipaim.webmanifest",
-  applicationName: "IPAIM Gestion scolaire",
+  applicationName: "IPAIM Système de Gestion Intégré",
   appleWebApp: { capable: true, title: "IPAIM", statusBarStyle: "default" },
 };
 
