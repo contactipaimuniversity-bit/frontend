@@ -88,7 +88,7 @@ export const RIGHT_GROUPS: RightGroup[] = [
     rights: [
       { key: "tuition-settings", label: "Prix de la scolarité et bourses", short: "prix et bourses", areas: ["tuition-settings"] },
       { key: "references", label: "Pièces et frais d'inscription", short: "pièces demandées", areas: ["references"] },
-      { key: "website", label: "Site internet de l'école", short: "site internet", areas: ["website"] },
+      { key: "website", label: "Site internet et formations des étudiants", short: "site internet et formations", areas: ["website"] },
     ],
   },
 ];

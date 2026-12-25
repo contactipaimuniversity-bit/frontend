@@ -67,11 +67,13 @@ Personnel et paie            components/hr-page.tsx, staff-sheet.tsx, payroll-pa
 Comptabilité                 components/accounting-page.tsx
 Rapports                     components/reports-page.tsx
 Réglages                     components/settings-page.tsx
+  Site internet              components/website-page.tsx
+  Formations des étudiants   components/trainings-page.tsx
 Mon compte                   components/my-account-page.tsx
 
 L'application de l'étudiant    components/etudiant/student-app.tsx
   Formations                 components/etudiant/student-trainings.tsx
-                             (les cours et leurs adresses : lib/trainings.ts)
+                             (les cours se choisissent dans Réglages)
 
 4. LES RÈGLES D'UN ÉCRAN
 ------------------------

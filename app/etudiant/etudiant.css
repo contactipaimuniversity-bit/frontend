@@ -195,14 +195,6 @@ html:has(.stu-root), body:has(.stu-root) { background: #f4f6fb; -webkit-text-siz
 .stu-next p span { display: inline-flex; align-items: center; gap: 6px; }
 .stu-next .stu-slot-track { width: 100%; }
 
-/* Des couleurs douces pour se repérer : un signe et son fond. */
-.t-blue { --tone: #2a52c9; --tone-soft: #e6edff; }
-.t-violet { --tone: #6d4ce0; --tone-soft: #efe9ff; }
-.t-green { --tone: #138a52; --tone-soft: #e2f6ec; }
-.t-gold { --tone: #b57b00; --tone-soft: #fdf1d4; }
-.t-pink { --tone: #d6336c; --tone-soft: #ffe5ee; }
-.t-orange { --tone: #e2621b; --tone-soft: #ffeadd; }
-
 /* Des cases : la réponse se lit sans ouvrir, un toucher ouvre l'écran. */
 .stu-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .stu-tile { display: grid; align-content: start; gap: 2px; min-height: 122px; padding: 14px 16px; border-radius: var(--md-lg); background: var(--md-surface); box-shadow: var(--md-shadow); }

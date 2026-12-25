@@ -189,7 +189,7 @@ function ButtonFields({ text, link, placeholder, onChange }: { text: string; lin
   );
 }
 
-function PlaceField({ count, value, onChange }: { count: number; value: number; onChange: (place: number) => void }) {
+export function PlaceField({ count, value, onChange }: { count: number; value: number; onChange: (place: number) => void }) {
   if (count < 2) return null;
   return (
     <label>Sa place
@@ -204,7 +204,7 @@ function ShownField({ checked, onChange }: { checked: boolean; onChange: (checke
   return <label className="check-line"><input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} /><span>Montrer sur le site</span></label>;
 }
 
-function useRemoval(path: string, title: string, question: string, onSaved: (rows: never[]) => void, action: ReturnType<typeof useAction>) {
+export function useRemoval(path: string, title: string, question: string, onSaved: (rows: never[]) => void, action: ReturnType<typeof useAction>) {
   return async () => {
     if (!(await askConfirm({ title: `Supprimer « ${title} » ?`, message: question, confirmLabel: "Supprimer", danger: true }))) return;
     void action.run(async () => {

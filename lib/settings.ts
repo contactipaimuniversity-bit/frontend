@@ -32,6 +32,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
       { label: "Salles", hint: "salle capacité bâtiment", view: "Structure académique", vue: "salles" },
       { label: "Règles de passage", hint: "moyenne validation crédits compensation absences bulletin", view: "Structure académique", vue: "regles" },
       { label: "Site internet", hint: "site vitrine carrousel image photo actualité nouvelle question internet page", view: "Site vitrine" },
+      { label: "Formations des étudiants", hint: "cours en ligne certification certificat Microsoft Cisco Google application lien adresse", view: "Formations des étudiants" },
     ],
   },
   {

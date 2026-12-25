@@ -1,71 +1,56 @@
-import { BrainCircuit, CodeXml, Megaphone, ShieldCheck, Sprout, Store, type LucideIcon } from "lucide-react";
+import { BrainCircuit, BriefcaseBusiness, ChartColumn, CodeXml, GraduationCap, HardHat, HeartPulse, Languages, type LucideIcon, Megaphone, Network, Scale, ShieldCheck, Sprout, Store, Truck } from "lucide-react";
+import { normalizeSearch } from "@/lib/search-match";
 import { installGuide, isStandalone } from "@/lib/student-install";
 
-// Les formations montrées aux étudiants : des cours en ligne gratuits et en français, faits par
-// d'autres que l'école. Pour en ajouter, en retirer ou en changer une, il suffit de toucher à cette liste.
-// L'adresse mène droit au cours, jamais à l'accueil du site. Avant d'en écrire une, l'ouvrir sur un téléphone.
+// Les formations : des cours en ligne faits par d'autres que l'école. Elle les choisit dans
+// Réglages, « Formations des étudiants » ; l'étudiant les trouve dans son application.
 
 export type Training = {
-  title: string;
+  id: string;
+  titre: string;
   /** Qui donne le cours. */
-  by: string;
-  /** Sa durée, ou ce qu'il faut savoir avant de commencer. */
-  note: string;
-  url: string;
-  icon: LucideIcon;
-  tone: "blue" | "violet" | "gold" | "pink" | "orange" | "green";
+  organisme: string;
+  /** « Gratuit, 6 heures ». */
+  remarque: string | null;
+  /** L'adresse du cours lui-même, pas celle de l'accueil du site. */
+  lien: string;
 };
 
-export const TRAININGS: Training[] = [
-  {
-    title: "Les bases de l'intelligence artificielle",
-    by: "Microsoft",
-    note: "Cours gratuit, examen payant",
-    url: "https://learn.microsoft.com/fr-fr/credentials/certifications/azure-ai-fundamentals/",
-    icon: BrainCircuit,
-    tone: "violet",
-  },
-  {
-    title: "Introduction à la cybersécurité",
-    by: "Cisco",
-    note: "6 heures",
-    url: "https://www.netacad.com/fr/courses/introduction-to-cybersecurity?courseLang=fr-FR",
-    icon: ShieldCheck,
-    tone: "blue",
-  },
-  {
-    title: "Programmer avec Python",
-    by: "Cisco",
-    note: "30 heures",
-    url: "https://www.netacad.com/fr/courses/python-essentials-1?courseLang=fr-FR",
-    icon: CodeXml,
-    tone: "gold",
-  },
-  {
-    title: "Les bases du marketing digital",
-    by: "Google",
-    note: "40 heures",
-    url: "https://skillshop.exceedlms.com/student/collection/1830723?locale=fr",
-    icon: Megaphone,
-    tone: "pink",
-  },
-  {
-    title: "Démarrer une petite entreprise",
-    by: "HP",
-    note: "1 heure",
-    url: "https://www.life-global.org/fr/course/114",
-    icon: Store,
-    tone: "orange",
-  },
-  {
-    title: "L'agroécologie pour l'Afrique",
-    by: "Nations unies (FAO)",
-    note: "3 h 45",
-    url: "https://elearning.fao.org/course/view.php?id=1285",
-    icon: Sprout,
-    tone: "green",
-  },
+type Look = { icon: LucideIcon; tone: "blue" | "violet" | "gold" | "pink" | "orange" | "green" };
+
+// Le premier sujet reconnu dans le titre choisit le dessin et sa couleur : personne n'a à le faire.
+const LOOKS: Array<[words: RegExp, look: Look]> = [
+  [/\b(agri|agro|aliment|elevage|environnement|climat(?!is)|foret|peche|ecolog)/, { icon: Sprout, tone: "green" }],
+  [/cyber|\bsecurit|\bpirat/, { icon: ShieldCheck, tone: "blue" }],
+  [/\bintelligence artificielle|\bia\b/, { icon: BrainCircuit, tone: "violet" }],
+  [/\b(python|programm(er|ation|eur|ing)|cod(er|age)|developp(eur|ement (web|mobile|informatique))|application mobile|logiciel|algorithm|java|html|web)/, { icon: CodeXml, tone: "gold" }],
+  [/\b(marketing|communiqu|communication|publicit|reseaux sociaux)/, { icon: Megaphone, tone: "pink" }],
+  [/\b(reseau|informatique|ordinateur|cloud|linux|windows)/, { icon: Network, tone: "blue" }],
+  [/\b(donnees|data|excel|tableur|statisti|comptab|financ|budget)/, { icon: ChartColumn, tone: "violet" }],
+  [/\b(droits?\b|juridi|lois?\b)/, { icon: Scale, tone: "gold" }],
+  [/\b(logisti|transport|transit|douane)/, { icon: Truck, tone: "orange" }],
+  [/\b(entrepr|commerc|vendre|vente|boutique|magasin)/, { icon: Store, tone: "orange" }],
+  [/\b(gestion|gerer|management|projet|emploi|travail|cv|carriere|metier)/, { icon: BriefcaseBusiness, tone: "green" }],
+  [/\b(anglais|francais|langue|espagnol|chinois|portugais)/, { icon: Languages, tone: "pink" }],
+  [/\b(sante|secour|medic|hygiene)/, { icon: HeartPulse, tone: "pink" }],
+  [/\b(electri|mecani|industri|batiment|chantier|maintenance|energie)/, { icon: HardHat, tone: "orange" }],
 ];
+
+export function trainingLook(title: string): Look {
+  const text = normalizeSearch(title);
+  return LOOKS.find(([words]) => words.test(text))?.[1] ?? { icon: GraduationCap, tone: "blue" };
+}
+
+/** L'adresse complète d'une page internet ; vide tant que ce qui est écrit n'en est pas une. */
+export function pageAddress(typed: string): string | null {
+  const text = typed.trim();
+  try {
+    const url = new URL(/^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`);
+    return /^https?:$/.test(url.protocol) && url.hostname.includes(".") ? url.href : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Où s'ouvre un site qui n'est pas le nôtre, pour que l'application reste derrière.

@@ -156,6 +156,10 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
     summary: "Ce que les visiteurs voient sur le site internet de l'école.",
     steps: ["Choisissez les images du haut, les actualités ou les questions.", "Touchez une ligne pour la corriger. Le bouton du haut ajoute.", "Le changement se voit tout de suite sur le site."],
   },
+  "Formations des étudiants": {
+    summary: "Les cours en ligne que l'étudiant trouve dans son application.",
+    steps: ["« Ajouter une formation » : collez l'adresse du cours, puis écrivez son titre.", "Touchez une ligne pour la corriger, la changer de place ou la supprimer.", "L'étudiant voit le changement la prochaine fois qu'il ouvre son application."],
+  },
   Synchronisation: {
     summary: "Ce que vous avez enregistré sans internet, et qui attend de partir.",
     steps: ["Tout part tout seul au retour d'internet.", "Une ligne en rouge n'a pas pu partir : touchez-la pour voir pourquoi."],

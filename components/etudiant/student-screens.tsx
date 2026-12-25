@@ -8,7 +8,7 @@ import { SetupCard } from "@/components/etudiant/student-setup";
 import { Avatar, EmptyState, Loaded, Pill, ScreenHeader, Section, Skeleton, StaleNote } from "@/components/etudiant/student-ui";
 import { Attendance, CardInfo, Exam, Fees, Grades, JOURS, Slot, StudentProfile, StudentResource, Timetable, average, gradeText, hours, money, shortDate, toMinutes, useStudentResource, weekday } from "@/lib/student-api";
 import { sortFees } from "@/lib/student-fees";
-import { TRAININGS } from "@/lib/trainings";
+import type { Training } from "@/lib/trainings";
 
 const EXAM_TYPES: Record<string, string> = { CONTROLE: "Devoir", EXAMEN: "Examen", RATTRAPAGE: "Rattrapage" };
 
@@ -254,8 +254,17 @@ const absencesTile = (data: Attendance): TileText => {
 
 const cardTile = (data: CardInfo): TileText => (data.carte ? { value: "Montrer" } : { value: "Pas encore prête" });
 
-/** Les cours gratuits en ligne : pour tous, inscrits ou pas encore. */
-const TrainingsTile = () => <Tile wide href="/etudiant/formations" tone="blue" icon={<GraduationCap aria-hidden="true" />} label="Formations" value="Cours gratuits en ligne" note={`${[...new Set(TRAININGS.map((item) => item.by))].slice(0, 3).join(", ")}…`} />;
+const trainingsTile = (data: Training[]): TileText => {
+  const names = [...new Set(data.map((item) => item.organisme))];
+  return { value: "Cours en ligne", note: `${names.slice(0, 3).join(", ")}${names.length > 3 ? "…" : ""}` };
+};
+
+/** Les cours choisis par l'école : pour tous, inscrits ou pas encore. Sans rien à montrer, pas de case. */
+function TrainingsTile() {
+  const trainings = useStudentResource<Training[]>("/etudiant/moi/formations");
+  if (trainings.data ? !trainings.data.length : !trainings.loading) return null;
+  return <Tile wide href="/etudiant/formations" tone="blue" icon={<GraduationCap aria-hidden="true" />} label="Formations" {...tileText(trainings, trainingsTile)} />;
+}
 
 function Tile({ href, tone, icon, label, value, note, bad, wide = false }: TileText & { href: string; tone: string; icon: ReactNode; label: string; wide?: boolean }) {
   return (

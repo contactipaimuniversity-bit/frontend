@@ -61,6 +61,7 @@ import { StaffEvaluationPage } from "@/components/staff-evaluation-page";
 import { MyEvaluationPage } from "@/components/my-evaluation-page";
 import { AssistantPage } from "@/components/assistant-page";
 import { MoneyJournalPage } from "@/components/money-journal-page";
+import { TrainingsPage } from "@/components/trainings-page";
 import { WebsitePage } from "@/components/website-page";
 import { useWork } from "@/lib/work";
 import { forgetLoaded } from "@/components/ui-kit";
@@ -374,6 +375,8 @@ export default function Home() {
         <AnnouncementsPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Site vitrine" ? (
         <WebsitePage user={user} refreshSignal={refreshKey} />
+      ) : activeView === "Formations des étudiants" ? (
+        <TrainingsPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Frais de scolarité" ? (
         <TuitionPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Paramètres finances" ? (

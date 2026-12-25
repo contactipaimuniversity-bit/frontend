@@ -26,6 +26,7 @@ const VIEW_PATHS: Record<Exclude<ViewName, "Fiche dossier">, string> = {
   Annonces: "/annonces",
   "Fiches d'accès": "/acces-etudiants",
   "Site vitrine": "/site-vitrine",
+  "Formations des étudiants": "/formations-etudiants",
   "Évaluation du personnel": "/evaluation-personnel",
   "Mon évaluation": "/mon-evaluation",
   Assistant: "/assistant",

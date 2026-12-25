@@ -136,3 +136,11 @@ tbody tr:hover { background: #e5edf8; }
 :root[data-color-mode="dark"] .content-area .modal-close { color: var(--muted); }.receipt-provisional { margin: 0 0 12px; padding: 8px 12px; border: 1px dashed #c8941b; color: #7c611e; background: #fbf5e7; font-size: var(--text-sm); font-weight: 700; text-align: center; }
 
 /* Listes à imprimer : case à cocher par ligne. */
+
+/* Des couleurs douces pour se repérer : un signe et son fond. Dans l'application étudiant, et l'aperçu de ses formations. */
+.t-blue { --tone: #2a52c9; --tone-soft: #e6edff; }
+.t-violet { --tone: #6d4ce0; --tone-soft: #efe9ff; }
+.t-green { --tone: #138a52; --tone-soft: #e2f6ec; }
+.t-gold { --tone: #b57b00; --tone-soft: #fdf1d4; }
+.t-pink { --tone: #d6336c; --tone-soft: #ffe5ee; }
+.t-orange { --tone: #e2621b; --tone-soft: #ffeadd; }

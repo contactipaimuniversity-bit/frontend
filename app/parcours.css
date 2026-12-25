@@ -586,6 +586,8 @@ button.list-open:focus-visible { outline: 2px solid var(--brand-blue); outline-o
 :root .check-line.inline { align-items: center; min-height: 44px; }
 .check-line small { display: block; color: var(--muted); font-size: calc(14.5px * var(--text-zoom)); font-weight: 400; }
 .entity-form label > small { color: var(--muted); font-size: calc(14.5px * var(--text-zoom)); font-weight: 400; line-height: 1.45; }
+/* Un lien à la place de la phrase d'aide : facile à toucher, sans pousser la suite. */
+.entity-form label > small > .link-button { margin-block: -9px; }
 .form-part { margin: 6px 0 0; color: var(--ink); font-size: calc(16px * var(--text-zoom)); font-weight: 650; }
 
 /* Une valeur à lire, son nom au-dessus. */
@@ -1371,6 +1373,15 @@ button.mark-line:hover { background: color-mix(in srgb, var(--ink) 3%, transpare
   .list-picture { flex-basis: 64px; width: 64px; height: 44px; }
   .site-view { aspect-ratio: 4 / 3; }
 }
+
+/* La carte d'une formation, telle que l'étudiant la verra : toujours claire, comme son application. */
+.training-view { display: grid; gap: 8px; margin: 0; }
+.training-view figcaption { color: var(--muted); font-size: calc(15px * var(--text-zoom)); font-weight: 600; }
+.training-view > div { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: 18px; color: #5f6880; background: #fff; }
+.training-view svg { box-sizing: border-box; flex: 0 0 auto; width: 52px; height: 52px; padding: 13px; border-radius: 16px; color: var(--tone); background: var(--tone-soft); stroke-width: 1.9; }
+.training-view p { display: grid; gap: 1px; min-width: 0; margin: 0; overflow-wrap: anywhere; font-size: calc(14px * var(--text-zoom)); }
+.training-view small { color: color-mix(in srgb, var(--tone) 78%, #000); font-size: inherit; font-weight: 600; }
+.training-view strong { color: #111a2e; font-size: calc(16.5px * var(--text-zoom)); font-weight: 700; line-height: 1.25; }
 
 /* À propos du logiciel */
 .about { display: grid; gap: 22px; }

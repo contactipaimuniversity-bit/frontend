@@ -90,6 +90,7 @@ export const VIEW_ACCESS: Partial<Record<ViewName, AccessArea | AccessArea[]>> =
   Annonces: "announcements",
   "Fiches d'accès": ["people", "enrollments", "academics"],
   "Site vitrine": "website",
+  "Formations des étudiants": "website",
   // « Mon évaluation » est ouverte à tous : chacun n'y voit que sa fiche.
   "Évaluation du personnel": "evaluations",
   "Journal des entrées et dépenses": ["accounting", "payment-validation"],
