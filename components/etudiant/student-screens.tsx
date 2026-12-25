@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
-import { BookOpenCheck, Clock, IdCard, MapPin, UserRound, UserX, Wallet } from "lucide-react";
+import { BookOpenCheck, Clock, GraduationCap, IdCard, MapPin, UserRound, UserX, Wallet } from "lucide-react";
 import { HomeAnnouncements, MessagesBell } from "@/components/etudiant/student-announcements";
 import { SetupCard } from "@/components/etudiant/student-setup";
 import { Avatar, EmptyState, Loaded, Pill, ScreenHeader, Section, Skeleton, StaleNote } from "@/components/etudiant/student-ui";
 import { Attendance, CardInfo, Exam, Fees, Grades, JOURS, Slot, StudentProfile, StudentResource, Timetable, average, gradeText, hours, money, shortDate, toMinutes, useStudentResource, weekday } from "@/lib/student-api";
 import { sortFees } from "@/lib/student-fees";
+import { TRAININGS } from "@/lib/trainings";
 
 const EXAM_TYPES: Record<string, string> = { CONTROLE: "Devoir", EXAMEN: "Examen", RATTRAPAGE: "Rattrapage" };
 
@@ -148,7 +149,10 @@ export function HomeScreen({ profile, photo }: { profile: StudentResource<Studen
       ) : profile.data.inscription ? (
         <HomeYear now={now} />
       ) : (
-        <EmptyState title="Ton inscription n'est pas encore enregistrée." text="Passe à l'administration de l'école." />
+        <>
+          <EmptyState title="Ton inscription n'est pas encore enregistrée." text="Passe à l'administration de l'école." />
+          <TrainingsTile />
+        </>
       )}
     </div>
   );
@@ -178,6 +182,7 @@ function HomeYear({ now }: { now: Date }) {
         <Tile href="/etudiant/notes" tone="violet" icon={<BookOpenCheck aria-hidden="true" />} label="Notes" {...tileText(grades, gradesTile)} />
         <Tile href="/etudiant/absences" tone="pink" icon={<UserX aria-hidden="true" />} label="Absences" {...tileText(attendance, absencesTile)} />
         <Tile href="/etudiant/carte" tone="gold" icon={<IdCard aria-hidden="true" />} label="Ma carte" {...tileText(card, cardTile)} />
+        <TrainingsTile />
       </nav>
 
       {upcoming.length > 0 && (
@@ -249,9 +254,12 @@ const absencesTile = (data: Attendance): TileText => {
 
 const cardTile = (data: CardInfo): TileText => (data.carte ? { value: "Montrer" } : { value: "Pas encore prête" });
 
-function Tile({ href, tone, icon, label, value, note, bad }: TileText & { href: string; tone: string; icon: ReactNode; label: string }) {
+/** Les cours gratuits en ligne : pour tous, inscrits ou pas encore. */
+const TrainingsTile = () => <Tile wide href="/etudiant/formations" tone="blue" icon={<GraduationCap aria-hidden="true" />} label="Formations" value="Cours gratuits en ligne" note={`${[...new Set(TRAININGS.map((item) => item.by))].slice(0, 3).join(", ")}…`} />;
+
+function Tile({ href, tone, icon, label, value, note, bad, wide = false }: TileText & { href: string; tone: string; icon: ReactNode; label: string; wide?: boolean }) {
   return (
-    <Link href={href} className={`stu-tile t-${tone}`}>
+    <Link href={href} className={`stu-tile t-${tone}${wide ? " stu-tile-wide" : ""}`}>
       <span className="stu-tile-label">{icon}{label}</span>
       <strong>{value}</strong>
       {note && <small className={bad ? "stu-text-bad" : ""}>{note}</small>}

@@ -67,7 +67,7 @@ html:has(.stu-root), body:has(.stu-root) { background: #f4f6fb; -webkit-text-siz
 .stu-root :focus-visible { outline: 3px solid color-mix(in srgb, var(--md-primary) 45%, transparent); outline-offset: 2px; }
 /* Rebond au toucher sur tout ce qui se presse. */
 .stu-root :is(a, button):not(:disabled) { transition: transform .35s var(--md-spring), background-color .2s var(--md-ease), color .2s var(--md-ease), border-radius .35s var(--md-spring); }
-.stu-root :is(.stu-tile, .stu-next, .stu-menu a, .stu-menu button, .stu-button, .stu-days button, .stu-segmented button, .stu-icon-button):active { transform: scale(.95); }
+.stu-root :is(.stu-tile, .stu-training[href], .stu-next, .stu-menu a, .stu-menu button, .stu-button, .stu-days button, .stu-segmented button, .stu-icon-button):active { transform: scale(.95); }
 
 /* ---------- Structure ---------- */
 .stu-main { width: 100%; max-width: 440px; margin: 0 auto; padding: 0 16px calc(var(--stu-tabbar) + 28px + env(safe-area-inset-bottom)); }
@@ -195,17 +195,22 @@ html:has(.stu-root), body:has(.stu-root) { background: #f4f6fb; -webkit-text-siz
 .stu-next p span { display: inline-flex; align-items: center; gap: 6px; }
 .stu-next .stu-slot-track { width: 100%; }
 
-/* Quatre cases : la réponse se lit sans ouvrir, un toucher ouvre l'écran. */
+/* Des couleurs douces pour se repérer : un signe et son fond. */
+.t-blue { --tone: #2a52c9; --tone-soft: #e6edff; }
+.t-violet { --tone: #6d4ce0; --tone-soft: #efe9ff; }
+.t-green { --tone: #138a52; --tone-soft: #e2f6ec; }
+.t-gold { --tone: #b57b00; --tone-soft: #fdf1d4; }
+.t-pink { --tone: #d6336c; --tone-soft: #ffe5ee; }
+.t-orange { --tone: #e2621b; --tone-soft: #ffeadd; }
+
+/* Des cases : la réponse se lit sans ouvrir, un toucher ouvre l'écran. */
 .stu-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .stu-tile { display: grid; align-content: start; gap: 2px; min-height: 122px; padding: 14px 16px; border-radius: var(--md-lg); background: var(--md-surface); box-shadow: var(--md-shadow); }
 .stu-tile-label { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; color: var(--md-on-surface-variant); font-size: 14px; font-weight: 600; }
-.stu-tile svg { box-sizing: content-box; width: 18px; height: 18px; padding: 8px; border-radius: 12px; stroke-width: 1.9; }
+.stu-tile svg { box-sizing: content-box; width: 18px; height: 18px; padding: 8px; border-radius: 12px; color: var(--tone); background: var(--tone-soft); stroke-width: 1.9; }
 .stu-tile strong { font-size: 19px; font-weight: 700; line-height: 1.2; }
 .stu-tile small { color: var(--md-on-surface-variant); font-size: 13px; }
-.stu-tile.t-violet svg { color: #6d4ce0; background: #efe9ff; }
-.stu-tile.t-green svg { color: #138a52; background: #e2f6ec; }
-.stu-tile.t-gold svg { color: #b57b00; background: #fdf1d4; }
-.stu-tile.t-pink svg { color: #d6336c; background: #ffe5ee; }
+.stu-tile-wide { grid-column: 1 / -1; min-height: 0; }
 
 /* « Voir ce qui est payé », « Voir ceux qui sont passés » : le reste, derrière un toucher. */
 .stu-more { justify-self: center; min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--md-full); color: var(--md-primary) !important; background: transparent; font-size: 14.5px; font-weight: 600; }
@@ -388,6 +393,17 @@ html:has(.stu-root), body:has(.stu-root) { background: #f4f6fb; -webkit-text-siz
 .stu-receipt-amount { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-top: 6px; padding: 16px; border-radius: var(--md-md); color: var(--md-on-primary); background: var(--md-primary); }
 .stu-receipt-amount span { font-size: 13px; opacity: .85; }
 .stu-receipt-amount strong { font-family: var(--font-figtree), sans-serif; font-size: 24px; font-weight: 700; }
+
+/* ---------- Formations ---------- */
+/* Une carte par cours : qui le donne, son nom, sa durée. */
+.stu-training { display: flex; align-items: center; gap: 14px; padding: 14px; border-radius: var(--md-lg); background: var(--md-surface); box-shadow: var(--md-shadow); }
+.stu-training[aria-disabled] { opacity: .55; }
+.stu-training-icon { display: grid; flex: 0 0 auto; place-items: center; width: 52px; height: 52px; border-radius: var(--md-md); color: var(--tone); background: var(--tone-soft); }
+.stu-training-icon svg { width: 25px; height: 25px; stroke-width: 1.9; }
+.stu-training-text { display: grid; flex: 1; gap: 1px; min-width: 0; color: var(--md-on-surface-variant); font-size: 13.5px; }
+.stu-training-text small { color: color-mix(in srgb, var(--tone) 78%, #000); font-size: 13px; font-weight: 600; }
+.stu-training-text strong { color: var(--md-on-surface); font-size: 16px; font-weight: 700; line-height: 1.25; }
+.stu-training-open { width: 20px; height: 20px; color: var(--md-outline); }
 
 /* ---------- Notifications ---------- */
 .stu-notify-row strong { font-size: 15.5px; font-weight: 600; }

@@ -12,11 +12,12 @@ import { useTrail } from "@/components/etudiant/student-ui";
 import { AbsencesScreen, HomeScreen, TimetableScreen } from "@/components/etudiant/student-screens";
 import { FeesScreen, GradesScreen } from "@/components/etudiant/student-money-grades";
 import { CardScreen, PasswordScreen, ProfileScreen } from "@/components/etudiant/student-profile";
+import { TrainingsScreen } from "@/components/etudiant/student-trainings";
 import { StudentProfile, useStudentPhoto, useStudentResource, useStudentToken } from "@/lib/student-api";
 import { watchAppVersion } from "@/lib/app-version";
 
 const TABS = [
-  { href: "/etudiant", label: "Accueil", icon: House, match: ["", "annonces"] },
+  { href: "/etudiant", label: "Accueil", icon: House, match: ["", "annonces", "formations"] },
   { href: "/etudiant/cours", label: "Cours", icon: CalendarDays, match: ["cours", "examens"] },
   { href: "/etudiant/notes", label: "Notes", icon: BookOpenCheck, match: ["notes"] },
   { href: "/etudiant/paiements", label: "Paiements", icon: Wallet, match: ["paiements"] },
@@ -93,6 +94,9 @@ function StudentShell() {
       break;
     case "annonces":
       screen = <AnnouncementsScreen />;
+      break;
+    case "formations":
+      screen = <TrainingsScreen />;
       break;
     case "mot-de-passe":
       screen = <PasswordScreen />;

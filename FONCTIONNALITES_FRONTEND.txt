@@ -69,6 +69,10 @@ Rapports                     components/reports-page.tsx
 Réglages                     components/settings-page.tsx
 Mon compte                   components/my-account-page.tsx
 
+L'application de l'étudiant    components/etudiant/student-app.tsx
+  Formations                 components/etudiant/student-trainings.tsx
+                             (les cours et leurs adresses : lib/trainings.ts)
+
 4. LES RÈGLES D'UN ÉCRAN
 ------------------------
 
