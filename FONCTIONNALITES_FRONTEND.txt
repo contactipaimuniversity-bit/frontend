@@ -76,13 +76,17 @@ Mon compte                   components/my-account-page.tsx
 - Une action commence et finit au même endroit. Si quelque chose manque, l'écran
   le dit et donne le bouton pour le régler sur place.
 - On ne propose jamais une action qui serait refusée.
-- Un bouton dit ce qu'il va faire : « Encaisser 25 000 F », pas « Valider ».
+- Un bouton dit ce qu'il va faire : « Encaisser 25 000 F en espèces », pas
+  « Valider ».
 - Des mots de tous les jours : « professeur », « à rattraper », « touchez »,
   « raison ». Les papiers officiels gardent leurs termes.
 - « Vous » pour l'équipe, les professeurs et le site ; « tu » pour l'étudiant et
   la pré-inscription.
 - « Nom Prénom » dans une liste, « Prénom Nom » dans une phrase ou un titre.
 - Une seule flèche de retour et un seul titre par écran.
+- Tout se vérifie aussi en 1280 × 640 : c'est ce qui reste d'un ordinateur réglé à
+  150 %. La connexion, le menu et « Encaisser un paiement » s'y voient en entier,
+  et l'accueil y montre le début d'« À faire ».
 
 5. COMMENT C'EST FAIT
 ---------------------
@@ -117,4 +121,6 @@ L'apparence
   Quatre styles au choix dans « Mon compte » : clair (celui de départ), studio,
   classique, aéré ; et un mode sombre (lib/theme.ts). Les mises en page sont dans
   app/parcours.css, les couleurs dans app/clair.css, studio.css et ui-styles.css.
+  Le bandeau du haut est jaune dans tous les styles, plus doux en mode sombre ;
+  sa couleur est --bar-bg, au début de app/parcours.css.
   La police est Figtree (app/fonts).

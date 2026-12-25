@@ -163,6 +163,9 @@ async function readDues(file: SheetEnrollment) {
   return { dues: duesWithoutPlan(file, finance), priced: true };
 }
 
+// Le bouton dit aussi comment c'est payé : une erreur se voit avant d'encaisser,
+// même quand le choix est plus bas que l'écran.
+const PAID_BY: Record<string, string> = { ESPECES: "en espèces", MOBILE_MONEY: "par mobile money", VIREMENT: "par virement", CHEQUE: "par chèque" };
 const amountOf = (value: string) => Number(value.replace(/\s/g, "").replace(",", "."));
 
 function AmountForm({ dues, dueKey, person, note, onClose, onCollected }: { dues: Due[]; dueKey?: string; person: PersonSheet["personne"]; note?: ReactNode; onClose: () => void; onCollected: (payment: PaymentTransaction) => void }) {
@@ -218,7 +221,7 @@ function AmountForm({ dues, dueKey, person, note, onClose, onCollected }: { dues
       {action.error && <p className="form-error" role="alert">{action.error}</p>}
       <div className="form-actions">
         <button type="button" className="secondary-button" onClick={onClose}>Annuler</button>
-        <button className="primary-button compact" disabled={action.busy || !valid}>{action.busy ? "Enregistrement…" : valid ? `Encaisser ${formatMoney(value)}` : "Encaisser"}</button>
+        <button className="primary-button compact" disabled={action.busy || !valid}>{action.busy ? "Enregistrement…" : valid ? `Encaisser ${formatMoney(value)} ${PAID_BY[mode]}` : "Encaisser"}</button>
       </div>
     </form>
   );

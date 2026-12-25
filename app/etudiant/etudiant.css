@@ -111,12 +111,14 @@ html:has(.stu-root), body:has(.stu-root) { background: #f4f6fb; -webkit-text-siz
 .stu-login > * { position: relative; z-index: 1; }
 .stu-login-top { display: flex; justify-content: flex-start; }
 .stu-login-top img { width: 60px; height: 60px; padding: 6px; border-radius: var(--md-lg); background: #fff; box-shadow: 0 8px 20px rgb(0 0 0 / .18); object-fit: contain; }
-.stu-login-body { flex: 1; margin-top: 64px; padding: 26px 20px 24px; border-radius: var(--md-xl); background: var(--md-surface); box-shadow: var(--md-shadow); }
+.stu-login-body { margin: 64px 0 14px; padding: 26px 20px 24px; border-radius: var(--md-xl); background: var(--md-surface); box-shadow: var(--md-shadow); }
+/* La carte s'arrête après son contenu ; ce qui la suit va en bas de l'écran. */
+.stu-login > .stu-login-body + * { margin-top: auto !important; }
 .stu-login-body h1 { margin-bottom: 22px; font-size: 30px; font-weight: 700; line-height: 1.08; letter-spacing: -.03em; }
 .stu-login-body h1 em { display: block; color: var(--md-primary); font-style: normal; }
 .stu-lead { margin-bottom: 22px !important; color: var(--md-on-surface-variant); font-size: 15px; line-height: 1.5; }
 .stu-login-help { margin-top: 22px !important; color: var(--md-on-surface-variant); font-size: 14px; line-height: 1.55; }
-.stu-login-foot { margin-top: 18px; color: var(--md-outline); font-size: 12px; text-align: center; }
+.stu-login-foot { margin-top: 10px !important; color: var(--md-outline); font-size: 12px; text-align: center; }
 
 /* Groupe de boutons connectés (segmented / button group) : le choix actif
    prend la couleur d'accent et une forme pleinement arrondie. */
@@ -124,7 +126,7 @@ html:has(.stu-root), body:has(.stu-root) { background: #f4f6fb; -webkit-text-siz
 .stu-segmented button { flex: 1; min-height: 42px; padding: 4px 10px; line-height: 1.15; border: 0; border-radius: var(--md-full); color: var(--md-on-surface-variant); background: transparent; font-size: 14px; font-weight: 600; }
 .stu-segmented button.on { color: var(--md-on-primary); background: var(--md-primary); box-shadow: 0 6px 14px rgb(27 58 140 / .25); }
 .stu-login .stu-segmented { margin-bottom: 22px; background: var(--md-surface-container); box-shadow: none; }
-.stu-login-install { align-self: center; height: 44px !important; margin-top: 14px; }
+.stu-login-install { align-self: center; height: 44px !important; }
 
 /* Champs : contour arrondi, étiquette au-dessus. Saisie à 16 px (pas de zoom). */
 .stu-form { display: grid; }
@@ -146,6 +148,32 @@ html:has(.stu-root), body:has(.stu-root) { background: #f4f6fb; -webkit-text-siz
 .stu-form-error, .stu-form-ok { margin: 14px 0 0 !important; padding: 12px 16px; border-radius: var(--md-md); font-size: 13.5px; }
 .stu-form-error { color: #410002; background: var(--md-error-container); }
 .stu-form-ok { color: #002110; background: var(--md-ok-container); }
+
+/* La page de connexion se voit en entier, sans faire défiler : quand l'écran est bas,
+   on resserre les vides. Les champs et les boutons restent faciles à toucher. */
+@media (max-height: 820px) {
+  .stu-login { padding-top: max(14px, env(safe-area-inset-top)); padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+  .stu-login-body { margin-top: 18px; padding-block: 20px 18px; }
+  .stu-login-body h1 { margin-bottom: 14px; font-size: 26px; }
+  .stu-login-body h1 em { display: inline; }
+  .stu-login .stu-lead, .stu-login .stu-segmented { margin-bottom: 14px !important; }
+  .stu-login .stu-box { gap: 10px; }
+  .stu-login .stu-field input { height: 48px; }
+  .stu-login .stu-input-with-button .stu-icon-button { top: 2px; }
+  .stu-login .stu-form-actions { margin-top: 16px; }
+  .stu-login .stu-button { height: 48px; }
+  .stu-login .stu-login-help { margin-top: 14px !important; }
+}
+/* Écran très bas : le logo entre dans la carte, à côté du titre. */
+@media (max-height: 720px) {
+  .stu-login::before { height: 170px; }
+  .stu-login-top { position: absolute; top: calc(max(14px, env(safe-area-inset-top)) + 26px); right: 36px; z-index: 2; }
+  .stu-login-top img { width: 44px; height: 44px; padding: 4px; border: 1px solid var(--md-outline-variant); box-shadow: none; }
+  .stu-login-body { margin-block: 14px 6px; }
+  .stu-login-body h1 { font-size: 24px; }
+  .stu-login-install { height: 40px !important; }
+  .stu-login-foot { margin-top: 4px !important; }
+}
 
 /* ---------- Accueil ---------- */
 .stu-home-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 2px; }

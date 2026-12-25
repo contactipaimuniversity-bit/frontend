@@ -76,7 +76,7 @@ export function LoginScreen({
         <header>
           <span className="login-logo"><BrandLogo compact /></span>
           <h1>IPAIM</h1>
-          <p>Gestion de l&apos;école</p>
+          <p>Système de Gestion Intégré</p>
         </header>
         <form onSubmit={submit}>
           <label>Adresse email
@@ -91,7 +91,7 @@ export function LoginScreen({
           {error && <p className="form-error" role="alert">{error}</p>}
           <button className="primary-button" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}</button>
         </form>
-        <p className="login-help"><strong>Mot de passe oublié ?</strong> Demandez-en un nouveau à un administrateur de l&apos;école.</p>
+        <p className="login-help"><strong>Mot de passe oublié ?</strong> Demandez-en un nouveau à un administrateur.</p>
       </section>
       <footer>PEJOSOFT CORPORATION</footer>
     </main>
