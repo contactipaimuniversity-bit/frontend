@@ -1339,16 +1339,28 @@ button.mark-line:hover { background: color-mix(in srgb, var(--ink) 3%, transpare
 .sheet > .sheet-links { margin-top: 22px; }
 
 /* ---------- Connexion ---------- */
-.login { display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; gap: 20px; box-sizing: border-box; width: 100%; min-height: 100dvh; padding: 28px 18px 18px; color: var(--ink); --login-blue: var(--brand-blue); background: linear-gradient(var(--login-blue) 0 42%, transparent 42%), var(--surface); }
+.login { display: grid; grid-template-rows: 1fr auto; justify-items: center; align-items: center; gap: 16px; box-sizing: border-box; width: 100%; min-height: 100dvh; padding: 24px 24px 16px; color: var(--ink); --login-blue: var(--brand-blue); background: color-mix(in srgb, #14285c 6%, var(--surface)); }
 /* Le texte blanc doit rester lisible : on fonce les bleus clairs, ceux de la nuit surtout. */
 :root:is([data-ui-style="classic"], [data-ui-style="airy"]) .login { --login-blue: color-mix(in srgb, var(--brand-blue) 72%, #0b1c45); }
 :root[data-color-mode="dark"] .login { --login-blue: color-mix(in srgb, var(--brand-blue) 42%, #101a33); }
-.login-card { box-sizing: border-box; width: min(420px, 100%); padding: 32px 32px 26px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); box-shadow: 0 18px 44px rgb(16 24 40 / .16); }
-.login-card header { display: grid; justify-items: center; margin-bottom: 22px; text-align: center; }
-.login-logo { display: grid; place-items: center; width: 76px; height: 76px; margin-bottom: 12px; overflow: hidden; border: 1px solid var(--line); border-radius: 18px; background: #fff; }
-.login-logo img { width: 62px; height: auto; }
-.login h1 { margin: 0; font-size: 27px; font-weight: 650; letter-spacing: -.02em; }
-.login header p { margin: 2px 0 0; color: var(--muted); font-size: 16px; }
+.login-card { display: grid; grid-template-columns: 1.3fr 1fr; box-sizing: border-box; width: min(1120px, 100%); overflow: hidden; border-radius: 32px; background: var(--surface); box-shadow: 0 18px 44px rgb(16 24 40 / .14); }
+:root[data-color-mode="dark"] .login-card { box-shadow: 0 0 0 1px var(--line); }
+/* À gauche, l'université : les couleurs du logo, quel que soit le thème choisi. */
+.login-side { display: grid; grid-template-rows: auto 1fr auto; gap: 28px; padding: 44px 36px 36px; color: #fff; text-align: center; background: radial-gradient(circle at 88% 4%, rgb(200 148 27 / .26), transparent 38%), radial-gradient(circle at 92% 96%, rgb(62 110 214 / .42), transparent 52%), #0f1f4a; }
+.login-side p { margin: 0; }
+.login-brand { display: grid; grid-template-columns: auto auto minmax(0, 1fr); align-items: center; gap: 14px; }
+.login-logo { display: grid; place-items: center; width: 78px; height: 78px; overflow: hidden; border-radius: 50%; background: #fff; box-shadow: 0 0 0 5px rgb(255 255 255 / .1); }
+.login-logo img { width: 58px; height: auto; }
+.login-school { display: grid; gap: 3px; }
+.login-school strong { font-size: 17px; font-weight: 650; white-space: nowrap; }
+.login-school span { color: #c9d3ea; font-size: 13px; white-space: nowrap; }
+.login-program { padding-left: 14px; border-left: 2px solid rgb(255 255 255 / .55); color: #e4e9f5; font-size: 12.5px; font-weight: 550; line-height: 1.45; text-transform: uppercase; text-wrap: balance; }
+.login-title { align-self: center; font-size: 30px; font-weight: 650; letter-spacing: -.01em; line-height: 1.3; text-wrap: balance; }
+.login-title::after { content: ""; display: block; width: 72px; height: 4px; margin: 22px auto 0; border-radius: 2px; background: #e0ac3c; }
+.login-warning { color: #c9d3ea; font-size: 15.5px; line-height: 1.5; text-wrap: balance; }
+.login-main { align-self: center; padding: 40px; }
+.login h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -.02em; }
+.login-lead { margin: 4px 0 24px; color: var(--muted); font-size: 16px; }
 .login form { display: grid; gap: 16px; }
 .login label { display: grid; gap: 6px; font-size: 16px; font-weight: 550; }
 :root .login input { box-sizing: border-box; width: 100%; height: 50px; padding: 0 14px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: var(--surface); font: inherit; font-size: 17px; font-weight: 450; }
@@ -1362,30 +1374,25 @@ button.mark-line:hover { background: color-mix(in srgb, var(--ink) 3%, transpare
 .login-help { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; line-height: 1.5; text-align: center; text-wrap: balance; }
 .login-help strong { display: block; color: var(--ink); font-weight: 600; }
 .login footer { color: var(--muted); font-size: 12.5px; letter-spacing: .06em; }
-@media (max-width: 480px) { .login-card { padding: 26px 20px 22px; } }
 /* Tout se voit sans faire défiler : plus la fenêtre est basse, plus on resserre les
    vides. Ce qui se lit et ce qui se touche garde sa taille. */
 @media (max-height: 740px) {
-  .login { gap: 12px; padding-block: 14px 12px; }
-  .login-card { padding-block: 22px 18px; }
-  .login-card header { margin-bottom: 14px; }
-  .login-logo { width: 60px; height: 60px; margin-bottom: 8px; border-radius: 15px; }
-  .login-logo img { width: 49px; }
-  .login form { gap: 12px; }
-  :root .login input { height: 46px; }
-  .login-password button { height: 36px; }
-  :root .login .primary-button { min-height: 48px; margin-top: 2px; }
-  .login-help { margin-top: 14px; padding-top: 12px; }
+  .login { gap: 10px; padding-block: 14px 10px; }
+  .login-side { padding-block: 34px 28px; }
+  .login-main { padding-block: 28px; }
+  .login-lead { margin-bottom: 18px; }
 }
-/* Fenêtre très basse : le logo passe à côté du nom. */
-@media (max-height: 620px) {
-  .login { gap: 8px; padding-block: 10px 8px; }
-  .login-card { padding-block: 18px 14px; }
-  .login-card header { grid-template-columns: auto auto; justify-content: center; justify-items: start; column-gap: 14px; margin-bottom: 12px; text-align: left; }
-  .login-logo { grid-row: span 2; margin-bottom: 0; }
-  .login h1 { align-self: end; }
-  .login form { gap: 10px; }
-  .login-help { margin-top: 12px; padding-top: 10px; }
+/* Pas la place pour deux côtés : le nom de l'université passe au-dessus de la connexion. */
+@media (max-width: 1023px) {
+  .login { padding-inline: 16px; }
+  .login-card { grid-template-columns: minmax(0, 1fr); width: min(460px, 100%); border-radius: 24px; }
+  .login-side { display: block; padding: 18px 20px; }
+  .login-brand { grid-template-columns: auto auto; justify-content: center; text-align: left; }
+  .login-logo { width: 58px; height: 58px; box-shadow: none; }
+  .login-logo img { width: 44px; }
+  .login-program, .login-title, .login-side .login-warning { display: none; }
+  .login-main { padding: 22px 22px 20px; }
+  .login-lead { margin-bottom: 16px; }
 }
 
 /* ---------- Prix, mois et bourses ---------- */
