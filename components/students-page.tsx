@@ -97,7 +97,7 @@ export function StudentsPage({ user, refreshSignal, onChanged }: { user: User | 
     <div className="content-scroll">
       <PageActions>
         {canPrint && <PrintButton what="cette liste" disabled={!count} onClick={() => setPrinting(true)} />}
-        {canEnroll && <button type="button" className="primary-button compact" onClick={() => navigateTo(NEW_STUDENT_PATH)}><UserPlus size={18} aria-hidden="true" /> Ajouter un étudiant</button>}
+        {canEnroll && <button type="button" className="primary-button compact" onClick={() => navigateTo(NEW_STUDENT_PATH)}><UserPlus size={18} aria-hidden="true" /> Inscrire un étudiant</button>}
       </PageActions>
       <div className="list-tools">
         <SearchBox value={query} onChange={setQuery} placeholder="Nom, matricule ou téléphone" near={near} />

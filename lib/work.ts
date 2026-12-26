@@ -28,7 +28,7 @@ const item = (key: string, label: string, count: number, view: ViewName, tone: W
 /** « 1 demande », « 3 demandes » : le mot suit le nombre. */
 const some = (count: number, one: string, many = `${one}s`) => `${count} ${count > 1 ? many : one}`;
 
-type ExpenseCounters = { brouillons: number; rejetees: number; aValider: number; aExecuter: number };
+type ExpenseCounters = { brouillons: number; rejetees: number; aValider: number };
 type AFaire = { relances?: { total: number }; entretiens?: { total: number }; incomplets?: { total: number; etudiants?: number; demandes?: number } };
 type AcademicToday = {
   cours: { aPointer: number } | null;
@@ -45,17 +45,12 @@ type MyEvaluations = { evaluations: Array<{ employeLe: string | null; campagne: 
 const SOURCES: Source[] = [
   {
     areas: ["expenses", "expense-approval", "expense-final-approval", "expense-payment"],
-    load: async (user, read) => {
+    load: async (_, read) => {
       const counters = await read<ExpenseCounters>("/depenses/compteurs", { skipCache: true });
-      // Qui valide paie au même endroit ; qui paie seulement a sa propre page, avec la livraison et la facture.
-      const validates = canAccessView(user, "Validation des dépenses");
       return [
-        item("depenses-rejetees", `${some(counters.rejetees, "demande de dépense refusée", "demandes de dépense refusées")}, à corriger`, counters.rejetees, "États de besoin", "alert"),
-        item("depenses-brouillons", `${some(counters.brouillons, "demande de dépense commencée", "demandes de dépense commencées")}, pas encore ${counters.brouillons > 1 ? "envoyées" : "envoyée"}`, counters.brouillons, "États de besoin", "warn"),
-        item("depenses-a-valider", `${some(counters.aValider, "dépense")} à valider`, counters.aValider, "Validation des dépenses", "warn"),
-        validates
-          ? item("depenses-a-executer", `${some(counters.aExecuter, "dépense acceptée", "dépenses acceptées")} à payer`, counters.aExecuter, "Validation des dépenses", "warn")
-          : item("depenses-a-executer", `${some(counters.aExecuter, "achat accepté", "achats acceptés")} à recevoir ou à payer`, counters.aExecuter, "Exécution des dépenses", "warn"),
+        item("depenses-rejetees", `${some(counters.rejetees, "demande de dépense refusée", "demandes de dépense refusées")}, à corriger`, counters.rejetees, "États de besoin", "alert", "etat=refusees"),
+        item("depenses-brouillons", `${some(counters.brouillons, "demande de dépense commencée", "demandes de dépense commencées")}, pas encore ${counters.brouillons > 1 ? "envoyées" : "envoyée"}`, counters.brouillons, "États de besoin", "warn", "etat=a-valider"),
+        item("depenses-a-valider", `${some(counters.aValider, "dépense")} à valider`, counters.aValider, "États de besoin", "warn", "etat=a-valider"),
       ];
     },
   },
@@ -179,7 +174,6 @@ const SOURCES: Source[] = [
 // Une tâche n'est proposée qu'à ceux qui peuvent la faire.
 const EDIT_AREA: Partial<Record<string, AccessArea[]>> = {
   "depenses-a-valider": ["expense-approval", "expense-final-approval"],
-  "depenses-a-executer": ["expense-payment"],
   "paiements-a-affecter": ["payments"],
   "encaissements-a-valider": ["payment-validation"],
   "cours-a-emarger": ["teaching"],

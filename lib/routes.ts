@@ -18,8 +18,6 @@ const VIEW_PATHS: Record<Exclude<ViewName, "Fiche dossier">, string> = {
   Paiements: "/paiements",
   "Validation des encaissements": "/paiements/validation",
   "États de besoin": "/etats-de-besoin",
-  "Validation des dépenses": "/depenses/validation",
-  "Exécution des dépenses": "/depenses/execution",
   Budget: "/budget",
   "Paramètres finances": "/finances/parametres",
   "Frais de scolarité": "/finances/scolarite",
@@ -65,6 +63,8 @@ const PATH_VIEWS = new Map([
   ...Object.entries(VIEW_PATHS).map(([view, path]) => [path, view as ViewName] as const),
   // Anciennes adresses, gardées pour les liens déjà partagés.
   ["/depenses", "États de besoin"] as const,
+  ["/depenses/execution", "États de besoin"] as const,
+  ["/depenses/validation", "États de besoin"] as const,
   ["/inscriptions", "Étudiants"] as const,
 ]);
 
@@ -119,7 +119,7 @@ export function parsePath(pathname: string | null): AppRoute {
   // Fiche unique d'une personne : identité, dossiers, paiements et scolarité.
   const person = path.match(/^\/personnes\/([^/]+)$/);
   if (person) return { view: "Personnes", dossier: null, auditUserId: null, personId: decodeURIComponent(person[1]) };
-  // Ajouter un étudiant, puis la fiche de chacun : tout ce qui le concerne, au même endroit.
+  // Inscrire un étudiant, puis la fiche de chacun : tout ce qui le concerne, au même endroit.
   if (path === NEW_STUDENT_PATH) return { view: "Étudiants", dossier: null, auditUserId: null, newStudent: true };
   const student = path.match(/^\/academique\/etudiants\/([^/]+)$/);
   if (student) return { view: "Étudiants", dossier: null, auditUserId: null, studentId: decodeURIComponent(student[1]) };

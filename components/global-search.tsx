@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Search, X } from "lucide-react";
 import { apiFetch } from "@/lib/api";
 import { matchLevel, softFilter } from "@/lib/search-match";
-import { canAccessView, canOpenPersonFile, hasAccess } from "@/lib/access";
+import { canOpenPersonFile, hasAccess } from "@/lib/access";
 import { expenseMark } from "@/lib/expenses";
 import { closedHow, searchHow } from "@/lib/how-to";
 import { useBackCloses } from "@/lib/phone-back";
@@ -72,7 +72,6 @@ async function search(query: string, user: User | null): Promise<{ results: Resu
   const can = (area: Parameters<typeof hasAccess>[1]) => hasAccess(user, area);
   const seesPeople = canOpenPersonFile(user);
   const seesExpenses = EXPENSE_AREAS.some(can);
-  const expenseView = (["États de besoin", "Validation des dépenses", "Exécution des dépenses"] as const).find((view) => canAccessView(user, view));
   const [people, students, prospects, future, receipts, expenses, employees, suppliers] = await Promise.all([
     seesPeople ? apiFetch<{ data: Person[] }>(`/personnes?page=1&limit=${PER_GROUP}&q=${q}`, options).catch(echec) : null,
     !seesPeople && (can("academics") || can("deliberations")) ? apiFetch<StudentHit[]>(`/deliberations/etudiants?q=${q}`, options).catch(echec) : null,
@@ -116,7 +115,7 @@ async function search(query: string, user: User | null): Promise<{ results: Resu
       title: `${item.numero} · ${item.objet}`,
       detail: [item.fournisseur?.nom, formatMoney(item.montant), item.initiateurNom].filter(Boolean).join(" · "),
       badge: expenseMark(item).text,
-      path: `${pathForView(expenseView ?? "États de besoin")}?depense=${encodeURIComponent(item.id)}`,
+      path: `${pathForView("États de besoin")}?depense=${encodeURIComponent(item.id)}`,
     })),
     ...take(softFilter(suppliers ?? [], query, (item) => [item.nom, item.telephone], true)).map((item) => ({
       key: `fournisseur:${item.id}`,

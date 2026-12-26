@@ -41,7 +41,7 @@ async function cancelPayment(payment: PaymentTransaction) {
   }
 }
 
-/** Une ligne d'argent reçu ou rendu : la date, pour quoi, combien, et le reçu. */
+/** Une ligne d'argent reçu ou rendu : la date, pour quoi, combien, et ce qu'on peut en faire. */
 export function PaymentLine({ row, showPerson, hideDate, onReceipt, onOpen }: { row: PaymentRow; showPerson?: boolean; hideDate?: boolean; onReceipt: () => void; onOpen?: () => void }) {
   const { payment, moved, cancels, cancelledOn } = row;
   const reversal = payment.typePaiement === "ANNULATION";
@@ -60,7 +60,7 @@ export function PaymentLine({ row, showPerson, hideDate, onReceipt, onOpen }: { 
       {payment._offline && <em className="mark wait">Pas encore envoyé</em>}
       {payment.statutRemise === "NON_RECU" && <em className="mark bad">Argent non remis</em>}
       <b>{formatMoney(amount)}</b>
-      {!reversal && !move && !payment.annule && <button type="button" className="secondary-button" onClick={onReceipt}>Reçu</button>}
+      {!reversal && !move && !payment.annule && <button type="button" className="secondary-button" onClick={onReceipt}>Actions</button>}
     </li>
   );
 }

@@ -245,7 +245,7 @@ export type ApplicationFinance = {
   totalAttendu: string;
   totalPaye: string;
 };
-export type ViewName = "Fiches d'accès" | "Annonces" | "Frais de scolarité" | "Vue d'ensemble" | "Demandes de bourse" | "Étudiants" | "Inscriptions" | "Fiche dossier" | "Résumé de la journée" | "Certificats" | "Paiements" | "États de besoin" | "Validation des dépenses" | "Exécution des dépenses" | "Budget" | "Paramètres finances" | "Prospects" | "Futurs étudiants" | "Personnes" | "Recrutement" | "Référentiels" | "Synchronisation" | "Rapports" | "Corbeille" | "Suggestions" | "Impressions" | "Tableau de bord académique" | "Structure académique" | "Classes et étudiants" | "Enseignement" | "Évaluations et notes" | "Délibérations" | "Statistiques académiques" | "Personnel" | "Paie" | "Comptabilité" | "Sauvegardes" | "Audit" | "Profil" | "Paramètres" | "À propos du SGI" | "Manuel d'utilisation" | "Contrôle des cartes" | "Validation des encaissements" | "Site vitrine" | "Formations des étudiants" | "Évaluation du personnel" | "Mon évaluation" | "Assistant" | "Journal des entrées et dépenses";
+export type ViewName = "Fiches d'accès" | "Annonces" | "Frais de scolarité" | "Vue d'ensemble" | "Demandes de bourse" | "Étudiants" | "Inscriptions" | "Fiche dossier" | "Résumé de la journée" | "Certificats" | "Paiements" | "États de besoin" | "Budget" | "Paramètres finances" | "Prospects" | "Futurs étudiants" | "Personnes" | "Recrutement" | "Référentiels" | "Synchronisation" | "Rapports" | "Corbeille" | "Suggestions" | "Impressions" | "Tableau de bord académique" | "Structure académique" | "Classes et étudiants" | "Enseignement" | "Évaluations et notes" | "Délibérations" | "Statistiques académiques" | "Personnel" | "Paie" | "Comptabilité" | "Sauvegardes" | "Audit" | "Profil" | "Paramètres" | "À propos du SGI" | "Manuel d'utilisation" | "Contrôle des cartes" | "Validation des encaissements" | "Site vitrine" | "Formations des étudiants" | "Évaluation du personnel" | "Mon évaluation" | "Assistant" | "Journal des entrées et dépenses";
 
 export const statusLabels: Record<string, string> = {
   EN_ATTENTE: "En attente",
@@ -311,16 +311,12 @@ export type ExpenseActions = {
   /** Valider sort aussi l'argent : la fenêtre demande quand et comment c'est payé. */
   validerPaie: boolean;
   blocageValidation: string | null;
-  receptionner: boolean;
-  facturer: boolean;
-  payer: boolean;
-  blocagePaiement: string | null;
   annuler: boolean;
 };
-export type ExpenseCategory = { id: string; nom: string; livraisonRequise: boolean; actif: boolean; compteNumero?: string | null; /** Compte réellement utilisé en comptabilité (choisi, ou déduit du nom). */ compteApplique?: string; compteAppliqueLibelle?: string | null };
+export type ExpenseCategory = { id: string; nom: string; actif: boolean; compteNumero?: string | null; /** Compte réellement utilisé en comptabilité (choisi, ou déduit du nom). */ compteApplique?: string; compteAppliqueLibelle?: string | null };
 export type Supplier = { id: string; nom: string; telephone?: string | null; email?: string | null; adresse?: string | null; identifiantFiscal?: string | null; actif: boolean };
-export type FiscalYear = { id: string; libelle: string; dateDebut: string; dateFin: string; cloture: boolean; /** Dépenses qui attendent encore un accord ou un paiement. */ depensesEnCours?: number };
-export type FinanceRules = { seuilDoubleValidation: string; budgetBloquant: boolean; /** Les noms de ceux qui tiennent les finances (ils valident et ils paient), de ceux qui donnent un accord et de ceux qui paient. */ qui: { finances: string[]; accord: string[]; deuxiemeAccord: string[]; paiement: string[] } };
+export type FiscalYear = { id: string; libelle: string; dateDebut: string; dateFin: string; cloture: boolean; /** Dépenses qui attendent encore d'être validées. */ depensesEnCours?: number };
+export type FinanceRules = { seuilDoubleValidation: string; budgetBloquant: boolean; /** Les noms de ceux qui tiennent les finances, de ceux qui valident et de ceux qui donnent le deuxième accord. */ qui: { finances: string[]; accord: string[]; deuxiemeAccord: string[] } };
 export type ExpenseSummary = {
   id: string;
   numero: string;
@@ -371,8 +367,7 @@ export type ExpenseDetail = Omit<ExpenseSummary, "decaissements"> & {
   budget: { budget: string; disponibleAvant: string } | null;
   /** Ce qui empêche encore d'envoyer la demande (pour son auteur seulement). */
   manques: Array<{ quoi: "FOURNISSEUR" | "CATEGORIE" | "DEVIS" | "LETTRE" | "ANNEE" | "BUDGET"; texte: string }>;
-  /** L'étape suivante, et les personnes qui peuvent la faire. */
-  etape: "ACCORD" | "LIVRAISON" | "FACTURE" | "PAIEMENT" | null;
+  /** Les personnes qui peuvent la valider. */
   attend: string[];
 };
 export type BudgetReport = {

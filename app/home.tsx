@@ -41,7 +41,7 @@ import { usePageTimeTracker } from "@/lib/page-tracker";
 import { useClickTracker } from "@/lib/click-tracker";
 import { AboutSgiPage } from "@/components/about-sgi-page";
 import { BudgetPage } from "@/components/budget-page";
-import { ExpenseApprovalPage, ExpenseExecutionPage, ExpensesPage } from "@/components/expenses-pages";
+import { ExpensesPage } from "@/components/expenses-pages";
 import { FinanceSettingsPage } from "@/components/finance-settings-page";
 import { RequirementsPage } from "@/components/requirements-page";
 import { DayPage, ReportsPage } from "@/components/reports-page";
@@ -353,10 +353,6 @@ export default function Home() {
         />
       ) : activeView === "États de besoin" ? (
         <ExpensesPage user={user} refreshSignal={refreshKey} onChanged={refreshWork} />
-      ) : activeView === "Validation des dépenses" ? (
-        <ExpenseApprovalPage user={user} refreshSignal={refreshKey} onChanged={refreshWork} />
-      ) : activeView === "Exécution des dépenses" ? (
-        <ExpenseExecutionPage user={user} refreshSignal={refreshKey} onChanged={refreshWork} />
       ) : activeView === "Budget" ? (
         <BudgetPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Fiches d'accès" ? (

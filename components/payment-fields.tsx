@@ -27,7 +27,7 @@ export function PaymentFields({ value, onChange, dateLabel = "Payée le", modeLa
   const set = (change: Partial<Passage>) => onChange({ ...value, ...change });
   return (
     <>
-      <div className="form-grid">
+      <div className={note ? "form-grid noted" : "form-grid"}>
         {children}
         <label>{dateLabel}<input required type="date" max={today()} value={value.date} onChange={(event) => set({ date: event.target.value })} />{note && <small>{note}</small>}</label>
       </div>

@@ -1,26 +1,25 @@
 "use client";
 
-import { FormEvent, ReactNode, useState } from "react";
+import { FormEvent, useState } from "react";
 import { FileText } from "lucide-react";
 import { BudgetFixModal } from "@/components/budget-windows";
 import { ExpenseEntry } from "@/components/expense-entry";
 import { ExpenseRequest } from "@/components/expense-request";
 import { askReason, toast } from "@/components/feedback";
 import { FileField } from "@/components/file-field";
-import { MoneyInput } from "@/components/money-input";
 import { PaymentFields, inCash, paymentBody } from "@/components/payment-fields";
 import { Marks } from "@/components/student-rows";
-import { Facts, LoadingBlock, Modal, PillChoice, dateTime, send, today, useAction, useLoad } from "@/components/ui-kit";
+import { Facts, LoadingBlock, Modal, dateTime, send, useAction, useLoad } from "@/components/ui-kit";
 import { hasAccess } from "@/lib/access";
 import { apiFetch } from "@/lib/api";
 import { printPurchaseOrder } from "@/lib/expense-docs";
-import { ACCEPTED, ACTION_LABELS, AWAITING_APPROVAL, Delivery, expenseMark, expenseSteps, keepsFinances, lineTotal, nextAction, waitingText } from "@/lib/expenses";
+import { AWAITING_APPROVAL, expenseMark, expenseSteps, keepsFinances, lineTotal, waitingText } from "@/lib/expenses";
 import { localDay } from "@/lib/periods";
 import { ExpenseDetail, PAID_BY, User, formatDate, formatMoney, paymentModeLabel } from "@/lib/types";
 
 // Une dépense, dans une seule fenêtre du début à la fin : où elle en est, ce
-// qu'il y a à faire maintenant et le bouton pour le faire. La personne qui
-// tient les finances la valide et dit comment elle est payée d'un seul geste.
+// qu'il y a à faire et le bouton pour le faire. « Valider » demande aussitôt
+// quel jour et comment elle est payée : valider, c'est payer.
 
 const PAPERS: Record<string, string> = {
   LETTRE_DEMANDE: "Lettre de demande",
@@ -30,7 +29,6 @@ const PAPERS: Record<string, string> = {
   PREUVE_PAIEMENT: "Preuve de paiement",
   AUTRE: "Autre papier",
 };
-const IN_BOOK = "Elle est dans le livre des comptes.";
 
 /** Demander une dépense, ou en ajouter une déjà payée. */
 export const NEW_EXPENSE = "demande";
@@ -39,12 +37,10 @@ export const ADD_EXPENSE = "ajout";
 export const startOf = (user: User | null) => (keepsFinances(user) ? ADD_EXPENSE : hasAccess(user, "expenses", "edit") ? NEW_EXPENSE : null);
 
 /** Ce qu'ouvre chaque écran de dépenses : une nouvelle, ou une dépense existante. */
-export function ExpenseHost({ user, openId, direct, onOpen, onChanged }: {
+export function ExpenseHost({ user, openId, onOpen, onChanged }: {
   user: User | null;
   /** NEW_EXPENSE pour demander, ADD_EXPENSE pour noter une dépense payée, sinon la dépense à ouvrir. */
   openId: string | null;
-  /** Ouvre aussitôt sur ce qu'il y a à faire. */
-  direct?: boolean;
   onOpen: (id: string | null) => void;
   /** La dépense telle qu'elle est maintenant : la liste derrière se met à jour aussitôt. */
   onChanged: (expense?: ExpenseDetail, added?: boolean) => void;
@@ -52,14 +48,12 @@ export function ExpenseHost({ user, openId, direct, onOpen, onChanged }: {
   if (!openId) return null;
   if (openId === NEW_EXPENSE) return <ExpenseRequest user={user} onClose={() => onOpen(null)} onSaved={(expense) => onChanged(expense)} />;
   if (openId === ADD_EXPENSE) return <ExpenseEntry user={user} onClose={() => onOpen(null)} onRequest={hasAccess(user, "expenses", "edit") ? () => onOpen(NEW_EXPENSE) : undefined} onSaved={(expense) => onChanged(expense, true)} />;
-  return <ExpenseWindow key={openId} user={user} id={openId} direct={direct} onClose={() => onOpen(null)} onChanged={(expense) => onChanged(expense)} />;
+  return <ExpenseWindow key={openId} user={user} id={openId} onClose={() => onOpen(null)} onChanged={(expense) => onChanged(expense)} />;
 }
 
-function ExpenseWindow({ user, id, direct, onClose, onChanged }: { user: User | null; id: string; direct?: boolean; onClose: () => void; onChanged: (expense?: ExpenseDetail) => void }) {
+function ExpenseWindow({ user, id, onClose, onChanged }: { user: User | null; id: string; onClose: () => void; onChanged: (expense?: ExpenseDetail) => void }) {
   const loaded = useLoad<ExpenseDetail>(`/depenses/${id}`);
-  // Sans choix de la personne, la fenêtre s'ouvre sur la prochaine chose à faire.
-  const [doing, setDoing] = useState<Delivery | "rien" | null>(direct ? null : "rien");
-  const [budgetOpen, setBudgetOpen] = useState(false);
+  const [over, setOver] = useState<"paiement" | "budget" | null>(null);
   const action = useAction();
   const expense = loaded.data;
   if (!expense)
@@ -69,29 +63,26 @@ function ExpenseWindow({ user, id, direct, onClose, onChanged }: { user: User | 
 
   const { actions } = expense;
   const own = expense.initiateurId === user?.id;
-  const step = doing === "rien" ? null : doing ?? nextAction(actions);
   const update = (next: ExpenseDetail) => { loaded.setData(next); onChanged(next); };
   const post = (path: string, body: unknown, done: (next: ExpenseDetail) => void) => void action.run(async () => {
-    const next = await send<ExpenseDetail>(`/depenses/${id}/${path}`, "POST", body, true);
-    update(next);
-    done(next);
-  });
-  const accept = () => post("valider", {}, (next) => {
-    // Le dernier accord vient de la personne qui paie : elle continue ici.
-    if (next.actions.payer) {
-      toast("Dépense acceptée. Il reste à la payer.");
-      return setDoing("paiement");
+    try {
+      const next = await send<ExpenseDetail>(`/depenses/${id}/${path}`, "POST", body, true);
+      update(next);
+      done(next);
+    } catch (failure) {
+      // Quelqu'un d'autre vient peut-être de la traiter : la fenêtre montre où elle en est.
+      loaded.reload();
+      throw failure;
     }
-    toast(next.statut === "VALIDATION_FINALE" ? `Votre accord est noté. ${waitingText(next) ?? ""}` : "Dépense acceptée.");
-    onClose();
   });
-  const payLater = () => post("valider", {}, () => { toast("Demande acceptée. Elle reste dans « À valider » jusqu'au paiement."); onClose(); });
+  // Le premier de deux accords ne paie rien : la deuxième personne validera et paiera.
+  const agree = () => post("valider", {}, (next) => { toast(`Votre accord est noté. ${waitingText(next) ?? ""}`); onClose(); });
   const refuse = async () => {
     const motif = await askReason({ title: "Refuser cette demande ?", message: `${expense.initiateurNom} verra votre réponse et pourra corriger la demande.`, confirmLabel: "Refuser", danger: true, reason: { label: "Pourquoi ?", minLength: 10, placeholder: "Ex. Le prix est trop élevé, demandez un autre devis." } });
     if (motif) post("rejeter", { motif }, () => { toast("Demande refusée."); onClose(); });
   };
   const paid = expense.decaissements.length > 0;
-  const noun = paid || ACCEPTED.includes(expense.statut) ? "dépense" : "demande";
+  const noun = paid ? "dépense" : "demande";
   const cancel = async () => {
     const motif = await askReason({
       title: `Annuler cette ${noun} ?`,
@@ -100,96 +91,104 @@ function ExpenseWindow({ user, id, direct, onClose, onChanged }: { user: User | 
       danger: true,
       reason: { label: "Pourquoi ?", minLength: 10, placeholder: paid ? "Ex. Elle a été notée deux fois." : undefined },
     });
-    if (motif) post("annuler", { motif }, () => { toast(paid ? "Dépense annulée : elle n'est plus dans le livre des comptes." : `${noun === "demande" ? "Demande" : "Dépense"} annulée.`); onClose(); });
+    if (motif) post("annuler", { motif }, () => { toast(paid ? "Dépense annulée : elle n'est plus dans le livre des comptes." : "Demande annulée."); onClose(); });
   };
 
-  const due = nextAction(actions);
   const stopped = ["REJETEE", "ANNULEE"].includes(expense.statut);
   const awaiting = AWAITING_APPROVAL.includes(expense.statut);
-  const blocked = awaiting ? actions.blocageValidation : actions.blocagePaiement;
   const remaining = expense.budget ? Number(expense.budget.disponibleAvant) - Number(expense.montant) : null;
   const refusedBy = expense.historique.filter((line) => line.statut === "REJETEE").at(-1)?.utilisateurNom;
   const way = stopped ? [] : expenseSteps(expense);
-  const head = (
-    <>
-      <div className="expense-head">
-        <p className="big-money"><strong>{formatMoney(expense.montantFacture ?? expense.montant)}</strong> {expense.fournisseur ? `à ${expense.fournisseur.nom}` : ""}</p>
-        <Marks marks={[expenseMark(expense)]} />
-      </div>
-      {way.length > 0 && (
-        <ol className="way" aria-label="Où en est la dépense">
-          {way.map((item) => <li key={item.label} className={item.state} aria-current={item.state === "now" ? "step" : undefined}><span>{item.label}</span>{item.detail && <small>{item.detail}</small>}</li>)}
-        </ol>
-      )}
-    </>
-  );
-
-  if (step)
-    return (
-      <Modal title={expense.objet} onClose={onClose} onBack={doing ? () => setDoing("rien") : undefined}>
-        <StepForm key={step} expense={expense} step={step} head={head} onRequest={doing ? undefined : () => setDoing("rien")} onSaved={(next, message) => {
-          update(next);
-          toast(message);
-          // La suite se fait dans la foulée quand c'est possible.
-          const following = nextAction(next.actions);
-          if (following) setDoing(following);
-          else onClose();
-        }} />
-      </Modal>
-    );
-  // Tant qu'il faut décider, « Refuser » suffit : deux façons de dire non se confondraient.
-  const cancelLink = actions.annuler && !actions.valider;
-  const sheet = (
-    <>
-      {head}
-      {expense.statut === "REJETEE" && <p className="notice warn"><span>{refusedBy ? `Refusée par ${refusedBy}` : "Refusée"} : {expense.motifRejet}</span></p>}
-      {expense.statut === "ANNULEE" && <p className="notice"><span>Annulée : {expense.motifAnnulation}</span></p>}
-      {expense.receptionConforme === false && expense.statut === "VALIDEE" && <p className="notice warn"><span>La dernière livraison a été refusée : {expense.receptionCommentaire}</span></p>}
-      {!actions.valider && !due && !stopped && waitingText(expense) && <p className="notice"><span>{blocked ? `${blocked}. ` : ""}{waitingText(expense)}</span></p>}
-      {awaiting && remaining !== null && (remaining < 0 ? (
-        <div className="notice warn">
-          <span>{Number(expense.budget?.budget) > 0 ? `Cette dépense dépasse de ${formatMoney(-remaining)} l'argent prévu pour « ${expense.categorie.nom} ».` : `Rien n'est prévu au budget pour « ${expense.categorie.nom} ».`}</span>
-          {hasAccess(user, "finance-settings", "edit") && <button type="button" className="link-button" onClick={() => setBudgetOpen(true)}>Changer le budget</button>}
-        </div>
-      ) : actions.valider && <p className="quiet-note">Après cette dépense, il restera {formatMoney(remaining)} pour « {expense.categorie.nom} ».</p>)}
-      {actions.valider && !actions.validerPaie && expense.statut === "SOUMISE" && expense.niveauxRequis === 2 && <p className="quiet-note">Vu le montant, une deuxième personne devra aussi donner son accord.</p>}
-      <ExpenseContent expense={expense} dated={!way.length} />
-      {(expense.numeroBonCommande || cancelLink) && expense.statut !== "ANNULEE" && (
-        <div className="sheet-links">
-          {expense.numeroBonCommande && <button type="button" className="link-button" onClick={() => void printPurchaseOrder(expense)}>Imprimer le bon de commande</button>}
-          {cancelLink && <button type="button" className="link-button danger" disabled={action.busy} onClick={() => void cancel()}>Annuler la {noun}</button>}
-        </div>
-      )}
-    </>
-  );
+  // Sa propre demande s'annule ; celle d'un autre se refuse. Deux façons de dire non se confondraient.
+  const refuses = actions.valider && !own && !paid;
   return (
     <>
       <Modal title={expense.objet} onClose={onClose}>
-        {actions.validerPaie ? (
-          <ValidateForm expense={expense} own={own} busy={action.busy} error={action.error} onRefuse={() => void (own ? cancel() : refuse())} onLater={own ? undefined : payLater} onSaved={(next) => { update(next); toast(`Dépense validée. ${IN_BOOK}`); onClose(); }}>{sheet}</ValidateForm>
-        ) : (
-          <div className="entity-form expense-sheet">
-            {sheet}
-            {action.error && <p className="form-error" role="alert">{action.error}</p>}
-            <div className="form-actions">
-              {actions.valider ? (
-                <>
-                  <button type="button" className="secondary-button" disabled={action.busy} onClick={() => void refuse()}>Refuser</button>
-                  <button type="button" className="primary-button compact" disabled={action.busy} onClick={accept}>Accepter</button>
-                </>
-              ) : (
-                <>
-                  <button type="button" className={due || actions.reprendre ? "secondary-button" : "primary-button compact"} onClick={onClose}>Fermer</button>
-                  {due && <button type="button" className="primary-button compact" onClick={() => setDoing(due)}>{ACTION_LABELS[due]}</button>}
-                  {actions.reprendre && <button type="button" className="primary-button compact" disabled={action.busy} onClick={() => post("reprendre", undefined, () => undefined)}>Corriger la demande</button>}
-                </>
-              )}
-            </div>
+        <div className="entity-form expense-sheet">
+          <div className="expense-head">
+            <p className="big-money"><strong>{formatMoney(expense.montantFacture ?? expense.montant)}</strong> {expense.fournisseur ? `à ${expense.fournisseur.nom}` : ""}</p>
+            <Marks marks={[expenseMark(expense)]} />
           </div>
-        )}
+          {way.length > 0 && (
+            <ol className="way" aria-label="Où en est la dépense">
+              {way.map((item) => <li key={item.label} className={item.state} aria-current={item.state === "now" ? "step" : undefined}><span>{item.label}</span>{item.detail && <small>{item.detail}</small>}</li>)}
+            </ol>
+          )}
+          {expense.statut === "REJETEE" && <p className="notice warn"><span>{refusedBy ? `Refusée par ${refusedBy}` : "Refusée"} : {expense.motifRejet}</span></p>}
+          {expense.statut === "ANNULEE" && <p className="notice"><span>Annulée : {expense.motifAnnulation}</span></p>}
+          {awaiting && !actions.valider && <p className="notice"><span>{actions.blocageValidation ? `${actions.blocageValidation}. ` : ""}{waitingText(expense)}</span></p>}
+          {awaiting && remaining !== null && (remaining < 0 ? (
+            <div className="notice warn">
+              <span>{Number(expense.budget?.budget) > 0 ? `Cette dépense dépasse de ${formatMoney(-remaining)} l'argent prévu pour « ${expense.categorie.nom} ».` : `Rien n'est prévu au budget pour « ${expense.categorie.nom} ».`}</span>
+              {hasAccess(user, "finance-settings", "edit") && <button type="button" className="link-button" onClick={() => setOver("budget")}>Changer le budget</button>}
+            </div>
+          ) : actions.valider && <p className="quiet-note">Après cette dépense, il restera {formatMoney(remaining)} pour « {expense.categorie.nom} ».</p>)}
+          {actions.valider && !actions.validerPaie && <p className="quiet-note">Une deuxième personne devra aussi donner son accord : c&apos;est elle qui dira comment la dépense est payée.</p>}
+          <ExpenseContent expense={expense} dated={!way.length} />
+          {((expense.numeroBonCommande && expense.statut !== "ANNULEE") || (actions.annuler && !actions.valider)) && (
+            <div className="sheet-links">
+              {expense.numeroBonCommande && expense.statut !== "ANNULEE" && <button type="button" className="link-button" onClick={() => void printPurchaseOrder(expense)}>Imprimer le bon de commande</button>}
+              {actions.annuler && !actions.valider && <button type="button" className="link-button danger" disabled={action.busy} onClick={() => void cancel()}>Annuler la {noun}</button>}
+            </div>
+          )}
+          {action.error && <p className="form-error" role="alert">{action.error}</p>}
+          <div className="form-actions">
+            {actions.valider ? (
+              <>
+                {(refuses || actions.annuler) && <button type="button" className="secondary-button" disabled={action.busy} onClick={() => void (refuses ? refuse() : cancel())}>{refuses ? "Refuser" : `Annuler la ${noun}`}</button>}
+                <button type="button" className="primary-button compact" disabled={action.busy} onClick={actions.validerPaie ? () => setOver("paiement") : agree}>{actions.validerPaie ? "Valider" : "Donner mon accord"}</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className={actions.reprendre ? "secondary-button" : "primary-button compact"} onClick={onClose}>Fermer</button>
+                {actions.reprendre && <button type="button" className="primary-button compact" disabled={action.busy} onClick={() => post("reprendre", undefined, () => undefined)}>Corriger la demande</button>}
+              </>
+            )}
+          </div>
+        </div>
       </Modal>
-      {budgetOpen && expense.exercice && <BudgetFixModal yearId={expense.exercice.id} categoryId={expense.categorieId} missing={Math.max(0, -(remaining ?? 0))} onClose={() => setBudgetOpen(false)} onSaved={loaded.reload} />}
+      {over === "paiement" && <PaymentWindow expense={expense} own={own} onClose={() => setOver(null)} onFailed={loaded.reload} onSaved={(next) => { onChanged(next); toast("Dépense validée : elle est écrite dans le livre des comptes."); onClose(); }} />}
+      {over === "budget" && expense.exercice && <BudgetFixModal yearId={expense.exercice.id} categoryId={expense.categorieId} missing={Math.max(0, -(remaining ?? 0))} onClose={() => setOver(null)} onSaved={loaded.reload} />}
     </>
+  );
+}
+
+/** Valider, c'est payer : quel jour et comment l'argent est sorti. S'ouvre par-dessus la dépense, à chaque fois. */
+function PaymentWindow({ expense, own, onClose, onFailed, onSaved }: {
+  expense: ExpenseDetail;
+  /** Sa propre demande : l'argent est sorti le jour où elle l'a notée. */
+  own: boolean;
+  onClose: () => void;
+  onFailed: () => void;
+  onSaved: (expense: ExpenseDetail) => void;
+}) {
+  const [payment, setPayment] = useState(() => inCash(own && expense.dateSoumission ? localDay(expense.dateSoumission) : undefined));
+  const [file, setFile] = useState<File | null>(null);
+  const action = useAction();
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void action.run(async () => {
+      try {
+        onSaved(await apiFetch<ExpenseDetail>(`/depenses/${expense.id}/valider`, { method: "POST", body: paymentBody({}, payment, file), silent: true }));
+      } catch (failure) {
+        onFailed();
+        throw failure;
+      }
+    });
+  };
+  return (
+    <Modal title="Valider et payer" onClose={onClose}>
+      <form className="entity-form" onSubmit={submit}>
+        <p className="big-money"><strong>{formatMoney(expense.resteAPayer)}</strong> pour « {expense.objet} »</p>
+        <PaymentFields value={payment} onChange={setPayment} note={own ? "Le jour où vous l'avez notée. Changez-le si l'argent est sorti un autre jour." : "Elle sera écrite à ce jour dans le livre des comptes."} />
+        <FileField label="Reçu ou facture (si vous l'avez)" file={file} onChange={setFile} />
+        {action.error && <p className="form-error" role="alert">{action.error}</p>}
+        <div className="form-actions">
+          <button type="button" className="secondary-button" disabled={action.busy} onClick={onClose}>Retour</button>
+          <button className="primary-button compact" disabled={action.busy}>{action.busy ? "Enregistrement…" : `Valider ${formatMoney(expense.resteAPayer)} ${PAID_BY[payment.mode]}`}</button>
+        </div>
+      </form>
+    </Modal>
   );
 }
 
@@ -224,115 +223,5 @@ function ExpenseContent({ expense, dated }: { expense: ExpenseDetail; /** Le che
         <ul className="note-list">{expense.historique.map((line) => <li key={line.id}><strong>{line.action}</strong>{line.commentaire && <p>{line.commentaire}</p>}<small>{line.utilisateurNom}, {dateTime(line.date)}</small></li>)}</ul>
       </details>
     </>
-  );
-}
-
-/** Valider, c'est dire que l'argent est sorti : quel jour et comment. La demande se lit à côté, ou au-dessus sur un petit écran. */
-function ValidateForm({ expense, own, busy, error, onRefuse, onLater, onSaved, children }: {
-  expense: ExpenseDetail;
-  /** Sa propre demande : elle l'annule au lieu de la refuser, et l'argent est sorti le jour où elle l'a notée. */
-  own: boolean;
-  busy: boolean;
-  error: string;
-  onRefuse: () => void;
-  onLater?: () => void;
-  onSaved: (expense: ExpenseDetail) => void;
-  children: ReactNode;
-}) {
-  const [payment, setPayment] = useState(() => inCash(own && expense.dateSoumission ? localDay(expense.dateSoumission) : undefined));
-  const [file, setFile] = useState<File | null>(null);
-  const action = useAction();
-  const waiting = busy || action.busy;
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void action.run(async () => onSaved(await apiFetch<ExpenseDetail>(`/depenses/${expense.id}/valider`, { method: "POST", body: paymentBody({}, payment, file), silent: true })));
-  };
-  return (
-    <form className="entity-form expense-sheet decide" onSubmit={submit}>
-      <div className="entity-form">{children}</div>
-      <div className="entity-form boxed">
-        <PaymentFields value={payment} onChange={setPayment} note={own ? "Le jour où vous l'avez notée. Changez-le si l'argent est sorti un autre jour." : "Elle sera écrite à ce jour dans le livre des comptes."} />
-        <details className="sheet-more"><summary>Ajouter le reçu</summary><FileField label="Reçu ou facture" file={file} onChange={setFile} /></details>
-        {onLater && <p className="quiet-note">Pas encore payée ? <button type="button" className="link-button" disabled={waiting} onClick={onLater}>Accepter sans payer</button></p>}
-      </div>
-      {(action.error || error) && <p className="form-error" role="alert">{action.error || error}</p>}
-      <div className="form-actions">
-        {/* Sur un petit écran, le jour et la façon de payer sont plus bas : on ne valide pas sans les avoir vus. */}
-        <button type="button" className="link-button decide-day" onClick={(event) => event.currentTarget.form?.querySelector('input[type="date"]')?.scrollIntoView({ block: "center" })}>Payée le {formatDate(payment.date)}, {PAID_BY[payment.mode]}</button>
-        <button type="button" className="secondary-button" disabled={waiting} onClick={onRefuse}>{own ? "Annuler la demande" : "Refuser"}</button>
-        <button className="primary-button compact" disabled={waiting}>{action.busy ? "Enregistrement…" : <span>Valider {formatMoney(expense.montant)}<span className="decide-mode"> {PAID_BY[payment.mode]}</span></span>}</button>
-      </div>
-    </form>
-  );
-}
-
-const DONE: Record<Delivery, string> = { livraison: "Livraison notée.", facture: "Facture ajoutée.", paiement: "Paiement noté." };
-
-/** Noter la livraison, ajouter la facture, payer : une seule de ces choses à la fois. */
-function StepForm({ expense, step, head, onRequest, onSaved }: { expense: ExpenseDetail; step: Delivery; head: ReactNode; onRequest?: () => void; onSaved: (expense: ExpenseDetail, message: string) => void }) {
-  const paying = step === "paiement";
-  const [form, setForm] = useState({ numero: "", date: today(), montant: String(Number(paying ? expense.resteAPayer : expense.montant)), conforme: "oui", commentaire: "" });
-  const [payment, setPayment] = useState(inCash);
-  const [file, setFile] = useState<File | null>(null);
-  const action = useAction();
-  const field = (name: keyof typeof form) => ({ value: form[name], onChange: (event: { target: { value: string } }) => setForm({ ...form, [name]: event.target.value }) });
-  const refused = step === "livraison" && form.conforme === "non";
-  const body = () => {
-    if (paying) return paymentBody({ montant: form.montant }, payment, file);
-    const fields: Record<string, string> = step === "livraison"
-      ? { numeroBonLivraison: form.numero, dateReception: form.date, conforme: String(!refused), commentaire: form.commentaire }
-      : { numeroFacture: form.numero, dateFacture: form.date, montantFacture: form.montant };
-    const data = new FormData();
-    for (const [key, value] of Object.entries(fields)) data.append(key, value);
-    if (file) data.append("fichier", file);
-    return data;
-  };
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void action.run(async () => {
-      const next = await apiFetch<ExpenseDetail>(`/depenses/${expense.id}/${{ livraison: "reception", facture: "facture", paiement: "decaissements" }[step]}`, { method: "POST", body: body(), silent: true });
-      onSaved(next, refused ? "Livraison refusée, c'est noté." : paying && next.statut === "PAYEE" ? `Dépense payée. ${IN_BOOK}` : DONE[step]);
-    });
-  };
-  const label = refused ? "Refuser la livraison" : paying ? (Number(form.montant) > 0 ? `Payer ${formatMoney(form.montant)} ${PAID_BY[payment.mode]}` : "Payer") : ACTION_LABELS[step];
-  return (
-    <form className="entity-form" onSubmit={submit}>
-      {head}
-      {step === "livraison" && (
-        <>
-          <PillChoice label="Tout est arrivé comme prévu ?" value={form.conforme} onChange={(conforme) => setForm({ ...form, conforme })} choices={[{ value: "oui", label: "Oui" }, { value: "non", label: "Non, on refuse la livraison" }]} />
-          {refused && <label>Qu&apos;est-ce qui ne va pas ?<textarea required autoFocus minLength={10} maxLength={500} rows={2} placeholder="Ex. Il manque 5 chaises." {...field("commentaire")} /></label>}
-          <div className="form-grid">
-            <label>Numéro du bon de livraison<input required maxLength={80} {...field("numero")} /></label>
-            <label>Reçue le<input required type="date" max={today()} {...field("date")} /></label>
-          </div>
-          <FileField required label="Bon de livraison" file={file} onChange={setFile} />
-        </>
-      )}
-      {step === "facture" && (
-        <>
-          <div className="form-grid">
-            <label>Numéro de la facture<input required autoFocus maxLength={80} {...field("numero")} /></label>
-            <label>Date de la facture<input required type="date" max={today()} {...field("date")} /></label>
-          </div>
-          <label>Montant de la facture (F)<MoneyInput required min={1} max={Number(expense.montant)} tooMuch={`Pas plus de ${formatMoney(expense.montant)}, le montant accepté.`} value={form.montant} onChange={(montant) => setForm({ ...form, montant })} /></label>
-          <p className="quiet-note">Pas plus de {formatMoney(expense.montant)}, le montant accepté.</p>
-          <FileField required label="Facture" file={file} onChange={setFile} />
-        </>
-      )}
-      {paying && (
-        <>
-          <PaymentFields value={payment} onChange={setPayment}>
-            <label>Montant payé (F)<MoneyInput required min={1} max={Number(expense.resteAPayer)} tooMuch={`Il reste seulement ${formatMoney(expense.resteAPayer)} à payer.`} value={form.montant} onChange={(montant) => setForm({ ...form, montant })} /></label>
-          </PaymentFields>
-          <FileField label="Reçu ou facture (si vous l'avez)" file={file} onChange={setFile} />
-        </>
-      )}
-      {action.error && <p className="form-error" role="alert">{action.error}</p>}
-      <div className="form-actions">
-        {onRequest && <button type="button" className="secondary-button" onClick={onRequest}>Voir la demande</button>}
-        <button className={refused ? "danger-solid-button" : "primary-button compact"} disabled={action.busy}>{action.busy ? "Enregistrement…" : label}</button>
-      </div>
-    </form>
   );
 }

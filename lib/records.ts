@@ -1,6 +1,6 @@
 import { canAccessView, canOpenSheet } from "@/lib/access";
 import { pathForClass, pathForEmployee, pathForGrades, pathForPerson, pathForView } from "@/lib/routes";
-import { User, ViewName } from "@/lib/types";
+import { User } from "@/lib/types";
 
 // D'une ligne (résumé du jour, argent, écriture) à la fiche où tout est écrit.
 
@@ -8,8 +8,6 @@ export type RecordLink =
   | { genre: "personne" | "employe" | "depense" | "paie" | "classe" | "cours"; id: string }
   | { genre: "devoir"; id: string; coursId: string }
   | { genre: "evaluation"; id: string; employeId: string };
-
-const EXPENSE_VIEWS: ViewName[] = ["États de besoin", "Validation des dépenses", "Exécution des dépenses"];
 
 /** L'adresse de la fiche et le nom du bouton ; rien si elle n'est pas ouverte à cet utilisateur. */
 export function recordPlace(user: User | null, link: RecordLink | null | undefined): { path: string; label: string } | null {
@@ -20,10 +18,8 @@ export function recordPlace(user: User | null, link: RecordLink | null | undefin
       return when(canOpenSheet(user), pathForPerson(link.id), "Ouvrir sa fiche");
     case "employe":
       return when(canAccessView(user, "Personnel"), pathForEmployee(link.id), "Ouvrir sa fiche");
-    case "depense": {
-      const view = EXPENSE_VIEWS.find((item) => canAccessView(user, item));
-      return view ? { path: `${pathForView(view)}?depense=${link.id}`, label: "Voir la dépense" } : null;
-    }
+    case "depense":
+      return when(canAccessView(user, "États de besoin"), `${pathForView("États de besoin")}?depense=${link.id}`, "Voir la dépense");
     case "paie":
       return when(canAccessView(user, "Paie"), `${pathForView("Paie")}?vue=periodes&paie=${link.id}`, "Voir la paie du mois");
     case "classe":

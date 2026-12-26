@@ -14,7 +14,7 @@ export const teacherOnly = (user: User | null) => hasAccess(user, "teaching", "e
 export const PROBLEMS: Problem[] = [
   {
     question: "J'ai encaissé un mauvais montant",
-    answer: "Retrouvez le paiement dans « Paiements reçus », ouvrez-le et touchez « Annuler ce paiement ». Encaissez ensuite le bon montant. L'annulation reste écrite dans l'historique : c'est normal.",
+    answer: "Dans « Paiements reçus », touchez « Actions » sur la ligne du paiement, puis « Annuler ce paiement ». Encaissez ensuite le bon montant. L'annulation reste écrite dans l'historique : c'est normal.",
     words: "annuler supprimer effacer corriger paiement encaissement reçu erreur trompé argent",
     path: "/paiements?vue=journal", button: "Voir les paiements reçus", when: sees("payments"),
   },
@@ -59,19 +59,19 @@ export const PROBLEMS: Problem[] = [
   },
   {
     question: "Ma demande de dépense n'avance pas",
-    answer: "Ouvrez-la : il est écrit qui doit donner son accord, ou qui doit payer.",
-    path: "/etats-de-besoin", button: "Voir mes demandes", when: (user) => hasAccess(user, "expenses") && !keepsFinances(user),
+    answer: "Ouvrez-la : il est écrit qui doit la valider.",
+    path: "/etats-de-besoin?etat=a-valider", button: "Voir mes demandes", when: (user) => hasAccess(user, "expenses") && !keepsFinances(user),
   },
   {
     question: "J'ai validé ou ajouté une dépense par erreur",
-    answer: "Dans la liste des dépenses, touchez « Payées », ouvrez-la, puis « Annuler la dépense ». Elle quitte aussitôt le livre des comptes ; elle reste dans la liste, marquée « Annulée », avec votre raison.",
+    answer: "Touchez-la dans la liste des dépenses, puis « Annuler la dépense ». Elle quitte aussitôt le livre des comptes ; elle reste dans la liste, marquée « Annulée », avec votre raison.",
     words: "annuler supprimer effacer corriger dépense payée validée trompé mauvais montant double livre des comptes sortie",
-    path: "/etats-de-besoin", button: "Voir les dépenses", when: keepsFinances,
+    path: "/etats-de-besoin?etat=validees", button: "Voir les dépenses", when: keepsFinances,
   },
   {
     question: "Il n'y a plus assez de budget pour une dépense",
     words: "changer augmenter montant prévu catégorie dépassé",
-    answer: "Dans « Budget », touchez la catégorie et augmentez le montant prévu. La demande peut ensuite être acceptée.",
+    answer: "Dans « Budget », touchez la catégorie et augmentez le montant prévu. La demande peut ensuite être validée.",
     path: "/budget", button: "Ouvrir le budget", when: (user) => hasAccess(user, "finance-settings", "edit"),
   },
   {

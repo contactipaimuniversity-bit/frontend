@@ -84,9 +84,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Dépenses",
     icon: ReceiptText,
     tabs: [
-      { view: "États de besoin", label: "Liste des dépenses", hint: "Ce qui est demandé, payé ou refusé ; en ajouter ou en demander une" },
-      { view: "Validation des dépenses", label: "À valider", hint: "Valider, refuser ou annuler une dépense", waiting: ["depenses-a-valider", "depenses-a-executer"] },
-      { view: "Exécution des dépenses", label: "À payer", hint: "Livraison, facture puis paiement du fournisseur", waiting: ["depenses-a-executer"], when: (user) => !canAccessView(user, "Validation des dépenses") },
+      { view: "États de besoin", label: "Liste des dépenses", hint: "Toutes les dépenses, validées ou pas ; en ajouter, en demander ou en valider une", waiting: ["depenses-a-valider"] },
       { view: "Budget", label: "Budget", hint: "Ce qui est prévu et ce qui reste par catégorie" },
     ],
   },

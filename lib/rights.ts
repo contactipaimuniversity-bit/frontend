@@ -13,6 +13,8 @@ export type Right = {
   areas: readonly AccessArea[];
   /** « voir » : rien à y modifier. « faire » : seule l'action compte. */
   only?: "voir" | "faire";
+  /** Le droit sans lequel « Modifier » ne sert à rien ici : les deux se donnent et se retirent ensemble. */
+  needs?: string;
 };
 export type RightGroup = { label: string; rights: Right[] };
 
@@ -57,9 +59,9 @@ export const RIGHT_GROUPS: RightGroup[] = [
     label: "Dépenses",
     rights: [
       { key: "expenses", label: "Demander une dépense", short: "demandes", areas: ["expenses"] },
-      { key: "expense-approval", label: "Donner son accord", short: "accord", hint: "Pour ce que les autres demandent", areas: ["expense-approval"] },
+      { key: "expense-approval", label: "Valider les dépenses", short: "validation", hint: "Ce que les autres demandent. Valider, c'est payer.", areas: ["expense-approval"] },
       { key: "expense-final-approval", label: "Donner le deuxième accord", short: "deuxième accord", hint: "Pour les grosses dépenses", areas: ["expense-final-approval"] },
-      { key: "expense-payment", label: "Payer les dépenses", short: "paiement", hint: "Avec « Donner son accord » : tient les finances, valide pour tout le monde et pour soi", areas: ["expense-payment"] },
+      { key: "expense-payment", label: "Tenir les finances", short: "finances", hint: "Valide aussi ses propres demandes, ajoute une dépense déjà payée, annule une dépense payée", areas: ["expense-payment"], needs: "expense-approval" },
       { key: "finance-settings", label: "Budget et règles des dépenses", short: "budget", areas: ["finance-settings"] },
     ],
   },
@@ -102,12 +104,14 @@ export function levelOf(right: Right, permissions: readonly string[]): Level {
   return has("edit") ? "modifier" : has("view") ? "voir" : "rien";
 }
 
-/** Change un droit ; les autres restent exactement comme ils étaient. */
+/** Change un droit ; les autres restent exactement comme ils étaient, sauf celui qui va avec. */
 export function withLevel(right: Right, level: Level, permissions: readonly string[]): string[] {
   const own = new Set<string>(right.areas.flatMap((area): AccessPermission[] => [`view:${area}`, `edit:${area}`]));
   const others = permissions.filter((permission) => !own.has(permission));
-  if (level === "rien") return others;
-  return [...others, ...right.areas.flatMap((area): AccessPermission[] => (level === "modifier" ? [`view:${area}`, `edit:${area}`] : [`view:${area}`]))];
+  const next = level === "rien" ? others : [...others, ...right.areas.flatMap((area): AccessPermission[] => (level === "modifier" ? [`view:${area}`, `edit:${area}`] : [`view:${area}`]))];
+  const linked = RIGHTS.find((item) => (level === "modifier" ? item.key === right.needs : item.needs === right.key));
+  const follows = !linked || (levelOf(linked, next) === "modifier") === (level === "modifier");
+  return follows ? next : withLevel(linked, level, next);
 }
 
 /** Les choix possibles d'un droit, avec le mot qui convient. */

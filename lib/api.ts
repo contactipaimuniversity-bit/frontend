@@ -16,7 +16,7 @@ import {
 import { toast, toastKept } from "../components/feedback";
 import { canAccessView, canOpenSheet, hasAccess } from "./access";
 import { checkServer, isOffline, reportServerReachable } from "./connectivity";
-import { expensesPath, seesAllExpenses } from "./expenses";
+import { expensesPath } from "./expenses";
 import { composeSheet } from "./offline-students";
 import { localDay } from "./periods";
 import { refusalText } from "./server-message";
@@ -578,8 +578,8 @@ async function prefetchOfflineData(force: boolean | "complet", token: string) {
     // Référentiels du formulaire de dépense, pour préparer un brouillon sans connexion.
     can("expenses") ? read<unknown>("/finances/categories") : none,
     can("expenses") ? read<unknown>("/finances/fournisseurs") : none,
-    // Les dépenses en cours et le budget : l'écran des dépenses s'ouvre aussi sans connexion.
-    ...(canAccessView(user, "États de besoin") ? [`${expensesPath(!seesAllExpenses(user))}&page=1&limit=100`, "/finances/budget", "/depenses/compteurs"].map((path) => read<unknown>(path)) : []),
+    // Les dépenses et le budget : l'écran des dépenses s'ouvre aussi sans connexion.
+    ...(canAccessView(user, "États de besoin") ? [`${expensesPath(user)}&page=1&limit=100`, "/finances/budget", "/depenses/compteurs"].map((path) => read<unknown>(path)) : []),
   ]);
   await import("jspdf").catch(() => undefined);
   let applicationIds = applications.status === "fulfilled" ? applications.value : [];

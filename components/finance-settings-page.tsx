@@ -46,7 +46,7 @@ function Categories({ canEdit, signal }: SectionProps) {
       <PageActions>{canEdit && <AddButton onClick={() => setOpen("nouvelle")}>Ajouter une catégorie</AddButton>}</PageActions>
       {list.error && <p className="notice warn">{list.error}</p>}
       <ListRows faces={false} onOpen={canEdit ? setOpen : undefined} empty={<p>Aucune catégorie pour l&apos;instant.</p>}
-        items={list.data?.map((item): ListItem<ExpenseCategory> => ({ key: item.id, name: item.nom, detail: item.livraisonRequise ? "Avec une livraison à recevoir" : "Sans livraison", marks: off(item.actif), row: item })) ?? (list.error ? [] : null)} />
+        items={list.data?.map((item): ListItem<ExpenseCategory> => ({ key: item.id, name: item.nom, marks: off(item.actif), row: item })) ?? (list.error ? [] : null)} />
       {open && <CategoryModal category={open === "nouvelle" ? undefined : open} onClose={() => setOpen(null)} onSaved={list.reload} />}
     </>
   );
@@ -90,12 +90,11 @@ function Years({ canEdit, signal }: SectionProps) {
 // ---------- Qui donne son accord ----------
 
 const ALWAYS = [
-  "Valider une dépense veut dire que l'argent est sorti : elle s'écrit aussitôt dans le livre des comptes, au jour choisi.",
-  "Ce que note la personne qui tient les finances est déjà payé et n'attend l'accord de personne.",
-  "Les autres ne peuvent pas accepter ce qu'ils ont demandé eux-mêmes.",
-  "Les deux accords viennent toujours de deux personnes différentes.",
+  "Valider une dépense, c'est la payer : on dit quel jour et comment, et elle s'écrit aussitôt dans le livre des comptes.",
+  "Ce qu'ajoute la personne qui tient les finances est déjà payé et n'attend l'accord de personne.",
+  "Les autres ne peuvent pas valider ce qu'ils ont demandé eux-mêmes.",
+  "Les deux accords viennent toujours de deux personnes différentes : la deuxième valide et paie.",
   "Une demande part avec son devis, sa lettre et la raison de la dépense.",
-  "On ne paie jamais plus que le montant accepté.",
   "Une dépense annulée quitte le livre des comptes, mais reste dans la liste avec la raison.",
 ];
 
@@ -116,17 +115,16 @@ function Rules({ user, canEdit, signal }: SectionProps & { user: User | null }) 
     });
   };
   const people = (names: string[]) => (names.length ? names.join(", ") : <span className="tone-bad">Personne pour l&apos;instant</span>);
-  const { finances, accord, deuxiemeAccord, paiement } = current.qui;
-  // Ceux qui n'ont que la moitié du travail ; le plus souvent, il n'y en a pas.
-  const [approveOnly, payOnly] = [accord, paiement].map((names) => names.filter((name) => !finances.includes(name)));
+  const { finances, accord, deuxiemeAccord } = current.qui;
+  // Le plus souvent, il n'y en a pas.
+  const othersOnly = accord.filter((name) => !finances.includes(name));
   return (
     <form className="entity-form rules-form" onSubmit={save}>
       <section className="sheet-part">
         <h2>Qui fait quoi</h2>
         <dl className="facts one">
-          <div><dt>Tiennent les finances : ils valident et paient, pour eux et pour tout le monde</dt><dd>{people(finances)}</dd></div>
-          {approveOnly.length > 0 && <div><dt>Donnent seulement leur accord</dt><dd>{people(approveOnly)}</dd></div>}
-          {payOnly.length > 0 && <div><dt>Paient seulement</dt><dd>{people(payOnly)}</dd></div>}
+          <div><dt>Tiennent les finances : ils valident les dépenses de tout le monde, et les leurs</dt><dd>{people(finances)}</dd></div>
+          {othersOnly.length > 0 && <div><dt>Valident seulement les dépenses des autres</dt><dd>{people(othersOnly)}</dd></div>}
           <div><dt>Donnent le deuxième accord</dt><dd>{people(deuxiemeAccord)}</dd></div>
         </dl>
         {user?.role === "admin" && <div><button type="button" className="link-button" onClick={() => navigateTo("/parametres/utilisateurs")}>Changer les droits d&apos;une personne</button></div>}

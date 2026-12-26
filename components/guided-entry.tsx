@@ -82,7 +82,7 @@ function GuidedEntry({ kind, known, user, onChanged }: { kind: Kind; known: stri
   const person = entry.personId ? sheet.data?.personne ?? null : null;
   const grant = kind === "inscription" ? sheet.data?.demandes.find(pending) ?? null : null;
   const who = person ? fullName(person) : entry.personId ? "" : `${entry.draft.prenom} ${entry.draft.nom}`.trim();
-  const title = kind === "inscription" ? "Ajouter un étudiant" : "Enregistrer une demande de bourse";
+  const title = kind === "inscription" ? "Inscrire un étudiant" : "Enregistrer une demande de bourse";
   const listPath = pathForView(kind === "inscription" ? "Étudiants" : "Demandes de bourse");
   const steps = STEPS[kind];
   const restart = () => { setDone(null); setResumed(false); setEntry(EMPTY); if (known) navigateTo(window.location.pathname); };
@@ -168,11 +168,11 @@ function WhoStep({ kind, entry, person, set }: { kind: Kind; entry: Entry; perso
     <form className="entity-form entry-card" onSubmit={next}>
       <div className="segmented-options" role="radiogroup" aria-label="Qui est-ce ?">
         <button type="button" role="radio" aria-checked={!known} className="segmented-option" onClick={() => { setKnown(false); if (entry.personId) set({ personId: "" }); }}>Nouvelle personne</button>
-        <button type="button" role="radio" aria-checked={known} className="segmented-option" onClick={() => setKnown(true)}>Déjà connue de l&apos;école</button>
+        <button type="button" role="radio" aria-checked={known} className="segmented-option" onClick={() => setKnown(true)}>{kind === "inscription" ? "Déjà boursier" : "Déjà connue de l'école"}</button>
       </div>
       {known ? (
         person
-          ? <><div className="pick-chosen"><span><strong>{fullName(person)}</strong><small>{[person.matricule, phoneText(person.telephone)].filter(Boolean).join(" · ") || "Déjà connue de l'école"}</small></span><button type="button" className="link-button" onClick={() => set({ personId: "" })}>Changer</button></div><StepActions /></>
+          ? <><div className="pick-chosen"><span><strong>{fullName(person)}</strong><small>{[person.matricule, phoneText(person.telephone)].filter(Boolean).join(" · ") || "Aucun autre renseignement"}</small></span><button type="button" className="link-button" onClick={() => set({ personId: "" })}>Changer</button></div><StepActions /></>
           : <KnownSearch kind={kind} onPick={pick} />
       ) : (
         <>
@@ -512,7 +512,7 @@ function DoneScreen({ kind, done, user, onAgain, onChanged }: { kind: Kind; done
         {application && !application.dateEntretien && hasAccess(user, "scholarships", "edit") && <button type="button" className="next-tile" onClick={() => setOpen("entretien")}><Check size={24} aria-hidden="true" /><strong>Fixer son entretien</strong></button>}
         {(person || (done.offline && done.personId && canOpenSheet(user))) && <button type="button" className="next-tile" onClick={() => navigateTo(pathForStudent(person?.id ?? done.personId!))}><UserRound size={24} aria-hidden="true" /><strong>Ouvrir sa fiche</strong></button>}
       </div>
-      <div className="entry-again"><button type="button" className="secondary-button" onClick={onAgain}><UserPlus size={18} aria-hidden="true" /> {kind === "inscription" ? "Ajouter un autre étudiant" : "Enregistrer une autre demande"}</button></div>
+      <div className="entry-again"><button type="button" className="secondary-button" onClick={onAgain}><UserPlus size={18} aria-hidden="true" /> {kind === "inscription" ? "Inscrire un autre étudiant" : "Enregistrer une autre demande"}</button></div>
       {open === "recu" && done.receipt && <PaymentReceipt payment={person ? { ...done.receipt, personne: person } : done.receipt} onClose={() => setOpen(null)} />}
       {open === "encaisser" && person && <CollectModal user={user} personId={person.id} onClose={() => setOpen(null)} onSaved={changed} />}
       {open === "code" && person && <AccessCodeModal person={person} onClose={() => setOpen(null)} onChanged={changed} />}

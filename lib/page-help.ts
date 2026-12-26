@@ -1,4 +1,4 @@
-import { keepsFinances } from "@/lib/expenses";
+import { decidesExpenses, keepsFinances } from "@/lib/expenses";
 import { HelpedView } from "@/lib/routes";
 import { User } from "@/lib/types";
 
@@ -12,7 +12,7 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
   },
   Étudiants: {
     summary: "Tous les étudiants de l'année, avec leur classe et ce qu'ils doivent.",
-    steps: ["Tapez un nom, un matricule ou un téléphone, ou choisissez une classe.", "Touchez l'étudiant pour ouvrir sa fiche : on y fait tout pour lui (encaisser, pièces, classe, carte, code).", "Pour plusieurs étudiants à la fois, cochez-les : les boutons apparaissent en bas.", "« Ajouter un étudiant » vous guide étape par étape."],
+    steps: ["Tapez un nom, un matricule ou un téléphone, ou choisissez une classe.", "Touchez l'étudiant pour ouvrir sa fiche : on y fait tout pour lui (encaisser, pièces, classe, carte, code).", "Pour plusieurs étudiants à la fois, cochez-les : les boutons apparaissent en bas.", "« Inscrire un étudiant » vous guide étape par étape."],
   },
   Inscriptions: {
     summary: "Tous les étudiants de l'année, avec leur classe et ce qu'ils doivent.",
@@ -60,7 +60,7 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
   },
   Paiements: {
     summary: "L'argent des étudiants : ce qui est payé, ce qui reste à payer.",
-    steps: ["« Encaisser un paiement » : choisissez l'étudiant, le montant est déjà calculé, le reçu sort tout de suite.", "« Qui doit payer » montre les étudiants en retard, avec leur téléphone.", "Une erreur ? Ouvrez le paiement dans « Paiements reçus » puis « Annuler ce paiement »."],
+    steps: ["« Encaisser un paiement » : choisissez l'étudiant, le montant est déjà calculé, le reçu sort tout de suite.", "« Qui doit payer » montre les étudiants en retard, avec leur téléphone.", "Une erreur ? Dans « Paiements reçus », touchez « Actions » sur la ligne, puis « Annuler ce paiement »."],
   },
   "Validation des encaissements": {
     summary: "Confirmer que la caisse a bien remis l'argent encaissé.",
@@ -96,15 +96,7 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
   },
   "États de besoin": {
     summary: "Les dépenses demandées, et où elles en sont.",
-    steps: ["« Demander une dépense » : dites quoi, combien et pourquoi, puis joignez une photo du devis.", "Le système écrit la lettre de demande et l'envoie avec.", "Touchez une demande pour voir qui doit répondre, et la réponse."],
-  },
-  "Validation des dépenses": {
-    summary: "Les demandes de dépense qui attendent votre réponse.",
-    steps: ["Touchez une demande pour la lire, avec son devis et ce qui restera dans le budget.", "« Accepter » ou « Refuser » : un refus demande une raison."],
-  },
-  "Exécution des dépenses": {
-    summary: "Les achats acceptés : livraison, facture puis paiement.",
-    steps: ["Touchez une dépense : la prochaine chose à faire s'ouvre aussitôt.", "Livraison, facture et paiement s'enchaînent dans la même fenêtre."],
+    steps: ["« Demander une dépense » : dites quoi, combien et pourquoi, puis joignez une photo du devis.", "Le système écrit la lettre de demande et l'envoie avec.", "L'étiquette dit où elle en est : verte, elle est validée ; rouge, elle est refusée.", "Touchez une demande pour voir qui doit répondre, et la réponse."],
   },
   Budget: {
     summary: "Ce qu'il reste pour chaque catégorie de dépense.",
@@ -204,15 +196,22 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
   },
 };
 
-/** Qui tient les finances ne demande pas : cette personne note, valide et annule, sur les mêmes écrans. */
-export const FINANCE_HELP: Partial<Record<HelpedView, PageHelp>> = {
-  "États de besoin": {
-    summary: "Toutes les dépenses de l'école : en cours, payées, refusées ou annulées.",
-    steps: ["« Ajouter une dépense » : dites pour quoi, combien et quand elle a été payée. Elle s'écrit aussitôt dans le livre des comptes.", "Touchez une dépense pour la lire, la valider ou l'annuler.", "Une dépense annulée quitte le livre des comptes, mais reste dans la liste."],
-  },
-  "Validation des dépenses": {
-    summary: "Les dépenses qui attendent votre décision, celles de tout le monde.",
-    steps: ["Touchez une dépense, dites quel jour et comment elle a été payée, puis « Valider » : elle s'écrit aussitôt dans le livre des comptes.", "« Refuser » demande une raison : la personne la verra.", "L'argent n'est pas encore sorti ? « Accepter sans payer » : la dépense reste ici jusqu'au paiement."],
-  },
+type OwnHelp = PageHelp & { who: (user: User | null) => boolean };
+/** Le même écran ne sert pas à la même chose pour tous : ceux qui demandent, ceux qui donnent leur accord, qui tient les finances. */
+const OWN_HELP: Partial<Record<HelpedView, OwnHelp[]>> = {
+  "États de besoin": [
+    {
+      who: keepsFinances,
+      summary: "Toutes les dépenses, validées ou pas. L'étiquette dit où en est chacune.",
+      steps: ["« Ajouter une dépense » : dites pour quoi, combien et quand elle a été payée. Elle s'écrit aussitôt dans le livre des comptes.", "« À valider » ne garde que celles qui attendent votre décision.", "Touchez une dépense pour la lire, la valider, la refuser ou l'annuler.", "Une dépense annulée quitte le livre des comptes, mais reste dans la liste."],
+    },
+    {
+      who: decidesExpenses,
+      summary: "Toutes les dépenses, validées ou pas. L'étiquette dit où en est chacune.",
+      steps: ["« À valider » ne garde que celles qui attendent votre décision.", "Touchez une dépense pour la lire, avec son devis et ce qui restera dans le budget.", "« Valider » : dites quel jour et comment elle est payée. Elle s'écrit aussitôt dans le livre des comptes.", "« Refuser » demande une raison : la personne la verra."],
+    },
+  ],
 };
-export const pageHelp = (user: User | null, view: HelpedView): PageHelp => (keepsFinances(user) && FINANCE_HELP[view]) || PAGE_HELP[view];
+/** Les textes d'un écran, du plus précis au plus général : chacun lit le premier qui le concerne. */
+export const helpsOf = (view: HelpedView): OwnHelp[] => [...(OWN_HELP[view] ?? []), { ...PAGE_HELP[view], who: () => true }];
+export const pageHelp = (user: User | null, view: HelpedView): PageHelp => helpsOf(view).find(({ who }) => who(user))!;

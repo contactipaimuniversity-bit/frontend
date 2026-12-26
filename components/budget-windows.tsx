@@ -3,7 +3,7 @@
 import { FormEvent, useState } from "react";
 import { askConfirm, toast } from "@/components/feedback";
 import { MoneyInput } from "@/components/money-input";
-import { Facts, FormActions, LoadingBlock, Modal, PillChoice, send, useAction, useLoad } from "@/components/ui-kit";
+import { Facts, FormActions, LoadingBlock, Modal, send, useAction, useLoad } from "@/components/ui-kit";
 import { canAccessView } from "@/lib/access";
 import { budgetYearName, nextBudgetYear } from "@/lib/expenses";
 import { localDay } from "@/lib/periods";
@@ -53,8 +53,8 @@ export function BudgetYearModal({ year, known, onClose, onSaved }: { year?: Fisc
           <Facts items={[["Commence le", formatDate(year.dateDebut)], ["Finit le", formatDate(year.dateFin)], ["État", year.cloture ? "Terminé" : "Ouvert"]]} />
           {tooSoon && (
             <div className="notice warn" role="alert">
-              <span>Avant de terminer l&apos;année, il reste {waiting > 1 ? `${waiting} dépenses` : "une dépense"} à payer ou à annuler.</span>
-              {canAccessView(currentUser(), "États de besoin") && <button type="button" className="secondary-button" onClick={() => { onClose(); navigateTo(pathForView("États de besoin")); }}>Voir les dépenses</button>}
+              <span>Avant de terminer l&apos;année, il reste {waiting > 1 ? `${waiting} dépenses` : "une dépense"} à valider ou à annuler.</span>
+              {canAccessView(currentUser(), "États de besoin") && <button type="button" className="secondary-button" onClick={() => { onClose(); navigateTo(`${pathForView("États de besoin")}?etat=a-valider`); }}>Voir les dépenses</button>}
             </div>
           )}
           {action.error && <p className="form-error" role="alert">{action.error}</p>}
@@ -97,7 +97,7 @@ export function BudgetLineModal({ line, year, canEdit, missing = 0, onClose, onS
   const action = useAction();
   const editable = canEdit && !year.cloture;
   const some = (value: string) => (Number(value) > 0 ? formatMoney(value) : null);
-  const facts = <Facts items={[["Prévu", formatMoney(line.budget)], ["Déjà payé", some(line.paye)], ["Commandé, pas encore payé", some(line.engage)], ["Attend un accord", some(line.reserve)], [Number(line.disponible) < 0 ? "Dépassé de" : "Reste", formatMoney(Math.abs(Number(line.disponible)))]]} />;
+  const facts = <Facts items={[["Prévu", formatMoney(line.budget)], ["Déjà payé", some(line.paye)], ["Salaires à verser", some(line.engage)], ["Demandé, pas encore validé", some(line.reserve)], [Number(line.disponible) < 0 ? "Dépassé de" : "Reste", formatMoney(Math.abs(Number(line.disponible)))]]} />;
   if (!editable)
     return (
       <Modal title={line.categorie} onClose={onClose}>
@@ -136,16 +136,15 @@ export function BudgetFixModal({ yearId, categoryId, missing, onClose, onSaved }
 
 /** Une catégorie de dépense. Ajoutée depuis le budget, elle reçoit aussitôt son montant. */
 export function CategoryModal({ category, year, onClose, onSaved }: { category?: ExpenseCategory; year?: FiscalYear | null; onClose: () => void; onSaved: (category: ExpenseCategory) => void }) {
-  const [form, setForm] = useState({ nom: category?.nom ?? "", livraison: category?.livraisonRequise === false ? "non" : "oui", compte: category?.compteNumero ?? "", montant: "" });
+  const [form, setForm] = useState({ nom: category?.nom ?? "", compte: category?.compteNumero ?? "", montant: "" });
   const action = useAction();
   const withAmount = !category && Boolean(year) && !year?.cloture;
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void action.run(async () => {
-      const body = { nom: form.nom, livraisonRequise: form.livraison === "oui" };
       const saved = category
-        ? await send<ExpenseCategory>(`/finances/categories/${category.id}`, "PATCH", { ...body, compteNumero: form.compte }, true)
-        : await send<ExpenseCategory>("/finances/categories", "POST", body, true);
+        ? await send<ExpenseCategory>(`/finances/categories/${category.id}`, "PATCH", { nom: form.nom, compteNumero: form.compte }, true)
+        : await send<ExpenseCategory>("/finances/categories", "POST", { nom: form.nom }, true);
       if (withAmount && year && Number(form.montant) > 0) await send("/finances/budget", "PUT", { exerciceId: year.id, categorieId: saved.id, montant: form.montant }, true);
       toast(category ? "Catégorie enregistrée." : `Catégorie ajoutée : ${saved.nom}.`);
       onSaved(saved);
@@ -163,8 +162,6 @@ export function CategoryModal({ category, year, onClose, onSaved }: { category?:
       <form className="entity-form" onSubmit={submit}>
         <label>Nom<input required autoFocus={!category} minLength={2} maxLength={120} placeholder="Ex. Fournitures de bureau" value={form.nom} onChange={(event) => setForm({ ...form, nom: event.target.value })} /></label>
         {withAmount && <label>Montant prévu pour {year?.libelle} (F)<MoneyInput value={form.montant} onChange={(montant) => setForm({ ...form, montant })} /></label>}
-        <PillChoice label="Y a-t-il une livraison à recevoir ?" value={form.livraison} onChange={(livraison) => setForm({ ...form, livraison })}
-          choices={[{ value: "oui", label: "Oui", detail: "Du matériel, des fournitures" }, { value: "non", label: "Non", detail: "Un loyer, une facture d'eau" }]} />
         {category && (
           <details className="sheet-more">
             <summary>Pour la comptabilité</summary>

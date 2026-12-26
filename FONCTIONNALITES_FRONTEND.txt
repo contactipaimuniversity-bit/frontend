@@ -42,7 +42,7 @@ Accueil (components/dashboard-home.tsx)
 Étudiants
   Tous les étudiants         components/students-page.tsx
   La fiche d'un étudiant     components/student-sheet.tsx
-  Ajouter un étudiant        components/guided-entry.tsx (quatre étapes)
+  Inscrire un étudiant       components/guided-entry.tsx (quatre étapes)
   Classes                    components/academic-classes-page.tsx
   Cartes et codes d'accès    components/cards-page.tsx
   Certificats                components/certificates-page.tsx
@@ -135,18 +135,26 @@ L'argent
   l'assistant suivent cette règle : sgi/src/common/recettes.ts.
 
 Les dépenses et le livre des comptes
-  « Tenir les finances », c'est avoir deux droits : « Donner son accord » et
-  « Payer les dépenses » (keepsFinances dans lib/expenses.ts, tientLesFinances
-  sur le serveur). Cette personne voit les dépenses de tout le monde.
-  - Valider veut dire que l'argent est sorti : elle dit le jour et le moyen, et
-    la dépense s'écrit aussitôt dans le livre des comptes, à ce jour-là.
+  Valider une dépense, c'est la payer : « Valider » ouvre une fenêtre qui demande
+  quel jour et comment, et la dépense s'écrit aussitôt dans le livre des comptes,
+  à ce jour-là. Une dépense « acceptée mais pas payée » n'existe plus.
+  « Tenir les finances », c'est avoir deux droits, qui se donnent ensemble :
+  « Valider les dépenses » et « Tenir les finances » (keepsFinances dans
+  lib/expenses.ts, tientLesFinances sur le serveur). Cette personne valide les
+  dépenses de tout le monde, et les siennes.
   - Ce qu'elle ajoute elle-même est déjà payé et n'attend personne.
   - Elle peut annuler une dépense, même payée : elle quitte le livre des comptes
     et reste dans la liste, marquée « Annulée », avec la raison.
   - Au-dessus du montant choisi dans « Accord pour les dépenses », ce que les
-    autres demandent attend toujours deux accords.
-  Qui n'a que l'accord accepte ; qui ne fait que payer note la livraison, la
-  facture puis le paiement, dans « À payer ».
+    autres demandent attend toujours deux accords : la deuxième personne valide
+    et paie.
+  Qui n'a que « Valider les dépenses » valide celles des autres, pas les siennes.
+  Il n'y a qu'une liste, « Liste des dépenses » : toutes les dépenses, validées ou
+  pas, chacune avec son étiquette de couleur (« Validée » en vert, « Refusée » en
+  rouge). Le tri au-dessus ne garde que celles à valider, les validées, ou les
+  refusées et annulées. Le chiffre sur l'onglet dit combien attendent la décision
+  de cette personne. Les dépenses validées sont aussi à droite dans le livre des
+  comptes.
   Le livre des comptes s'écrit tout seul avec les paiements des étudiants, les
   dépenses payées et les salaires versés. On y ajoute à la main le reste : un
   don, un prêt, une location. Il n'y a pas d'autre registre à tenir.

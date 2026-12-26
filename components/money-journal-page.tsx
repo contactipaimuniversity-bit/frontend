@@ -146,8 +146,8 @@ export function MoneyJournalPage({ user, refreshSignal, onChanged }: { user: Use
           <dl className="money-line">
             {known && <div><dt>Il y avait</dt><dd>{amount(data.report)}</dd></div>}
             <div className="in"><dt>Entré</dt><dd>+ {formatMoney(data.totalEntrees)}</dd>{data.aConfirmer > 0 && <dd className="note">dont {formatMoney(data.aConfirmer)} encore à la caisse</dd>}</div>
-            <div className="out"><dt>Sorti</dt><dd>− {formatMoney(data.totalSorties)}</dd>{waiting && waiting.nombre > 0 && <dd className="note"><button type="button" className="link-button" onClick={() => setOpen({ kind: "attente" })}>{formatMoney(waiting.montant)} en attente</button></dd>}</div>
-            <div className="end"><dt>{known ? (now ? "Il reste" : "Il restait") : "Différence"}</dt><dd>{amount(known ? data.soldeFin : data.solde)}</dd>{!data.depart && canEdit && <dd className="note"><button type="button" className="link-button" onClick={() => setOpen({ kind: "depart" })}>Ajouter l&apos;argent de départ</button></dd>}</div>
+            <div className="out"><dt>Sorti</dt><dd>− {formatMoney(data.totalSorties)}</dd>{waiting && waiting.nombre > 0 && <dd className="note"><button type="button" className="link-button" onClick={() => setOpen({ kind: "attente" })}>{formatMoney(waiting.montant)} à valider</button></dd>}</div>
+            <div className="end"><dt>{known ? (now ? "Il reste" : "Il restait") : "Différence"}</dt><dd>{amount(known ? data.soldeFin : data.solde)}</dd>{!data.depart && canEdit && <dd className="note"><button type="button" className="link-button" onClick={() => setOpen({ kind: "depart" })}>Ajouter l&apos;argent de départ</button> pour voir ce qu&apos;il reste</dd>}</div>
           </dl>
           {!known && data.depart && <p className="quiet-note">L&apos;argent a été compté le {dayText(localDay(data.depart.date))} : avant ce jour, on ne sait pas ce qu&apos;il y avait.</p>}
           <Book key={`${debut}${choice.scale}${cash}${grouped}`} lines={lines} totals={totals} adding={{
@@ -198,7 +198,7 @@ function Book({ lines, totals, adding }: { lines: Record<Side, Line[]>; totals: 
                       <button type="button" onClick={line.onOpen}>
                         {line.day && <span className="book-day">{dayText(localDay(line.day), { day: "numeric", month: "short" })}</span>}
                         <span className="book-name"><strong>{line.name}</strong><small>{line.mark && <em className="tone-bad">{line.mark} · </em>}{line.detail}</small></span>
-                        <b>{formatMoney(line.amount)}</b>
+                        <b className={line.amount < 0 ? "less" : undefined}>{formatMoney(line.amount)}</b>
                         <ChevronRight size={17} aria-hidden="true" />
                       </button>
                     </li>
@@ -278,15 +278,15 @@ function NatureWindow({ user, title, items, onClose, onChanged }: { user: User |
   );
 }
 
-/** Les dépenses demandées mais pas encore payées ; la liste reste ouverte sous celle qu'on regarde. */
+/** Les dépenses demandées, à valider ; la liste reste ouverte sous celle qu'on regarde. */
 function WaitingWindow({ user, items, total, onClose, onChanged }: { user: User | null; items: Unpaid[]; total: number; onClose: () => void; onChanged: () => void }) {
   const [openId, setOpenId] = useState<string | null>(null);
   return (
     <>
-      <Modal wide title="Dépenses pas encore payées" onClose={onClose}>
-        <p className="quiet-note">{formatMoney(total)} en tout. Elles s&apos;écriront dans le livre une fois validées et payées.</p>
-        <ListRows faces={false} onOpen={canAccessView(user, "États de besoin") ? (item) => setOpenId(item.id) : undefined} empty={<p>Tout est payé.</p>} items={items.map((item) => ({
-          key: item.id, name: item.objet, detail: `${item.categorie} · demandée par ${item.demandeParNom}`, marks: [expenseMark(item)], amount: formatMoney(item.reste), row: item,
+      <Modal wide title="Dépenses à valider" onClose={onClose}>
+        <p className="quiet-note">{formatMoney(total)} en tout. Chacune s&apos;écrira dans le livre quand elle sera validée.</p>
+        <ListRows faces={false} onOpen={canAccessView(user, "États de besoin") ? (item) => setOpenId(item.id) : undefined} empty={<p>Il n&apos;y a plus rien à valider.</p>} items={items.map((item) => ({
+          key: item.id, name: item.objet, detail: `${item.categorie} · demandée par ${item.demandeParNom}`, marks: item.statut === "VALIDATION_FINALE" ? [expenseMark(item)] : [], amount: formatMoney(item.reste), row: item,
         }))} />
       </Modal>
       <ExpenseHost user={user} openId={openId} onOpen={setOpenId} onChanged={() => onChanged()} />

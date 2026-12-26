@@ -1,9 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import { hasAccess, opens } from "@/lib/access";
-import { keepsFinances } from "@/lib/expenses";
+import { keepsFinances, seesAllExpenses } from "@/lib/expenses";
 import { PROBLEMS, teacherOnly } from "@/lib/guide";
 import { NAV_SECTIONS, canOpenView, pathForTab } from "@/lib/navigation";
-import { FINANCE_HELP, PAGE_HELP } from "@/lib/page-help";
+import { helpsOf, pageHelp } from "@/lib/page-help";
 import { HelpedView } from "@/lib/routes";
 import { matchLevel, normalizeSearch, rankAnswers } from "@/lib/search-match";
 import { PERSONAL_SETTINGS, SETTING_GROUPS, pathForSetting } from "@/lib/settings";
@@ -59,7 +59,7 @@ const GESTURES: Record<string, Gesture[]> = {
     { title: "Noter une pièce apportée par un étudiant", words: "dossier document papier acte naissance relevé manque manquante cocher compléter pièces fournir déposer", steps: ["Ouvrez sa fiche, puis « Pièces ».", "Cochez ce qui est apporté : c'est enregistré aussitôt."], button: "Voir à qui il manque une pièce", path: "/academique/etudiants?manque=pieces", when: edits("enrollments") },
     { title: "Voir les notes d'un étudiant", words: "moyenne résultat relevé bulletin absences élève regarder", steps: ["Ouvrez sa fiche, puis « Classe et notes » : ses notes, ses absences et ses résultats y sont."], ...STUDENT, when: sees("academics", "deliberations") },
     { title: "Noter qu'un étudiant a quitté l'école", words: "abandon abandonner départ parti partir arrêté arrêter sortir quitter retour revenu élève", steps: [SHEET, "Touchez « Départ de l'école » : son nom sort des listes, mais rien n'est effacé."], ...STUDENT, when: edits("enrollments") },
-    { title: "Supprimer un étudiant ajouté par erreur", words: "effacer enlever retirer annuler inscription élève faux liste", steps: [SHEET, "Touchez « Supprimer cette inscription ». Elle part dans la corbeille : un administrateur peut la remettre."], ...STUDENT, when: edits("enrollments") },
+    { title: "Supprimer un étudiant inscrit par erreur", words: "effacer enlever retirer annuler inscription élève faux liste", steps: [SHEET, "Touchez « Supprimer cette inscription ». Elle part dans la corbeille : un administrateur peut la remettre."], ...STUDENT, when: edits("enrollments") },
     { title: "Créer une classe", words: "ajouter nouvelle ouvrir classe", steps: ["Choisissez le niveau et la filière : le nom est proposé tout seul."], button: "Créer une classe", path: "/academique/classes?nouveau=1", direct: true, when: edits("academics") },
     { title: "Donner une matière à un professeur", words: "attribuer confier affecter choisir changer cours enseignant prof classe", steps: ["Ouvrez la classe, puis « Matières et professeurs ».", "Sur la ligne de la matière, choisissez le nom du professeur."], ...CLASS, when: edits("academics") },
     { title: "Imprimer la liste d'une classe", words: "étudiants noms matricules téléphones feuille présence élèves sortir", steps: ["Ouvrez la classe, puis « Imprimer ».", "Touchez « La liste de la classe »."], ...CLASS, when: sees("academics", "deliberations") },
@@ -70,8 +70,8 @@ const GESTURES: Record<string, Gesture[]> = {
     { title: "Accorder ou refuser une bourse", words: "décider décision accepter valider demande candidat réponse donner étudiant", steps: ["Ouvrez sa fiche, puis touchez « Décider ».", "La bourse est accordée ? « Inscrire » reprend tout ce qui est déjà écrit."], ...CANDIDATE, when: edits("scholarships") },
   ],
   paiements: [
-    { title: "Retrouver ou réimprimer un reçu", words: "imprimer sortir numéro RC paiement quittance perdu copie", steps: ["Écrivez le numéro du reçu, ou le nom.", "Touchez le paiement, puis « Imprimer le reçu »."], button: "Voir les paiements reçus", path: "/paiements?vue=journal", when: sees("payments") },
-    { title: "Corriger ou annuler un paiement", words: "supprimer effacer modifier mauvais montant erreur trompé argent encaissement reçu", steps: ["Ouvrez le paiement, puis « Annuler ce paiement ».", "Encaissez ensuite le bon montant."], button: "Voir les paiements reçus", path: "/paiements?vue=journal", when: both(sees("payments"), edits("payment-cancellation")) },
+    { title: "Retrouver ou réimprimer un reçu", words: "imprimer sortir numéro RC paiement quittance perdu copie", steps: ["Écrivez le numéro du reçu, ou le nom.", "Sur la ligne du paiement, touchez « Actions », puis « Imprimer le reçu »."], button: "Voir les paiements reçus", path: "/paiements?vue=journal", when: sees("payments") },
+    { title: "Corriger ou annuler un paiement", words: "supprimer effacer modifier mauvais montant erreur trompé argent encaissement reçu", steps: ["Sur la ligne du paiement, touchez « Actions », puis « Annuler ce paiement ».", "Encaissez ensuite le bon montant."], button: "Voir les paiements reçus", path: "/paiements?vue=journal", when: both(sees("payments"), edits("payment-cancellation")) },
     { title: "Voir ce qu'un étudiant a payé", words: "situation reste doit versement versé solde scolarité compte élève regarder", steps: ["Ouvrez sa fiche, puis « Paiements » : ce qui est payé, ce qui reste, et chaque reçu."], ...STUDENT, when: sees("payments") },
     { title: "Faire payer moins cher un étudiant", words: "réduction remise gratuit arrangement rabais prix diminuer baisser exonérer accorder scolarité mensualité", steps: ["Ouvrez sa fiche, puis « Paiements ».", "Touchez « Faire un arrangement » : gratuit, moins cher, ou un autre prix."], ...STUDENT, when: both(sees("payments"), edits("tuition-adjustments")) },
     { title: "Ajouter un frais à un étudiant", words: "polo badge tenue sortie autre somme faire payer", steps: ["Ouvrez sa fiche, puis « Paiements ».", "Touchez « Ajouter un frais »."], ...STUDENT, when: both(sees("payments"), edits("payments", "tuition-adjustments")) },
@@ -98,7 +98,8 @@ const GESTURES: Record<string, Gesture[]> = {
     { title: "Embaucher une personne qui a postulé", words: "recruter recrutement candidature candidat retenir travail", steps: ["Ouvrez sa candidature, puis « Retenir ».", "Touchez « Embaucher » : sa fiche d'employé est créée."], button: "Voir les candidatures", path: "/recrutement", when: both(edits("recruiting"), edits("hr")) },
   ],
   depenses: [
-    { title: "Annuler une dépense", words: "supprimer effacer retirer enlever corriger dépense erreur trompé montant double payée validée livre comptes", steps: ["Ouvrez la dépense, puis « Annuler la dépense ». Si elle est déjà payée, elle est dans « Payées ».", "Elle quitte le livre des comptes, mais reste dans la liste avec votre raison."], button: "Voir les dépenses", path: "/etats-de-besoin", when: keepsFinances },
+    { title: "Annuler une dépense", words: "supprimer effacer retirer enlever corriger dépense erreur trompé montant double payée validée livre comptes", steps: ["Touchez-la dans la liste, puis « Annuler la dépense ».", "Elle quitte le livre des comptes, mais reste dans la liste avec votre raison."], button: "Voir les dépenses", path: "/etats-de-besoin?etat=validees", when: keepsFinances },
+    { title: "Voir les dépenses validées", words: "retrouver chercher liste dépense dépenses payée payées validée déjà faites historique où", steps: ["Dans « Liste des dépenses », elles portent l'étiquette verte « Validée ».", "Touchez « Validées » au-dessus de la liste pour ne voir qu'elles.", "Touchez une dépense pour voir qui l'a payée, quel jour et comment."], button: "Voir les dépenses validées", path: "/etats-de-besoin?etat=validees", when: seesAllExpenses },
   ],
   comptabilite: [
     { title: "Voir ce qui coûte le plus", words: "cher catégorie comparer dépense dépenses mois trop sortie total", steps: ["Choisissez le mois, puis cochez « Par catégorie » : la plus grosse dépense est en premier."], button: "Ouvrir le livre des comptes", path: "/journal", when: sees("accounting", "payment-validation") },
@@ -127,13 +128,11 @@ const ALL: HowTo[] = [
   })),
   ...NAV_SECTIONS.flatMap((section) => section.tabs.flatMap((tab) => {
     const view = tab.view as HelpedView;
-    const finance = FINANCE_HELP[view];
-    const screen = (steps: string[], who: (user: User | null) => boolean): HowTo => ({
+    return helpsOf(view).map(({ steps }): HowTo => ({
       key: `${section.key}-${slug(tab.label)}`, kind: "ecran", title: tab.label, words: `${tab.hint} ${section.label}`, hint: tab.hint, section: section.key, button: "Ouvrir", path: pathForTab(tab),
-      steps, when: (user) => canOpenView(user, tab.view) && (!tab.when || tab.when(user)) && who(user),
-    });
-    // Un même écran s'explique autrement à qui tient les finances : chacun ne lit que son texte.
-    return finance ? [screen(PAGE_HELP[view].steps, (user) => !keepsFinances(user)), screen(finance.steps, keepsFinances)] : [screen(PAGE_HELP[view].steps, () => true)];
+      // Un même écran s'explique autrement selon ce qu'on y fait : chacun ne lit que son texte.
+      steps, when: (user) => canOpenView(user, tab.view) && (!tab.when || tab.when(user)) && pageHelp(user, view).steps === steps,
+    }));
   })),
 ];
 

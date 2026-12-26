@@ -36,7 +36,7 @@ export const ACCESS_FEATURES = [
   { key: "expenses", label: "Dépenses · états de besoin" },
   { key: "expense-approval", label: "Dépenses · validation" },
   { key: "expense-final-approval", label: "Dépenses · validation finale" },
-  { key: "expense-payment", label: "Dépenses · exécution et paiement" },
+  { key: "expense-payment", label: "Dépenses · tenir les finances" },
   { key: "finance-settings", label: "Budget et paramètres financiers" },
   { key: "accounting", label: "Comptabilité" },
   { key: "card-scan", label: "Cartes d'étudiant · contrôle à l'entrée" },
@@ -83,8 +83,6 @@ export const VIEW_ACCESS: Partial<Record<ViewName, AccessArea | AccessArea[]>> =
   Rapports: ["reports", ...DASHBOARD_FIGURE_AREAS],
   // Qui contrôle les dépenses en voit la liste entière ; qui en demande y suit les siennes.
   "États de besoin": ["expenses", "expense-approval", "expense-final-approval", "expense-payment", "finance-settings"],
-  "Validation des dépenses": ["expense-approval", "expense-final-approval"],
-  "Exécution des dépenses": "expense-payment",
   Budget: ["finance-settings", "expense-approval", "expense-final-approval", "expense-payment"],
   "Paramètres finances": "finance-settings",
   "Frais de scolarité": "tuition-settings",

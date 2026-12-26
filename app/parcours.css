@@ -381,7 +381,7 @@
   .screen-head h1 { font-size: calc(24px * var(--text-zoom)); }
   .screen-head-row { min-height: 0; }
   .screen-actions { flex-wrap: wrap-reverse; width: 100%; }
-  /* « Ajouter un étudiant » et « Imprimer » tiennent côte à côte, même sur un petit téléphone. */
+  /* « Inscrire un étudiant » et « Imprimer » tiennent côte à côte, même sur un petit téléphone. */
   .screen-actions { gap: 8px; }
   :root .screen-actions > button { flex: 1 1 auto; justify-content: center; padding-right: 12px; padding-left: 12px; }
   .page-tabs { margin-right: calc(-1 * var(--gutter)); margin-left: calc(-1 * var(--gutter)); padding: 0 8px; }
@@ -719,8 +719,8 @@ button.pay-who:hover strong { color: var(--brand-blue); text-decoration: underli
 .cash-lines li > b { min-width: 118px; text-align: right; }
 .cash-lines + .quiet-note { margin-top: 12px; }
 /* Le montant reste aligné, qu'il y ait un reçu ou non. */
-.pay-line > .secondary-button { min-width: 72px; }
-.pay-line > b:last-child { margin-right: 88px; }
+.pay-line > .secondary-button { min-width: calc(34px + 3.5em); }
+.pay-line > b:last-child { margin-right: calc(50px + 3.5em); }
 .cash-modes { display: flex; flex: 1 1 260px; flex-wrap: wrap; gap: 4px 18px; }
 .cash-modes em { color: var(--muted); font-size: calc(15px * var(--text-zoom)); font-style: normal; }
 .cash-modes b { color: var(--ink); font-weight: 650; font-variant-numeric: tabular-nums; }
@@ -967,6 +967,8 @@ button.pay-who:hover strong { color: var(--brand-blue); text-decoration: underli
 .absent-picker button[aria-pressed="true"] em { color: var(--tone-bad); }
 .notes-table td:not(:first-child), .notes-table th:not(:first-child) { text-align: center; font-variant-numeric: tabular-nums; }
 .form-grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* Une date suivie d'une phrase : la phrase tient sur une ligne, la date garde sa largeur. */
+@media (min-width: 641px) { .form-grid.noted > label { grid-column: 1 / -1; } .form-grid.noted input { max-width: 50%; } }
 @media (max-width: 640px) { .form-grid.three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .form-grid.three > :first-child { grid-column: 1 / -1; } }
 .absent-lines { display: grid; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 14px; list-style: none; }
 .absent-lines li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 16px; min-height: 52px; padding: 7px 16px; }
@@ -1031,19 +1033,6 @@ button.week-slot:hover { border-color: var(--brand-blue); box-shadow: inset 0 0 
 
 /* Ce qu'on demande : quoi, combien, à quel prix. */
 .modal:has(.buy-lines, .expense-sheet, .way) { width: min(100%, 720px); }
-/* Valider une dépense : la demande d'un côté, le paiement de l'autre, sans avoir à descendre. */
-@media (min-width: 900px) {
-  .modal:has(.decide) { width: min(100%, 980px); }
-  .decide { grid-template-columns: minmax(0, 1fr) minmax(0, 372px); align-items: start; column-gap: 26px; }
-  .decide > :is(.form-actions, .form-error) { grid-column: 1 / -1; }
-  .decide .boxed .form-grid { grid-template-columns: minmax(0, 1fr); }
-  .decide-day { display: none; }
-}
-.decide .primary-button span { font-size: inherit; }
-@media (max-width: 899px) {
-  .modal .form-actions > .decide-day { flex: 1 1 100%; justify-content: flex-start; text-align: left; }
-  .decide-mode { display: none; }
-}
 .buy-lines { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
 .buy-lines li { display: grid; grid-template-columns: minmax(0, 1fr) 92px 138px 112px 34px; align-items: center; gap: 8px; }
 .buy-lines label { gap: 5px; }
@@ -1204,8 +1193,6 @@ button.mark-line:hover { background: color-mix(in srgb, var(--ink) 3%, transpare
   .modal .form-actions { flex-wrap: wrap-reverse; }
   .modal .form-actions > :is(button, a) { flex: 1 1 auto; }
   .modal .form-actions:has(> :nth-child(3)) > .primary-button { flex-basis: 100%; }
-  .modal .decide > .form-actions > .primary-button { flex-basis: auto; }
-  .modal .decide > .form-actions > .decide-day { order: 1; }
 }
 
 /* ---------- Argent, comptes et rapports ---------- */
@@ -1244,7 +1231,8 @@ button.mark-line:hover { background: color-mix(in srgb, var(--ink) 3%, transpare
 .book-name strong { font-size: 1em; font-weight: 600; }
 .book-name small { color: var(--muted); font-size: .9em; }
 .book-name em { font-style: normal; font-weight: 600; }
-.book :is(li, footer) b { flex: 0 0 auto; font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.book :is(li, footer) b { flex: 0 0 auto; color: var(--tone-ok); font-weight: 650; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.book [data-side="SORTIE"] :is(li, footer) b, .book li b.less { color: var(--tone-bad); }
 .book p { padding: 26px 18px; border-top: 1px solid var(--line); color: var(--muted); }
 .book .list-more { align-self: start; border-top: 1px solid var(--line); }
 .book footer { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 14px; padding: 14px 18px; border-top: 2px solid color-mix(in srgb, var(--ink) 55%, transparent); font-size: 1.0625em; font-weight: 650; }
