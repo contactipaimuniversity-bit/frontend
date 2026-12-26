@@ -11,6 +11,7 @@ import { downloadOfflineReferenceData, resetOfflineDownload } from "@/lib/api";
 import { OfflineOperation, clearCachedResponses, dismissDuplicateNotice, exportOfflineQueue, importOfflineQueue, isQueuedUpload, namesOfWaiting, removeOfflineOperation } from "@/lib/offline";
 import { dayText, localDay } from "@/lib/periods";
 import { navigateTo, pathForPerson } from "@/lib/routes";
+import { sessionToken } from "@/lib/session-store";
 import { User, formatMoney } from "@/lib/types";
 import { hourText, phoneText } from "@/lib/words";
 
@@ -65,7 +66,6 @@ export function OfflinePage({ user, needsOnlineAuthentication, onReconnect }: { 
   const [open, setOpen] = useState<OfflineOperation | null>(null);
   const [downloading, setDownloading] = useState(false);
   const file = useRef<HTMLInputElement>(null);
-  const token = () => window.sessionStorage.getItem("ipaim-token");
   const refused = operations.filter((operation) => operation.error).length;
   const waiting = operations.length;
   useEffect(() => {
@@ -82,7 +82,7 @@ export function OfflinePage({ user, needsOnlineAuthentication, onReconnect }: { 
     await refresh();
   };
   const keepCopy = async () => {
-    const url = URL.createObjectURL(new Blob([JSON.stringify(await exportOfflineQueue(token()), null, 2)], { type: "application/json" }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify(await exportOfflineQueue(sessionToken()), null, 2)], { type: "application/json" }));
     const link = document.createElement("a");
     link.href = url;
     link.download = `ipaim-a-envoyer-${localDay()}.json`;
@@ -93,7 +93,7 @@ export function OfflinePage({ user, needsOnlineAuthentication, onReconnect }: { 
   const takeBack = async (chosen: File | undefined) => {
     if (!chosen) return;
     try {
-      const count = await importOfflineQueue(JSON.parse(await chosen.text()), token());
+      const count = await importOfflineQueue(JSON.parse(await chosen.text()), sessionToken());
       toast(count ? `${plural(count, "enregistrement attend", "enregistrements attendent")} de nouveau.` : "Tout ce qui est dans ce fichier est déjà là.", "info");
       await refresh();
     } catch (failure) {

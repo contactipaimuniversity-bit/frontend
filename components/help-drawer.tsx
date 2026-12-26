@@ -6,7 +6,7 @@ import { BookOpen, BotMessageSquare, ChevronRight, MessageSquarePlus, Search, X 
 import { HowEntry } from "@/components/how-to";
 import { SuggestionModal } from "@/components/suggestion-box";
 import { gesturesFor, searchHow } from "@/lib/how-to";
-import { PAGE_HELP } from "@/lib/page-help";
+import { pageHelp } from "@/lib/page-help";
 import { useBackCloses } from "@/lib/phone-back";
 import { HelpedView, navigateTo, pathForView } from "@/lib/routes";
 import { openTask } from "@/lib/tasks";
@@ -31,7 +31,7 @@ export function HelpDrawer({ user, view, screen, onClose }: { user: User | null;
   }, []);
   useBackCloses(onClose);
   const found = query.trim() ? searchHow(user, query, SHOWN) : gesturesFor(user).slice(0, SHOWN);
-  const help = view === "Manuel d'utilisation" ? null : PAGE_HELP[view as HelpedView];
+  const help = view === "Manuel d'utilisation" ? null : pageHelp(user, view as HelpedView);
   const go = (path: string) => { onClose(); navigateTo(path); };
   if (idea) return createPortal(<SuggestionModal screen={screen} onClose={onClose} onBack={() => setIdea(false)} />, document.body);
   return createPortal(

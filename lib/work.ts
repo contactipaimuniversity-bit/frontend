@@ -45,13 +45,17 @@ type MyEvaluations = { evaluations: Array<{ employeLe: string | null; campagne: 
 const SOURCES: Source[] = [
   {
     areas: ["expenses", "expense-approval", "expense-final-approval", "expense-payment"],
-    load: async (_, read) => {
+    load: async (user, read) => {
       const counters = await read<ExpenseCounters>("/depenses/compteurs", { skipCache: true });
+      // Qui valide paie au même endroit ; qui paie seulement a sa propre page, avec la livraison et la facture.
+      const validates = canAccessView(user, "Validation des dépenses");
       return [
         item("depenses-rejetees", `${some(counters.rejetees, "demande de dépense refusée", "demandes de dépense refusées")}, à corriger`, counters.rejetees, "États de besoin", "alert"),
         item("depenses-brouillons", `${some(counters.brouillons, "demande de dépense commencée", "demandes de dépense commencées")}, pas encore ${counters.brouillons > 1 ? "envoyées" : "envoyée"}`, counters.brouillons, "États de besoin", "warn"),
-        item("depenses-a-valider", `${some(counters.aValider, "dépense attend", "dépenses attendent")} votre accord`, counters.aValider, "Validation des dépenses", "warn"),
-        item("depenses-a-executer", `${some(counters.aExecuter, "achat accepté", "achats acceptés")} à recevoir ou à payer`, counters.aExecuter, "Exécution des dépenses", "warn"),
+        item("depenses-a-valider", `${some(counters.aValider, "dépense")} à valider`, counters.aValider, "Validation des dépenses", "warn"),
+        validates
+          ? item("depenses-a-executer", `${some(counters.aExecuter, "dépense acceptée", "dépenses acceptées")} à payer`, counters.aExecuter, "Validation des dépenses", "warn")
+          : item("depenses-a-executer", `${some(counters.aExecuter, "achat accepté", "achats acceptés")} à recevoir ou à payer`, counters.aExecuter, "Exécution des dépenses", "warn"),
       ];
     },
   },

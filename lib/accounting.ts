@@ -40,8 +40,8 @@ export const PLACES: Record<string, string> = { CA: "Caisse", BQ: "Banque", MM: 
 /** D'où vient une écriture, et ce qu'il faut corriger quand elle est fausse. */
 export const ORIGINS: Record<string, { from: string; fix: string }> = {
   PAIEMENT: { from: "le paiement d'un étudiant", fix: "annulez ce paiement dans sa fiche" },
-  FACTURE_DEPENSE: { from: "la facture d'une dépense", fix: "corrigez cette dépense" },
-  DECAISSEMENT: { from: "le paiement d'une dépense", fix: "corrigez cette dépense" },
+  FACTURE_DEPENSE: { from: "une dépense", fix: "annulez cette dépense" },
+  DECAISSEMENT: { from: "le paiement d'une dépense", fix: "annulez cette dépense" },
   PAIE: { from: "la paie du mois", fix: "rouvrez cette paie" },
   PAIE_PAIEMENT: { from: "le versement des salaires", fix: "rouvrez cette paie" },
   EXTOURNE: { from: "l'annulation d'une autre écriture", fix: "" },

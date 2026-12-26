@@ -1,12 +1,13 @@
 import { dayText, localDay } from "@/lib/periods";
+import { sessionOffline, sessionUser } from "@/lib/session-store";
 import { User } from "@/lib/types";
 
 // Utilisateur connecté (session en ligne ou session locale hors ligne).
 export function currentUser(): User | null {
   if (typeof window === "undefined") return null;
   try {
-    const stored = window.sessionStorage.getItem("ipaim-user");
-    const offline = window.sessionStorage.getItem("ipaim-offline-session");
+    const stored = sessionUser();
+    const offline = sessionOffline();
     return ((stored ? JSON.parse(stored) : offline ? (JSON.parse(offline) as { user?: User }).user : null) as User | null) ?? null;
   } catch {
     return null;

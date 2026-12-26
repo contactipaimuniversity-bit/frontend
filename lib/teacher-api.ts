@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { API_URL } from "@/lib/connectivity";
 import { refusalText } from "@/lib/server-message";
+import { closeSession, openSession, sessionToken, sessionUser } from "@/lib/session-store";
 import type { User } from "@/lib/types";
 
 // L'espace du professeur. Son compte est le même que dans l'espace de gestion :
@@ -12,9 +13,6 @@ const TOKEN_KEY = "ipaim-enseignant-token";
 const ACCOUNT_KEY = "ipaim-enseignant-compte";
 const SESSION_EVENT = "ipaim-enseignant-session";
 const TIMEOUT_MS = 15000;
-// La session de l'espace de gestion, ouverte dans ce même onglet.
-const OFFICE_TOKEN = "ipaim-token";
-const OFFICE_USER = "ipaim-user";
 
 export type TeacherCourse = {
   creneauId: string;
@@ -63,7 +61,7 @@ function write(key: string, value: string | null) {
 
 function officeToken() {
   try {
-    return window.sessionStorage.getItem(OFFICE_TOKEN);
+    return sessionToken();
   } catch {
     return null;
   }
@@ -76,7 +74,7 @@ export function teacherToken() {
 /** Le compte ouvert, ou le dernier entré sur ce téléphone. */
 export function teacherAccount(): User | null {
   try {
-    return JSON.parse(window.sessionStorage.getItem(OFFICE_USER) ?? read(ACCOUNT_KEY) ?? "null") as User | null;
+    return JSON.parse(sessionUser() ?? read(ACCOUNT_KEY) ?? "null") as User | null;
   } catch {
     return null;
   }
@@ -88,10 +86,10 @@ export function openTeacherSession(token: string, account: User) {
   window.dispatchEvent(new Event(SESSION_EVENT));
 }
 
-function closeSession() {
+function closeTeacherSession() {
   write(TOKEN_KEY, null);
   try {
-    [OFFICE_TOKEN, OFFICE_USER, "ipaim-offline-session"].forEach((key) => window.sessionStorage.removeItem(key));
+    closeSession();
   } catch {
     /* rien à fermer */
   }
@@ -102,7 +100,7 @@ function closeSession() {
 export function leaveTeacherSpace() {
   write(ACCOUNT_KEY, null);
   draftKeys().forEach((key) => write(key, null));
-  closeSession();
+  closeTeacherSession();
 }
 
 /** L'espace de gestion s'ouvrira sans redemander le mot de passe. */
@@ -111,8 +109,7 @@ export function shareSession() {
   const account = read(ACCOUNT_KEY);
   try {
     if (!officeToken() && token && account) {
-      window.sessionStorage.setItem(OFFICE_TOKEN, token);
-      window.sessionStorage.setItem(OFFICE_USER, account);
+      openSession(JSON.parse(account), { token });
     }
   } catch {
     /* il redonnera son mot de passe */
@@ -209,7 +206,7 @@ export async function teacherFetch<T>(path: string, init: { method?: string; bod
     const data: unknown = await response.json().catch(() => null);
     // Session finie : l'appel en cours reste sur le téléphone, il attend la reconnexion.
     if (response.status === 401 && init.auth !== false) {
-      closeSession();
+      closeTeacherSession();
       throw new Error("Entrez de nouveau votre mot de passe pour continuer.");
     }
     if (!response.ok) throw new (response.status === 403 ? NotATeacher : Error)(refusalText(data, response.status));

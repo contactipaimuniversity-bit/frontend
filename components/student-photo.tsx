@@ -5,6 +5,7 @@ import { Camera, ImagePlus, Trash2, UserRound } from "lucide-react";
 import { askConfirm, toast } from "@/components/feedback";
 import { apiFetch } from "@/lib/api";
 import { API_URL } from "@/lib/offline";
+import { sessionToken } from "@/lib/session-store";
 import { Person, User } from "@/lib/types";
 import { de } from "@/lib/words";
 
@@ -111,7 +112,7 @@ function useStoredPhoto(owner?: PhotoOwner | null, resource: "personnes" | "util
     if (!personId) return;
     let active = true;
     let objectUrl: string | null = null;
-    const token = window.sessionStorage.getItem("ipaim-token");
+    const token = sessionToken();
     fetch(`${API_URL}/${resource}/${personId}/photo?v=${encodeURIComponent(version)}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
       .then((response) => (response.ok ? response.blob() : Promise.reject(new Error("Photo indisponible"))))
       .then((blob) => {

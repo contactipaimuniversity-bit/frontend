@@ -6,6 +6,7 @@ import { ListItem, ListRows } from "@/components/student-rows";
 import { Facts, LoadingBlock, Modal, messageOf, send, useAction, useLoad } from "@/components/ui-kit";
 import { API_URL } from "@/lib/offline";
 import { dayText, localDay } from "@/lib/periods";
+import { sessionToken } from "@/lib/session-store";
 import { hourText } from "@/lib/words";
 import { Remark } from "@/lib/students";
 
@@ -49,7 +50,7 @@ const capital = (value: string) => value.charAt(0).toUpperCase() + value.slice(1
 
 /** Le fichier contient toutes les données : il ne se télécharge qu'avec la session ouverte. */
 async function download(backup: Backup) {
-  const response = await fetch(`${API_URL}/sauvegardes/${backup.id}/fichier`, { headers: { Authorization: `Bearer ${window.sessionStorage.getItem("ipaim-token") ?? ""}` } });
+  const response = await fetch(`${API_URL}/sauvegardes/${backup.id}/fichier`, { headers: { Authorization: `Bearer ${sessionToken() ?? ""}` } });
   if (!response.ok) throw new Error(messageOf(await response.json().catch(() => null), "La copie n'a pas pu être téléchargée."));
   const url = URL.createObjectURL(await response.blob());
   const link = document.createElement("a");

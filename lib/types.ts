@@ -168,6 +168,8 @@ export const PAYMENT_MODE_LABELS: Record<string, string> = {
   CHEQUE: "Chèque",
 };
 export const paymentModeLabel = (mode?: string | null) => PAYMENT_MODE_LABELS[mode ?? "ESPECES"] ?? mode ?? "Espèces";
+/** Le même, au milieu d'une phrase : « Encaisser 25 000 F en espèces ». */
+export const PAID_BY: Record<string, string> = { ESPECES: "en espèces", MOBILE_MONEY: "par mobile money", VIREMENT: "par virement", CHEQUE: "par chèque" };
 export type RequiredElement = {
   id: string;
   nom?: string;
@@ -306,6 +308,8 @@ export type ExpenseActions = {
   soumettre: boolean;
   reprendre: boolean;
   valider: boolean;
+  /** Valider sort aussi l'argent : la fenêtre demande quand et comment c'est payé. */
+  validerPaie: boolean;
   blocageValidation: string | null;
   receptionner: boolean;
   facturer: boolean;
@@ -316,7 +320,7 @@ export type ExpenseActions = {
 export type ExpenseCategory = { id: string; nom: string; livraisonRequise: boolean; actif: boolean; compteNumero?: string | null; /** Compte réellement utilisé en comptabilité (choisi, ou déduit du nom). */ compteApplique?: string; compteAppliqueLibelle?: string | null };
 export type Supplier = { id: string; nom: string; telephone?: string | null; email?: string | null; adresse?: string | null; identifiantFiscal?: string | null; actif: boolean };
 export type FiscalYear = { id: string; libelle: string; dateDebut: string; dateFin: string; cloture: boolean; /** Dépenses qui attendent encore un accord ou un paiement. */ depensesEnCours?: number };
-export type FinanceRules = { seuilDoubleValidation: string; budgetBloquant: boolean; separationPaiement: boolean; /** Les noms de ceux qui donnent leur accord et de ceux qui paient. */ qui: { accord: string[]; deuxiemeAccord: string[]; paiement: string[] } };
+export type FinanceRules = { seuilDoubleValidation: string; budgetBloquant: boolean; /** Les noms de ceux qui tiennent les finances (ils valident et ils paient), de ceux qui donnent un accord et de ceux qui paient. */ qui: { finances: string[]; accord: string[]; deuxiemeAccord: string[]; paiement: string[] } };
 export type ExpenseSummary = {
   id: string;
   numero: string;
@@ -339,10 +343,12 @@ export type ExpenseSummary = {
   fournisseur?: Supplier | null;
   totalPaye: string;
   resteAPayer: string;
+  /** Les jours où l'argent est sorti ; absents d'une ancienne copie gardée sur l'appareil. */
+  decaissements?: Array<{ montant: string; datePaiement: string }>;
   actions: ExpenseActions;
 };
 export type ExpensePiece = { id: string; type: string; nom: string; url: string; ajouteParNom: string; date: string };
-export type ExpenseDetail = ExpenseSummary & {
+export type ExpenseDetail = Omit<ExpenseSummary, "decaissements"> & {
   exercice?: FiscalYear | null;
   validation1ParNom?: string | null;
   dateValidation1?: string | null;
@@ -365,7 +371,8 @@ export type ExpenseDetail = ExpenseSummary & {
   budget: { budget: string; disponibleAvant: string } | null;
   /** Ce qui empêche encore d'envoyer la demande (pour son auteur seulement). */
   manques: Array<{ quoi: "FOURNISSEUR" | "CATEGORIE" | "DEVIS" | "LETTRE" | "ANNEE" | "BUDGET"; texte: string }>;
-  /** Les personnes qui peuvent faire l'étape suivante. */
+  /** L'étape suivante, et les personnes qui peuvent la faire. */
+  etape: "ACCORD" | "LIVRAISON" | "FACTURE" | "PAIEMENT" | null;
   attend: string[];
 };
 export type BudgetReport = {

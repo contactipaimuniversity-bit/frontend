@@ -52,7 +52,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
       { label: "Catégories de dépense", hint: "catégorie ligne budgétaire", view: "Paramètres finances", vue: "categories" },
       { label: "Fournisseurs", hint: "fournisseur bénéficiaire", view: "Paramètres finances", vue: "fournisseurs" },
       { label: "Années de budget", hint: "exercice budgétaire ouvrir clôturer terminer", view: "Paramètres finances", vue: "exercices" },
-      { label: "Accord pour les dépenses", hint: "qui doit valider accepter règle seuil double validation deux accords budget bloquant séparation", view: "Paramètres finances", vue: "regles" },
+      { label: "Accord pour les dépenses", hint: "qui doit valider accepter règle seuil double validation deux accords budget bloquant", view: "Paramètres finances", vue: "regles" },
     ],
   },
   {

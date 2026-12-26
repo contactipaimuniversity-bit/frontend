@@ -3,6 +3,7 @@ import { matchLevel } from "@/lib/search-match";
 import { dataKeyFingerprint, deriveDataKey, rememberDataKey, seal, Sealed, unseal } from "./local-crypto";
 import { LessonDay, StoredCourse, dayFromSlots, mergeLessons } from "./lessons";
 import { mergeStudents } from "./offline-students";
+import { sessionOffline, sessionToken, tokenContent } from "./session-store";
 import type { StudentsList } from "./students";
 
 export { API_URL };
@@ -105,7 +106,7 @@ function database() {
             const oldOperation = cursor.value as Partial<OfflineOperation>;
             cursor.update({
               ...oldOperation,
-              userId: oldOperation.userId ?? scope(window.sessionStorage.getItem("ipaim-token")),
+              userId: oldOperation.userId ?? scope(sessionToken()),
               method: oldOperation.method ?? "POST",
             });
             cursor.continue();
@@ -152,20 +153,9 @@ async function store<T>(name: string, mode: IDBTransactionMode, action: (objectS
 
 function scope(token: string | null) {
   if (!token) {
-    if (typeof window !== "undefined") {
-      try {
-        const session = JSON.parse(window.sessionStorage.getItem("ipaim-offline-session") ?? "null") as { userId?: string } | null;
-        if (session?.userId) return session.userId;
-      } catch {}
-    }
-    return "anonymous";
+    return currentOfflineSession()?.userId ?? "anonymous";
   }
-  try {
-    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(atob(payload)).sub as string;
-  } catch {
-    return "session";
-  }
+  return tokenContent(token)?.sub ?? "session";
 }
 
 export function responseCacheKey(url: string, token: string | null) {
@@ -177,7 +167,7 @@ export function responseCacheKey(url: string, token: string | null) {
 let mirror: { scope: string; loadedAt: number; entries: Map<string, CachedResponse> } | null = null;
 
 function currentScope() {
-  return scope(typeof window === "undefined" ? null : window.sessionStorage.getItem("ipaim-token"));
+  return scope(sessionToken());
 }
 
 // Une entrée illisible (clé différente après un changement de mot de passe) est traitée comme absente.
@@ -259,7 +249,7 @@ export async function readCachedProspectRelances(
 }
 
 /** Tout ce que l'appareil garde d'une liste, quels que soient les filtres demandés. */
-async function cachedLists<T>(resource: string, token = window.sessionStorage.getItem("ipaim-token")) {
+async function cachedLists<T>(resource: string, token = sessionToken()) {
   const prefix = `${scope(token)}:`;
   return (await listCachedResponses())
     .filter((entry) => entry.key.startsWith(prefix) && new URL(entry.key.slice(prefix.length), window.location.origin).pathname === resource && Array.isArray(entry.value))
@@ -648,7 +638,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
   const resource = parsedUrl.pathname;
   const prospectRelanceMatch = resource.match(/^\/prospects\/([^/]+)\/relances$/);
   if (prospectRelanceMatch && Array.isArray(value)) {
-    const token = window.sessionStorage.getItem("ipaim-token");
+    const token = sessionToken();
     const operations = await listOfflineOperations(token);
     const prospectWithPendingRelances = applyPendingProspectRelances(
       [{ id: prospectRelanceMatch[1], relances: value }],
@@ -657,7 +647,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
     return (asRecord(prospectWithPendingRelances)?.relances ?? value) as T;
   }
   if (resource === "/etudiants" && Array.isArray(asRecord(value)?.etudiants)) {
-    const token = window.sessionStorage.getItem("ipaim-token");
+    const token = sessionToken();
     const operations = await listOfflineOperations(token);
     if (!operations.length) return value;
     // Les personnes déjà connues : on réinscrit quelqu'un par son identifiant seulement.
@@ -672,7 +662,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
     return mergeStudents(value as unknown as StudentsList, operations, people) as T;
   }
   if (resource === "/paiements/non-affectes" && Array.isArray(value)) {
-    const token = window.sessionStorage.getItem("ipaim-token");
+    const token = sessionToken();
     const operations = await listOfflineOperations(token);
     const cached = await listCachedResponses();
     const cachedRows = cached
@@ -742,7 +732,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
   );
   if (detailMatch && Array.isArray(value)) {
     const [, collection, dossierId] = detailMatch;
-    const token = window.sessionStorage.getItem("ipaim-token");
+    const token = sessionToken();
     const operations = await listOfflineOperations(token);
     let elements = value as unknown[];
     if (elements.length === 0) {
@@ -832,7 +822,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
   if (resource === "/rh/pointage/enseignants" && Array.isArray(asRecord(value)?.lignes)) {
     // Les cours notés sans connexion apparaissent déjà dans la journée.
     const date = parsedUrl.searchParams.get("date");
-    const waiting = (await listOfflineOperations(window.sessionStorage.getItem("ipaim-token"))).flatMap((operation) => {
+    const waiting = (await listOfflineOperations(sessionToken())).flatMap((operation) => {
       const body = operation.path === "/scolarite/seances" && operation.method === "POST" ? asRecord(operation.body) : null;
       return body && body.date === date
         ? [{ id: operation.temporaryId, coursId: String(body.coursId), date: String(body.date), heureDebut: String(body.heureDebut), dureeMinutes: Number(body.dureeMinutes ?? 0), horsCreneau: body.horsCreneau === true, absents: Array.isArray(body.absents) ? body.absents.length : 0 }]
@@ -844,7 +834,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
   if (resource === "/scolarite/seances" && Array.isArray(value)) {
     // Séances déclarées hors ligne (cahier de textes et appel) de la classe affichée.
     const classId = parsedUrl.searchParams.get("classeId");
-    const operations = (await listOfflineOperations(window.sessionStorage.getItem("ipaim-token")))
+    const operations = (await listOfflineOperations(sessionToken()))
       .filter((operation) => operation.path === "/scolarite/seances" && operation.method === "POST");
     if (!operations.length || !classId) return value;
     const cached = await listCachedResponses();
@@ -880,7 +870,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
     // Notes saisies hors ligne : reportées dans la grille de la matière.
     const evaluationIds = new Set(gradeGrid.evaluations.map((evaluation) => String(asRecord(evaluation)?.id)));
     const pendingNotes = new Map<string, Record<string, unknown>>();
-    for (const operation of await listOfflineOperations(window.sessionStorage.getItem("ipaim-token"))) {
+    for (const operation of await listOfflineOperations(sessionToken())) {
       const match = operation.method === "PUT" ? operation.path.match(/^\/notes\/evaluations\/([^/]+)\/notes$/) : null;
       const notes = asRecord(operation.body)?.notes;
       if (!match || !evaluationIds.has(match[1]) || !Array.isArray(notes)) continue;
@@ -909,7 +899,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
   }
   if (/^\/notes\/evaluations\/[^/]+\/copies$/.test(resource) && Array.isArray(gradeGrid?.copies)) {
     const pendingCopies = new Map<string, Record<string, unknown>>();
-    for (const operation of await listOfflineOperations(window.sessionStorage.getItem("ipaim-token"))) {
+    for (const operation of await listOfflineOperations(sessionToken())) {
       const notes = asRecord(operation.body)?.notes;
       if (operation.method !== "PUT" || operation.path !== resource || !Array.isArray(notes)) continue;
       for (const note of notes.map(asRecord)) if (note) pendingCopies.set(String(note.code), note);
@@ -929,7 +919,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
     const query = parsedUrl.searchParams;
     const status = query.get("statut");
     if ((query.get("page") ?? "1") !== "1" || query.get("q") || (status && !status.split(",").includes("BROUILLON"))) return value;
-    const allOperations = await listOfflineOperations(window.sessionStorage.getItem("ipaim-token"));
+    const allOperations = await listOfflineOperations(sessionToken());
     const operations = allOperations.filter((operation) => operation.path === "/depenses" && operation.method === "POST");
     if (!operations.length) return value;
     const cached = await listCachedResponses();
@@ -960,7 +950,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
         fournisseur: suppliers.find((item) => item?.id === body.fournisseurId) ?? null,
         totalPaye: "0.00",
         resteAPayer: amount.toFixed(2),
-        actions: { modifier: false, soumettre: false, reprendre: false, valider: false, blocageValidation: null, receptionner: false, facturer: false, payer: false, blocagePaiement: null, annuler: false },
+        actions: { modifier: false, soumettre: false, reprendre: false, valider: false, validerPaie: false, blocageValidation: null, receptionner: false, facturer: false, payer: false, blocagePaiement: null, annuler: false },
         _offline: true,
         _pieces: allOperations.filter((candidate) => candidate.path === `/depenses/${operation.temporaryId}/pieces`).length,
         _soumission: allOperations.some((candidate) => candidate.path === `/depenses/${operation.temporaryId}/soumettre`),
@@ -970,7 +960,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
     return { ...gradeGrid, data: [...drafts.reverse(), ...gradeGrid.data], meta: meta ? { ...meta, total: Number(meta.total ?? 0) + drafts.length } : gradeGrid.meta } as T;
   }
   if (resource === "/paiements" && Array.isArray(value)) {
-    const token = window.sessionStorage.getItem("ipaim-token");
+    const token = sessionToken();
     const operations = await listOfflineOperations(token);
     const pendingPayments = operations.filter((operation) => operation.path === "/paiements" && operation.method === "POST");
     if (!pendingPayments.length) return value;
@@ -1048,7 +1038,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
   if (parsedUrl.searchParams.get("page") && parsedUrl.searchParams.get("page") !== "1") {
     const page = asRecord(value);
     if (resource !== "/prospects" || !Array.isArray(page?.data)) return value;
-    const token = window.sessionStorage.getItem("ipaim-token");
+    const token = sessionToken();
     const operations = await listOfflineOperations(token);
     return {
       ...page,
@@ -1067,7 +1057,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
   const data = page?.data;
   if (!createPath || !page || !Array.isArray(data)) return value;
 
-  const token = window.sessionStorage.getItem("ipaim-token");
+  const token = sessionToken();
   const operations = await listOfflineOperations(token);
   const cachedPeople = (await listCachedResponses())
     .filter((entry) => entry.key.startsWith(`${scope(token)}:`))
@@ -1237,7 +1227,7 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
 export function currentOfflineSession() {
   if (typeof window === "undefined") return null;
   try {
-    return JSON.parse(window.sessionStorage.getItem("ipaim-offline-session") ?? "null") as OfflineAccount | null;
+    return JSON.parse(sessionOffline() ?? "null") as OfflineAccount | null;
   } catch {
     return null;
   }

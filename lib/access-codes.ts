@@ -2,6 +2,7 @@ import { toast } from "@/components/feedback";
 import { API_URL } from "@/lib/connectivity";
 import { StudentAccessBatchSlip, loadPdfTools, studentAccessPdf, studentAccessSlipsPdf } from "@/lib/pdf-docs";
 import { logPrint } from "@/lib/print-log";
+import { sessionToken } from "@/lib/session-store";
 import { fileSlug } from "@/lib/words";
 
 // Les codes d'accès à l'application étudiant : donner un code à un étudiant ou
@@ -23,7 +24,7 @@ export type IssuedCode = AccountState & { codeActivation: string; etudiant: stri
 // Requête directe (sans clé d'idempotence) : la réponse contient le code en
 // clair, elle ne doit être conservée nulle part, ni ici ni sur le serveur.
 async function call<T>(path: string, method: "GET" | "POST" = "GET", body?: unknown): Promise<T> {
-  const token = window.sessionStorage.getItem("ipaim-token");
+  const token = sessionToken();
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {

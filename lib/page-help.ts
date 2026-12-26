@@ -1,4 +1,6 @@
+import { keepsFinances } from "@/lib/expenses";
 import { HelpedView } from "@/lib/routes";
+import { User } from "@/lib/types";
 
 /** L'aide d'un écran : une phrase, puis les gestes dans l'ordre. Rien d'autre. */
 export type PageHelp = { summary: string; steps: string[] };
@@ -93,7 +95,7 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
     steps: ["Ces réglages se font une fois par an.", "Rien n'est effacé : ce qui ne sert plus se désactive."],
   },
   "États de besoin": {
-    summary: "Les achats demandés et où ils en sont.",
+    summary: "Les dépenses demandées, et où elles en sont.",
     steps: ["« Demander une dépense » : dites quoi, combien et pourquoi, puis joignez une photo du devis.", "Le système écrit la lettre de demande et l'envoie avec.", "Touchez une demande pour voir qui doit répondre, et la réponse."],
   },
   "Validation des dépenses": {
@@ -133,8 +135,8 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
     steps: ["Touchez une note de 1 à 10 à chaque question : tout s'enregistre tout seul.", "« Envoyer mes notes » quand vous avez fini. Votre responsable vous note ensuite."],
   },
   "Journal des entrées et dépenses": {
-    summary: "Tout l'argent entré et sorti, pour un jour, un mois ou une année.",
-    steps: ["Choisissez le jour ou le mois : ce qu'il reste est écrit en haut.", "Touchez une ligne pour savoir d'où elle vient.", "La première fois, dites combien l'école avait : le système calcule ensuite tout seul."],
+    summary: "Un grand tableau : les entrées d'un côté, les sorties de l'autre, avec le total de chaque côté.",
+    steps: ["Choisissez le mois. Les paiements des étudiants, les dépenses validées et les salaires s'y écrivent tout seuls.", "« Par catégorie » montre ce qui coûte le plus. Touchez une ligne pour savoir d'où elle vient.", "« Ajouter une entrée », pour qui tient la comptabilité : un don, un prêt, une location…", "« Ajouter l'argent de départ », une seule fois : le système calcule ensuite ce qu'il reste."],
   },
   Comptabilité: {
     summary: "Les écritures de l'école. Elles se créent seules à partir des paiements et des dépenses.",
@@ -201,3 +203,16 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
     steps: ["« Comment imprimer les cartes ? » : il explique quoi toucher, avec le bouton pour y aller.", "« Qui n'a pas payé novembre en L1 ? » : il cherche la réponse dans vos données.", "Il ne montre que ce que vous avez le droit de voir."],
   },
 };
+
+/** Qui tient les finances ne demande pas : cette personne note, valide et annule, sur les mêmes écrans. */
+export const FINANCE_HELP: Partial<Record<HelpedView, PageHelp>> = {
+  "États de besoin": {
+    summary: "Toutes les dépenses de l'école : en cours, payées, refusées ou annulées.",
+    steps: ["« Ajouter une dépense » : dites pour quoi, combien et quand elle a été payée. Elle s'écrit aussitôt dans le livre des comptes.", "Touchez une dépense pour la lire, la valider ou l'annuler.", "Une dépense annulée quitte le livre des comptes, mais reste dans la liste."],
+  },
+  "Validation des dépenses": {
+    summary: "Les dépenses qui attendent votre décision, celles de tout le monde.",
+    steps: ["Touchez une dépense, dites quel jour et comment elle a été payée, puis « Valider » : elle s'écrit aussitôt dans le livre des comptes.", "« Refuser » demande une raison : la personne la verra.", "L'argent n'est pas encore sorti ? « Accepter sans payer » : la dépense reste ici jusqu'au paiement."],
+  },
+};
+export const pageHelp = (user: User | null, view: HelpedView): PageHelp => (keepsFinances(user) && FINANCE_HELP[view]) || PAGE_HELP[view];

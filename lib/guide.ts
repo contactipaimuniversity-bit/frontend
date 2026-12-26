@@ -1,4 +1,5 @@
 import { hasAccess, opens } from "@/lib/access";
+import { keepsFinances } from "@/lib/expenses";
 import { TEACHER_SPACE } from "@/lib/teacher-space";
 import { User } from "@/lib/types";
 
@@ -59,7 +60,13 @@ export const PROBLEMS: Problem[] = [
   {
     question: "Ma demande de dépense n'avance pas",
     answer: "Ouvrez-la : il est écrit qui doit donner son accord, ou qui doit payer.",
-    path: "/etats-de-besoin", button: "Voir mes demandes", when: sees("expenses"),
+    path: "/etats-de-besoin", button: "Voir mes demandes", when: (user) => hasAccess(user, "expenses") && !keepsFinances(user),
+  },
+  {
+    question: "J'ai validé ou ajouté une dépense par erreur",
+    answer: "Dans la liste des dépenses, touchez « Payées », ouvrez-la, puis « Annuler la dépense ». Elle quitte aussitôt le livre des comptes ; elle reste dans la liste, marquée « Annulée », avec votre raison.",
+    words: "annuler supprimer effacer corriger dépense payée validée trompé mauvais montant double livre des comptes sortie",
+    path: "/etats-de-besoin", button: "Voir les dépenses", when: keepsFinances,
   },
   {
     question: "Il n'y a plus assez de budget pour une dépense",
@@ -129,6 +136,6 @@ export const PROBLEMS: Problem[] = [
   {
     question: "On me demande de me reconnecter",
     words: "connexion session déconnecté expiré",
-    answer: "Pour protéger les données, la connexion se ferme après un certain temps. Reconnectez-vous : vous revenez sur le même écran.",
+    answer: "Une fois connecté, vous le restez 12 heures, même si vous fermez l'application. Ensuite, entrez de nouveau votre mot de passe : vous revenez sur le même écran. Si d'autres personnes utilisent cet appareil, touchez « Se déconnecter » dans « Mon compte » avant de partir.",
   },
 ];

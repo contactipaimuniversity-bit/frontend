@@ -38,13 +38,14 @@ export function BudgetPage({ user, refreshSignal }: { user: User | null; refresh
     <ul className="budget-lines">
       {items.map((line) => {
         const rest = Number(line.disponible);
-        const share = Number(line.budget) > 0 ? Math.min(100, Math.max(0, line.taux ?? 0)) : rest < 0 ? 100 : 0;
+        const foreseen = Number(line.budget) > 0;
+        const share = foreseen ? Math.min(100, Math.max(0, line.taux ?? 0)) : 0;
         return (
           <li key={line.categorieId}>
             <button type="button" onClick={() => setOpen(line)}>
               <strong>{line.categorie}</strong>
-              <i aria-hidden="true" data-over={rest < 0 || undefined}><i style={{ width: `${share}%` }} /></i>
-              <span>{rest < 0 ? <b className="tone-bad">Dépassé de {formatMoney(-rest)}</b> : Number(line.budget) > 0 ? <><b>{formatMoney(rest)}</b> sur {formatMoney(line.budget)}</> : "Rien de prévu"}</span>
+              <i aria-hidden="true" data-over={(foreseen && rest < 0) || undefined}><i style={{ width: `${share}%` }} /></i>
+              <span>{!foreseen ? (rest < 0 ? <><b>{formatMoney(-rest)}</b> dépensés, rien de prévu</> : "Rien de prévu") : rest < 0 ? <b className="tone-bad">Dépassé de {formatMoney(-rest)}</b> : <><b>{formatMoney(rest)}</b> sur {formatMoney(line.budget)}</>}</span>
             </button>
           </li>
         );

@@ -13,7 +13,7 @@ import { Due, duesOfApplication, duesOfPlan, duesWithoutPlan } from "@/lib/dues"
 import { searchIn } from "@/lib/search-match";
 import { PersonSheet, SheetEnrollment, StudentsList, left, remarksOf, sheetPath, studentsPath } from "@/lib/students";
 import { COLLECT_EVENT } from "@/lib/tasks";
-import { ApplicationFinance, ApplicationPage, PAYMENT_MODE_LABELS, PaymentTransaction, TuitionPlan, User, formatMoney, fullName } from "@/lib/types";
+import { ApplicationFinance, ApplicationPage, PAID_BY, PAYMENT_MODE_LABELS, PaymentTransaction, TuitionPlan, User, formatMoney, fullName } from "@/lib/types";
 
 // Recevoir de l'argent, d'où que l'on soit : qui paie, pour quoi, combien, et
 // le reçu s'affiche aussitôt. Le système connaît déjà tout ce qui est dû.
@@ -163,9 +163,8 @@ async function readDues(file: SheetEnrollment) {
   return { dues: duesWithoutPlan(file, finance), priced: true };
 }
 
-// Le bouton dit aussi comment c'est payé : une erreur se voit avant d'encaisser,
-// même quand le choix est plus bas que l'écran.
-const PAID_BY: Record<string, string> = { ESPECES: "en espèces", MOBILE_MONEY: "par mobile money", VIREMENT: "par virement", CHEQUE: "par chèque" };
+// Le bouton dit aussi comment c'est payé (PAID_BY) : une erreur se voit avant
+// d'encaisser, même quand le choix est plus bas que l'écran.
 const amountOf = (value: string) => Number(value.replace(/\s/g, "").replace(",", "."));
 
 function AmountForm({ dues, dueKey, person, note, onClose, onCollected }: { dues: Due[]; dueKey?: string; person: PersonSheet["personne"]; note?: ReactNode; onClose: () => void; onCollected: (payment: PaymentTransaction) => void }) {

@@ -3,13 +3,13 @@
 import { FormEvent, useState } from "react";
 import { ApiError, login, notifySessionChanged } from "@/lib/api";
 import { enrollOfflineAccount, forgetOfflineAccount, unlockOfflineAccount } from "@/lib/offline";
-import { User } from "@/lib/types";
+import { openSession, tokenContent } from "@/lib/session-store";
 import { BrandLogo } from "@/components/brand-logo";
 
 export function LoginScreen({
   onLoggedIn,
 }: {
-  onLoggedIn: (token: string, user: User, offlineReady?: boolean) => void;
+  onLoggedIn: (offlineReady: boolean) => void;
 }) {
   const [form, setForm] = useState({ email: "", motDePasse: "" });
   const [busy, setBusy] = useState(false);
@@ -32,7 +32,7 @@ export function LoginScreen({
     }
     try {
       const result = await login(form.email, form.motDePasse);
-      const userId = result.utilisateur.id ?? userIdFromToken(result.access_token);
+      const userId = result.utilisateur.id ?? tokenContent(result.access_token)?.sub;
       let offlineReady = false;
       if (userId) {
         try {
@@ -42,14 +42,9 @@ export function LoginScreen({
           offlineReady = false;
         }
       }
-      window.sessionStorage.removeItem("ipaim-offline-session");
-      window.sessionStorage.setItem("ipaim-token", result.access_token);
-      window.sessionStorage.setItem(
-        "ipaim-user",
-        JSON.stringify(result.utilisateur),
-      );
+      openSession(result.utilisateur, { token: result.access_token });
       notifySessionChanged();
-      onLoggedIn(result.access_token, result.utilisateur, offlineReady);
+      onLoggedIn(offlineReady);
     } catch (failure) {
       if (failure instanceof TypeError) {
         try {
@@ -101,23 +96,12 @@ export function LoginScreen({
 const offlineLoginExpired = "Cet appareil n’a pas eu internet depuis plus de 14 jours. Connectez-vous une fois avec internet pour continuer.";
 const offlineLoginUnavailable = "Il n’y a pas internet. Pour entrer quand même, il faut s’être déjà connecté sur cet appareil, avec le même email et le même mot de passe.";
 
-async function openLocalSession(email: string, password: string, onLoggedIn: (token: string, user: User, offlineReady?: boolean) => void) {
+async function openLocalSession(email: string, password: string, onLoggedIn: (offlineReady: boolean) => void) {
   const localAccount = await unlockOfflineAccount(email, password);
   if (!localAccount) return false;
   if (localAccount === "expired") return "expired" as const;
-  window.sessionStorage.removeItem("ipaim-token");
-  window.sessionStorage.setItem("ipaim-user", JSON.stringify(localAccount.user));
-  window.sessionStorage.setItem("ipaim-offline-session", JSON.stringify(localAccount));
+  openSession(localAccount.user, { offline: localAccount });
   notifySessionChanged();
-  onLoggedIn("", localAccount.user, true);
+  onLoggedIn(true);
   return true;
-}
-
-function userIdFromToken(token: string) {
-  try {
-    const payload = token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
-    return JSON.parse(atob(payload)).sub as string | undefined;
-  } catch {
-    return undefined;
-  }
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { currentOfflineSession, DuplicateNotice, listDuplicateNotices, listOfflineOperations, OfflineOperation, syncOfflineQueue } from "@/lib/offline";
 import { downloadOfflineReferenceData, lastOfflineDownload } from "@/lib/api";
 import { checkServer, isOffline } from "@/lib/connectivity";
+import { sessionToken } from "@/lib/session-store";
 
 const RETRY_INTERVAL_MS = 60_000;
 
@@ -40,16 +41,16 @@ export function useOfflineQueue(autoSync = true) {
 
   const refresh = useCallback(async () => {
     setOnline(!isOffline());
-    setLocalOnly(Boolean(currentOfflineSession()) && !window.sessionStorage.getItem("ipaim-token"));
+    setLocalOnly(Boolean(currentOfflineSession()) && !sessionToken());
     setDownloadedAt(lastOfflineDownload());
     setDuplicates(listDuplicateNotices());
-    const mine = await listOfflineOperations(window.sessionStorage.getItem("ipaim-token")).catch(() => []);
+    const mine = await listOfflineOperations(sessionToken()).catch(() => []);
     setOperations(mine);
     setOtherUsersCount(Math.max(0, (await listOfflineOperations().catch(() => [])).length - mine.length));
   }, []);
 
   const retry = useCallback(async () => {
-    const token = window.sessionStorage.getItem("ipaim-token");
+    const token = sessionToken();
     if (!token || isOffline()) return;
     if (syncPromiseRef.current) return syncPromiseRef.current;
     setSyncing(true);
@@ -66,7 +67,7 @@ export function useOfflineQueue(autoSync = true) {
 
   const syncAndDownload = useCallback(async () => {
     if (!autoSync) return;
-    const pending = await listOfflineOperations(window.sessionStorage.getItem("ipaim-token")).catch(() => []);
+    const pending = await listOfflineOperations(sessionToken()).catch(() => []);
     await retry();
     // Après un envoi, les copies locales des dossiers concernés sont à rafraîchir.
     await downloadOfflineReferenceData(pending.length > 0);
@@ -94,7 +95,7 @@ export function useOfflineQueue(autoSync = true) {
     // Tant qu'il reste des enregistrements à envoyer, on réessaie sans attendre l'utilisateur.
     const retryTimer = autoSync
       ? window.setInterval(() => {
-          void listOfflineOperations(window.sessionStorage.getItem("ipaim-token"))
+          void listOfflineOperations(sessionToken())
             .then(async (pending) => {
               if (pending.length && (await checkServer())) await syncAndDownload();
             })

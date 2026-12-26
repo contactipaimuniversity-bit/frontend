@@ -14,12 +14,13 @@ import {
 } from "./offline";
 
 import { toast, toastKept } from "../components/feedback";
-import { canOpenSheet, hasAccess } from "./access";
+import { canAccessView, canOpenSheet, hasAccess } from "./access";
 import { checkServer, isOffline, reportServerReachable } from "./connectivity";
 import { expensesPath, seesAllExpenses } from "./expenses";
 import { composeSheet } from "./offline-students";
 import { localDay } from "./periods";
 import { refusalText } from "./server-message";
+import { sessionToken, sessionUser } from "./session-store";
 import type { StudentsList } from "./students";
 import type { Application, Enrollment, Person, Prospect } from "./types";
 
@@ -319,7 +320,6 @@ function nextBehind() {
     queue.shift()!();
   }
 }
-const sessionToken = () => typeof window === "undefined" ? null : window.sessionStorage.getItem("ipaim-token");
 /**
  * Une lecture que personne n'attend : elle laisse passer les autres. Elle ne part plus
  * si la personne s'en est allée : elle serait faite au nom du collègue suivant.
@@ -473,7 +473,7 @@ function wasAborted(signal: AbortSignal | null | undefined) {
 
 function prefetchKey() {
   try {
-    return `${PREFETCH_KEY}:${(JSON.parse(window.sessionStorage.getItem("ipaim-user") ?? "null") as { id?: string } | null)?.id ?? ""}`;
+    return `${PREFETCH_KEY}:${(JSON.parse(sessionUser() ?? "null") as { id?: string } | null)?.id ?? ""}`;
   } catch {
     return PREFETCH_KEY;
   }
@@ -524,7 +524,7 @@ async function prefetchOfflineData(force: boolean | "complet", token: string) {
   };
   let user: import("./types").User | null = null;
   try {
-    user = JSON.parse(window.sessionStorage.getItem("ipaim-user") ?? "null") as import("./types").User | null;
+    user = JSON.parse(sessionUser() ?? "null") as import("./types").User | null;
   } catch {}
   // On ne demande que ce que l'utilisateur a le droit de consulter.
   const can = (area: import("./access").AccessArea) => hasAccess(user, area);
@@ -578,10 +578,8 @@ async function prefetchOfflineData(force: boolean | "complet", token: string) {
     // Référentiels du formulaire de dépense, pour préparer un brouillon sans connexion.
     can("expenses") ? read<unknown>("/finances/categories") : none,
     can("expenses") ? read<unknown>("/finances/fournisseurs") : none,
-    // Les demandes en cours et le budget : l'écran des dépenses s'ouvre aussi sans connexion.
-    can("expenses") ? read<unknown>(`${expensesPath(!seesAllExpenses(user))}&page=1&limit=100`) : none,
-    can("expenses") ? read<unknown>("/finances/budget") : none,
-    can("expenses") ? read<unknown>("/depenses/compteurs") : none,
+    // Les dépenses en cours et le budget : l'écran des dépenses s'ouvre aussi sans connexion.
+    ...(canAccessView(user, "États de besoin") ? [`${expensesPath(!seesAllExpenses(user))}&page=1&limit=100`, "/finances/budget", "/depenses/compteurs"].map((path) => read<unknown>(path)) : []),
   ]);
   await import("jspdf").catch(() => undefined);
   let applicationIds = applications.status === "fulfilled" ? applications.value : [];

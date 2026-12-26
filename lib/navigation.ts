@@ -19,8 +19,8 @@ export type NavTab = {
   more?: boolean;
   /** Condition en plus du droit d'ouvrir l'écran. */
   when?: (user: User | null) => boolean;
-  /** Le travail dont le nombre s'affiche sur l'onglet : quelqu'un attend une réponse ici. */
-  waiting?: string;
+  /** Les travaux dont le nombre s'affiche sur l'onglet : quelqu'un attend une réponse ici. */
+  waiting?: string[];
 };
 export type NavSection = { key: string; label: string; icon: LucideIcon; tabs: NavTab[] };
 
@@ -62,7 +62,7 @@ export const NAV_SECTIONS: NavSection[] = [
       { view: "Paiements", vue: "journal", aussi: ["affectation"], label: "Paiements reçus", hint: "Encaisser, retrouver un paiement, réimprimer un reçu" },
       { view: "Paiements", vue: "mensualites", aussi: ["retards"], label: "Qui doit payer", hint: "Les étudiants qui n'ont pas encore payé" },
       { view: "Paiements", vue: "caisse", label: "Caisse", hint: "L'argent reçu chaque jour par chaque caissier" },
-      { view: "Validation des encaissements", label: "Argent remis", hint: "Confirmer l'argent remis par la caisse", waiting: "encaissements-a-valider" },
+      { view: "Validation des encaissements", label: "Argent remis", hint: "Confirmer l'argent remis par la caisse", waiting: ["encaissements-a-valider"] },
       { view: "Frais de scolarité", vue: "confirmer", label: "Bourses à confirmer", hint: "Les boursiers dont la moyenne est trop basse", more: true },
     ],
   },
@@ -84,9 +84,9 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Dépenses",
     icon: ReceiptText,
     tabs: [
-      { view: "États de besoin", label: "Demandes de dépense", hint: "Demander un achat et suivre où il en est" },
-      { view: "Validation des dépenses", label: "À valider", hint: "Accepter ou refuser une demande de dépense", waiting: "depenses-a-valider" },
-      { view: "Exécution des dépenses", label: "À payer", hint: "Livraison, facture puis paiement du fournisseur", waiting: "depenses-a-executer" },
+      { view: "États de besoin", label: "Liste des dépenses", hint: "Ce qui est demandé, payé ou refusé ; en ajouter ou en demander une" },
+      { view: "Validation des dépenses", label: "À valider", hint: "Valider, refuser ou annuler une dépense", waiting: ["depenses-a-valider", "depenses-a-executer"] },
+      { view: "Exécution des dépenses", label: "À payer", hint: "Livraison, facture puis paiement du fournisseur", waiting: ["depenses-a-executer"], when: (user) => !canAccessView(user, "Validation des dépenses") },
       { view: "Budget", label: "Budget", hint: "Ce qui est prévu et ce qui reste par catégorie" },
     ],
   },
@@ -108,7 +108,7 @@ export const NAV_SECTIONS: NavSection[] = [
     label: "Comptabilité",
     icon: Calculator,
     tabs: [
-      { view: "Journal des entrées et dépenses", label: "Argent entré et sorti", hint: "Tout ce qui est entré et sorti, par jour ou par mois" },
+      { view: "Journal des entrées et dépenses", label: "Livre des comptes", hint: "Les entrées d'un côté, les dépenses de l'autre, mois par mois ; ajouter une entrée" },
       { view: "Comptabilité", vue: "journal", label: "Écritures", hint: "Les écritures comptables, dans l'ordre" },
       { view: "Comptabilité", vue: "comptes", aussi: ["balance", "livre", "plan"], label: "Comptes", hint: "Balance, grand livre et plan comptable : ce qu'il y a dans chaque compte" },
       { view: "Comptabilité", vue: "etats", label: "Résultat et bilan", hint: "Ce que l'école a gagné et ce qu'elle possède" },

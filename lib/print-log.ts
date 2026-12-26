@@ -1,4 +1,5 @@
 import { API_URL } from "@/lib/offline";
+import { sessionToken } from "@/lib/session-store";
 
 export type PrintDocument = "RECU_PAIEMENT" | "RECU_REMBOURSEMENT" | "CERTIFICAT_BOURSE" | "CERTIFICAT_INSCRIPTION" | "BON_COMMANDE" | "RAPPORT_ACTIVITE" | "LISTE_BOURSIERS" | "LISTE_DEMANDES_BOURSE" | "LISTE_INSCRITS" | "ACCES_ETUDIANT" | "BULLETIN_NOTES" | "PV_DELIBERATION" | "BULLETIN_PAIE" | "CARTE_ETUDIANT" | "CARTE_EMPLOYE" | "RELEVE_NOTES" | "FICHE_ANONYMAT" | "CERTIFICAT_SCOLARITE" | "ATTESTATION_REUSSITE" | "DIPLOME";
 export type PrintRecord = {
@@ -34,7 +35,7 @@ function writePending(pending: PendingPrint[]) {
 // Envoie les impressions en attente. Celles faites hors ligne partent au retour de la connexion.
 export async function flushPrintLog() {
   if (typeof window === "undefined" || flushing || !navigator.onLine) return;
-  const token = window.sessionStorage.getItem("ipaim-token");
+  const token = sessionToken();
   if (!token) return;
   flushing = true;
   try {

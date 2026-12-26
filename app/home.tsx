@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { Clock } from "lucide-react";
 import { DashboardHome } from "@/components/dashboard-home";
@@ -48,7 +48,7 @@ import { DayPage, ReportsPage } from "@/components/reports-page";
 import { apiFetch, notifySessionChanged } from "@/lib/api";
 import { applyColorMode, applyColorPreset, applyTextSize, applyUiStyle, readColorMode, readColorPreset, readTextSize, readUiStyle } from "@/lib/theme";
 import { OfflineAccount, sentAddress } from "@/lib/offline";
-import { forgetDataKey } from "@/lib/local-crypto";
+import { SESSION_KEYS, closeSession, keepSessionUser, sessionToken, sessionUser, tokenContent } from "@/lib/session-store";
 import { canAccessView, canOpenSheet } from "@/lib/access";
 import { navigateTo, parsePath, pathForView, replaceAddress } from "@/lib/routes";
 import { UserManualPage } from "@/components/user-manual-page";
@@ -85,22 +85,20 @@ const subscribeToSession = (onChange: () => void) => {
 const useStoredValue = (key: string) =>
   useSyncExternalStore(
     subscribeToSession,
-    () => window.sessionStorage.getItem(key),
+    () => window.localStorage.getItem(key),
     () => null,
   );
 
 // Faux côté serveur et au tout premier rendu, vrai dès que le navigateur a la main :
-// la session (sessionStorage) n'est lisible qu'à ce moment-là.
+// la connexion gardée sur l'appareil n'est lisible qu'à ce moment-là.
 const noSubscription = () => () => undefined;
 const useHydrated = () => useSyncExternalStore(noSubscription, () => true, () => false);
 
 export default function Home() {
   const hydrated = useHydrated();
-  const storedToken = useStoredValue("ipaim-token");
-  const storedUser = useStoredValue("ipaim-user");
-  const storedOfflineSession = useStoredValue("ipaim-offline-session");
-  const [temporaryToken, setTemporaryToken] = useState<string | null>(null);
-  const [temporaryUser, setTemporaryUser] = useState<User | null>(null);
+  const token = useStoredValue(SESSION_KEYS.token);
+  const storedUser = useStoredValue(SESSION_KEYS.user);
+  const storedOfflineSession = useStoredValue(SESSION_KEYS.offline);
   const pathname = usePathname();
   const route = parsePath(pathname);
   const view = route.view;
@@ -109,14 +107,11 @@ export default function Home() {
   const [workKey, setWorkKey] = useState(0);
   const [sheetView, setSheetView] = useState<ViewName>("Étudiants");
   const [offlineAccessWarning, setOfflineAccessWarning] = useState(false);
-  const [sessionExpired, setSessionExpired] = useState(false);
-  const token = temporaryToken ?? storedToken;
-  const user =
-    temporaryUser ?? (storedUser ? (JSON.parse(storedUser) as User) : null) ??
-    (storedOfflineSession ? (JSON.parse(storedOfflineSession) as OfflineAccount).user : null);
-  const offlineAccount = storedOfflineSession
-    ? JSON.parse(storedOfflineSession) as OfflineAccount
-    : null;
+  // Le jeton refusé par le serveur : une nouvelle connexion, ici ou dans une autre fenêtre, ferme le message.
+  const [refusedToken, setRefusedToken] = useState<string | null>(null);
+  const sessionExpired = Boolean(token) && refusedToken === token;
+  const offlineAccount = useMemo(() => (storedOfflineSession ? (JSON.parse(storedOfflineSession) as OfflineAccount) : null), [storedOfflineSession]);
+  const user = useMemo(() => (storedUser ? (JSON.parse(storedUser) as User) : offlineAccount?.user ?? null), [storedUser, offlineAccount]);
   const adminOnlyView = view === "Audit" || view === "Suggestions" || view === "Corbeille" || view === "Impressions" || view === "Sauvegardes";
   // Une fiche s'ouvre par la personne, par son inscription ou par sa demande : c'est la même.
   const sheetId = route.personId ?? route.studentId ?? route.dossier?.id ?? null;
@@ -163,21 +158,26 @@ export default function Home() {
     // fenêtre avant de renvoyer vers la connexion, plutôt que de faire
     // disparaître l'écran sans un mot.
     const announceExpiredSession = () => {
-      if (window.sessionStorage.getItem("ipaim-token")) setSessionExpired(true);
+      setRefusedToken(sessionToken());
     };
     window.addEventListener("ipaim-session-expired", announceExpiredSession);
     return () => window.removeEventListener("ipaim-session-expired", announceExpiredSession);
+  }, []);
+
+  // Une autre fenêtre a changé de compte : rien de l'ancien ne reste en mémoire dans celle-ci.
+  useEffect(() => {
+    const onOtherWindow = (event: StorageEvent) => {
+      if (event.key === SESSION_KEYS.token && tokenContent(event.oldValue)?.sub !== tokenContent(event.newValue)?.sub) forgetLoaded();
+    };
+    window.addEventListener("storage", onOtherWindow);
+    return () => window.removeEventListener("storage", onOtherWindow);
   }, []);
 
   // Ferme la session expirée (les enregistrements hors ligne en attente restent
   // sur l'appareil) ; l'adresse de la page est conservée pour y revenir.
   const reconnect = () => {
     forgetLoaded();
-    window.sessionStorage.removeItem("ipaim-token");
-    window.sessionStorage.removeItem("ipaim-user");
-    setTemporaryToken(null);
-    setTemporaryUser(null);
-    setSessionExpired(false);
+    closeSession();
     notifySessionChanged();
   };
 
@@ -217,9 +217,9 @@ export default function Home() {
       void apiFetch<User>("/auth/me", { skipCache: true })
         .then((fresh) => {
           const serialized = JSON.stringify(fresh);
-          if (!window.sessionStorage.getItem("ipaim-token") || window.sessionStorage.getItem("ipaim-user") === serialized) return;
-          window.sessionStorage.setItem("ipaim-user", serialized);
-          setTemporaryUser((current) => (current ? fresh : current));
+          // La réponse arrive parfois après un changement de compte : elle ne vaut que pour celui qui l'a demandée.
+          if (sessionToken() !== token || sessionUser() === serialized) return;
+          keepSessionUser(fresh);
           notifySessionChanged();
         })
         .catch(() => undefined);
@@ -240,12 +240,7 @@ export default function Home() {
 
   const logout = () => {
     forgetLoaded();
-    window.sessionStorage.removeItem("ipaim-token");
-    window.sessionStorage.removeItem("ipaim-user");
-    window.sessionStorage.removeItem("ipaim-offline-session");
-    forgetDataKey();
-    setTemporaryToken(null);
-    setTemporaryUser(null);
+    closeSession();
     notifySessionChanged();
     // Le suivant commence à l'accueil, pas sur l'écran de celui qui s'en va.
     replaceAddress("/");
@@ -259,11 +254,9 @@ export default function Home() {
   if (!token && !offlineAccount)
     return (
       <LoginScreen
-        onLoggedIn={(newToken, newUser, offlineReady) => {
+        onLoggedIn={(offlineReady) => {
           forgetLoaded();
-          setTemporaryToken(newToken);
-          setTemporaryUser(newUser);
-          setOfflineAccessWarning(offlineReady === false);
+          setOfflineAccessWarning(!offlineReady);
         }}
       />
     );
@@ -272,7 +265,7 @@ export default function Home() {
   const detail = Boolean(sheetId || route.newStudent || route.newApplication || route.classId || route.gradeCourseId || route.resultsClassId || route.employeeId || route.evaluatedId || route.auditUserId);
   const layoutView: ViewName = activeView === "Vue d'ensemble" ? activeView : sheetId ? sheetView : activeView === "Fiche dossier" ? "Demandes de bourse" : activeView;
   return (
-    <DashboardLayout user={user} view={layoutView} path={pathname ?? "/"} detail={detail} work={work} onRefresh={refresh} onOpenSync={() => setView("Synchronisation")}>
+    <DashboardLayout key={user?.id} user={user} view={layoutView} path={pathname ?? "/"} detail={detail} work={work} onRefresh={refresh} onOpenSync={() => setView("Synchronisation")}>
       {offlineAccessWarning && (
         <div className="api-error">
           Sans internet, le logiciel ne pourra pas s’ouvrir sur cet appareil. Tant que vous avez internet, tout marche.
@@ -294,7 +287,7 @@ export default function Home() {
       ) : activeView === "Paiements" ? (
         <PaymentsPage user={user} refreshSignal={refreshKey} onChanged={refreshWork} />
       ) : activeView === "Profil" ? (
-        <MyAccountPage user={user} onLogout={logout} onUpdated={(updated) => { setTemporaryUser(updated); window.sessionStorage.setItem("ipaim-user", JSON.stringify(updated)); }} />
+        <MyAccountPage user={user} onLogout={logout} onUpdated={(updated) => { keepSessionUser(updated); notifySessionChanged(); }} />
       ) : activeView === "Paramètres" ? (
         <SettingsPage user={user} section={route.settingsSection ?? null} refreshSignal={refreshKey} />
       ) : activeView === "À propos du SGI" ? (
@@ -338,7 +331,7 @@ export default function Home() {
       ) : activeView === "Mon évaluation" ? (
         <MyEvaluationPage user={user} refreshSignal={refreshKey} onChanged={refreshWork} />
       ) : activeView === "Journal des entrées et dépenses" ? (
-        <MoneyJournalPage user={user} refreshSignal={refreshKey} />
+        <MoneyJournalPage user={user} refreshSignal={refreshKey} onChanged={refreshWork} />
       ) : activeView === "Comptabilité" ? (
         <AccountingPage user={user} refreshSignal={refreshKey} onChanged={refreshWork} />
       ) : activeView === "Sauvegardes" ? (
@@ -354,19 +347,16 @@ export default function Home() {
           needsOnlineAuthentication={!token && Boolean(offlineAccount)}
           onReconnect={() => {
             forgetLoaded();
-            window.sessionStorage.removeItem("ipaim-offline-session");
-            window.sessionStorage.removeItem("ipaim-user");
-            setTemporaryToken(null);
-            setTemporaryUser(null);
+            closeSession();
             notifySessionChanged();
           }}
         />
       ) : activeView === "États de besoin" ? (
-        <ExpensesPage user={user} refreshSignal={refreshKey} />
+        <ExpensesPage user={user} refreshSignal={refreshKey} onChanged={refreshWork} />
       ) : activeView === "Validation des dépenses" ? (
-        <ExpenseApprovalPage user={user} refreshSignal={refreshKey} />
+        <ExpenseApprovalPage user={user} refreshSignal={refreshKey} onChanged={refreshWork} />
       ) : activeView === "Exécution des dépenses" ? (
-        <ExpenseExecutionPage user={user} refreshSignal={refreshKey} />
+        <ExpenseExecutionPage user={user} refreshSignal={refreshKey} onChanged={refreshWork} />
       ) : activeView === "Budget" ? (
         <BudgetPage user={user} refreshSignal={refreshKey} />
       ) : activeView === "Fiches d'accès" ? (

@@ -5,6 +5,7 @@ import { send } from "@/components/ui-kit";
 import { API_URL } from "@/lib/offline";
 import { StaffCard, StudentCard, loadPdfTools, staffCardsPdf, studentCardsPdf } from "@/lib/pdf-docs";
 import { logPrint } from "@/lib/print-log";
+import { sessionToken } from "@/lib/session-store";
 
 type IssuedCard = {
   carteId: string;
@@ -22,7 +23,7 @@ type IssuedCard = {
 // 4:5 et compressée en JPEG pour le PDF. Sans photo, la carte affiche les initiales.
 async function cardPhoto(personId: string): Promise<string | null> {
   try {
-    const token = window.sessionStorage.getItem("ipaim-token");
+    const token = sessionToken();
     const response = await fetch(`${API_URL}/personnes/${personId}/photo`, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
     if (!response.ok) return null;
     const bitmap = await createImageBitmap(await response.blob());

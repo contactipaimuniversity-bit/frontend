@@ -8,7 +8,7 @@ const PARTS: Array<[part: string, use: string]> = [
   ["Cours et notes", "Les classes, l'emploi du temps, l'appel, les notes et les bulletins."],
   ["Dépenses et budget", "De la demande au paiement, avec ce qui reste pour l'année."],
   ["Personnel et paie", "Les contrats, les présences, les congés et les fiches de paie."],
-  ["Comptabilité", "Elle s'écrit toute seule à partir des paiements, des dépenses et de la paie."],
+  ["Comptabilité", "Le livre des comptes : ce qui entre d'un côté, ce qui sort de l'autre. Il s'écrit presque tout seul."],
   ["Sans internet", "Le travail continue, et part tout seul au retour de la connexion."],
 ];
 

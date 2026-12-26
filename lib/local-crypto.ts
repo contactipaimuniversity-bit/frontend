@@ -1,10 +1,11 @@
 // Chiffrement des données de consultation gardées sur l'appareil (AES-GCM).
 // La clé est dérivée du mot de passe à la connexion et ne vit que le temps de
-// la session du navigateur : sans le mot de passe, la copie locale est illisible.
+// la connexion : une fois déconnecté, la copie locale est illisible sans le mot de passe.
 // La file d'attente des saisies n'est pas chiffrée : elle doit rester lisible
 // quoi qu'il arrive, pour ne jamais perdre un enregistrement.
 
-const KEY_STORAGE = "ipaim-cle-locale";
+import { keepSessionDataKey, sessionDataKey } from "./session-store";
+
 let imported: { raw: string; key: CryptoKey } | null = null;
 
 export type Sealed = { iv: Uint8Array; data: ArrayBuffer };
@@ -31,17 +32,12 @@ export async function dataKeyFingerprint(rawKey: string) {
 }
 
 export function rememberDataKey(rawKey: string) {
-  window.sessionStorage.setItem(KEY_STORAGE, rawKey);
-  imported = null;
-}
-
-export function forgetDataKey() {
-  window.sessionStorage.removeItem(KEY_STORAGE);
+  keepSessionDataKey(rawKey);
   imported = null;
 }
 
 async function currentKey() {
-  const raw = typeof window === "undefined" ? null : window.sessionStorage.getItem(KEY_STORAGE);
+  const raw = sessionDataKey();
   if (!raw) return null;
   if (imported?.raw !== raw)
     imported = { raw, key: await crypto.subtle.importKey("raw", fromBase64(raw), "AES-GCM", false, ["encrypt", "decrypt"]) };

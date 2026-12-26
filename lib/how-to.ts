@@ -1,8 +1,9 @@
 import type { LucideIcon } from "lucide-react";
 import { hasAccess, opens } from "@/lib/access";
+import { keepsFinances } from "@/lib/expenses";
 import { PROBLEMS, teacherOnly } from "@/lib/guide";
 import { NAV_SECTIONS, canOpenView, pathForTab } from "@/lib/navigation";
-import { PAGE_HELP } from "@/lib/page-help";
+import { FINANCE_HELP, PAGE_HELP } from "@/lib/page-help";
 import { HelpedView } from "@/lib/routes";
 import { matchLevel, normalizeSearch, rankAnswers } from "@/lib/search-match";
 import { PERSONAL_SETTINGS, SETTING_GROUPS, pathForSetting } from "@/lib/settings";
@@ -96,7 +97,11 @@ const GESTURES: Record<string, Gesture[]> = {
     { title: "Noter le départ d'un employé", words: "démission licencier licenciement quitter partir fin renvoyer professeur supprimer", steps: [SHEET, "Touchez « Départ de l'école » : son nom sort de la liste, mais rien n'est effacé."], ...STAFF, when: edits("hr") },
     { title: "Embaucher une personne qui a postulé", words: "recruter recrutement candidature candidat retenir travail", steps: ["Ouvrez sa candidature, puis « Retenir ».", "Touchez « Embaucher » : sa fiche d'employé est créée."], button: "Voir les candidatures", path: "/recrutement", when: both(edits("recruiting"), edits("hr")) },
   ],
+  depenses: [
+    { title: "Annuler une dépense", words: "supprimer effacer retirer enlever corriger dépense erreur trompé montant double payée validée livre comptes", steps: ["Ouvrez la dépense, puis « Annuler la dépense ». Si elle est déjà payée, elle est dans « Payées ».", "Elle quitte le livre des comptes, mais reste dans la liste avec votre raison."], button: "Voir les dépenses", path: "/etats-de-besoin", when: keepsFinances },
+  ],
   comptabilite: [
+    { title: "Voir ce qui coûte le plus", words: "cher catégorie comparer dépense dépenses mois trop sortie total", steps: ["Choisissez le mois, puis cochez « Par catégorie » : la plus grosse dépense est en premier."], button: "Ouvrir le livre des comptes", path: "/journal", when: sees("accounting", "payment-validation") },
     { title: "Ajouter une écriture à la main", words: "opération comptable passer saisir débit crédit journal", steps: ["Touchez « Ajouter une écriture », puis dites d'où vient l'argent et où il va."], button: "Voir les écritures", path: "/comptabilite?vue=journal", when: edits("accounting") },
   ],
   reglages: [
@@ -120,10 +125,16 @@ const ALL: HowTo[] = [
     steps: [PERSONAL_SETTINGS.includes(item) && item.view === "Profil" ? "C'est dans « Mon compte » : touchez votre nom, en bas du menu." : "C'est dans « Réglages », en bas du menu."],
     when: item.when ?? ((user) => canOpenView(user, item.view)),
   })),
-  ...NAV_SECTIONS.flatMap((section) => section.tabs.map((tab): HowTo => ({
-    key: `${section.key}-${slug(tab.label)}`, kind: "ecran", title: tab.label, words: `${tab.hint} ${section.label}`, hint: tab.hint, section: section.key, button: "Ouvrir", path: pathForTab(tab),
-    steps: PAGE_HELP[tab.view as HelpedView].steps, when: (user) => canOpenView(user, tab.view) && (!tab.when || tab.when(user)),
-  }))),
+  ...NAV_SECTIONS.flatMap((section) => section.tabs.flatMap((tab) => {
+    const view = tab.view as HelpedView;
+    const finance = FINANCE_HELP[view];
+    const screen = (steps: string[], who: (user: User | null) => boolean): HowTo => ({
+      key: `${section.key}-${slug(tab.label)}`, kind: "ecran", title: tab.label, words: `${tab.hint} ${section.label}`, hint: tab.hint, section: section.key, button: "Ouvrir", path: pathForTab(tab),
+      steps, when: (user) => canOpenView(user, tab.view) && (!tab.when || tab.when(user)) && who(user),
+    });
+    // Un même écran s'explique autrement à qui tient les finances : chacun ne lit que son texte.
+    return finance ? [screen(PAGE_HELP[view].steps, (user) => !keepsFinances(user)), screen(finance.steps, keepsFinances)] : [screen(PAGE_HELP[view].steps, () => true)];
+  })),
 ];
 
 export const howToFor = (user: User | null, key: string) => ALL.find((item) => item.key === key && item.when(user)) ?? null;

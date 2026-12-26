@@ -1,7 +1,7 @@
 L'INTERFACE DE L'IPAIM
 ======================
 
-Version : 25/12/2026
+Version : 26/12/2026
 Projet : front (Next.js / React), avec le serveur sgi (NestJS / Prisma)
 
 1. DÉMARRER
@@ -62,9 +62,19 @@ Cours et notes
   Cours et appel             components/lessons-page.tsx
   Bulletins et résultats     components/results-page.tsx
 
-Dépenses                     components/expenses-pages.tsx, budget-page.tsx
+Dépenses
+  Liste des dépenses, à valider
+                             components/expenses-pages.tsx
+  Une dépense, du début à la fin
+                             components/expense-window.tsx (la même fenêtre partout)
+  Ajouter une dépense payée  components/expense-entry.tsx
+  Demander une dépense       components/expense-request.tsx
+  Budget                     components/budget-page.tsx
 Personnel et paie            components/hr-page.tsx, staff-sheet.tsx, payroll-page.tsx
-Comptabilité                 components/accounting-page.tsx
+Comptabilité
+  Livre des comptes          components/money-journal-page.tsx
+  Ajouter une entrée         components/money-entry.tsx
+  Écritures, comptes, bilan  components/accounting-page.tsx
 Rapports                     components/reports-page.tsx
 Réglages                     components/settings-page.tsx
   Site internet              components/website-page.tsx
@@ -101,6 +111,7 @@ Lire et écrire
   useLoad(chemin) lit et garde la dernière réponse, send(chemin, méthode, corps)
   enregistre, useAction() montre l'attente et l'erreur (components/ui-kit.tsx).
   Tout passe par apiFetch (lib/api.ts), qui ajoute la session.
+  La connexion reste ouverte 12 heures sur l'appareil, même application fermée (lib/session-store.ts).
 
 Les droits
   Le serveur décide. Le site cache seulement ce que la personne ne peut pas
@@ -122,6 +133,23 @@ Les papiers
 L'argent
   Un paiement annulé est retiré le jour où il est annulé. Tous les écrans et
   l'assistant suivent cette règle : sgi/src/common/recettes.ts.
+
+Les dépenses et le livre des comptes
+  « Tenir les finances », c'est avoir deux droits : « Donner son accord » et
+  « Payer les dépenses » (keepsFinances dans lib/expenses.ts, tientLesFinances
+  sur le serveur). Cette personne voit les dépenses de tout le monde.
+  - Valider veut dire que l'argent est sorti : elle dit le jour et le moyen, et
+    la dépense s'écrit aussitôt dans le livre des comptes, à ce jour-là.
+  - Ce qu'elle ajoute elle-même est déjà payé et n'attend personne.
+  - Elle peut annuler une dépense, même payée : elle quitte le livre des comptes
+    et reste dans la liste, marquée « Annulée », avec la raison.
+  - Au-dessus du montant choisi dans « Accord pour les dépenses », ce que les
+    autres demandent attend toujours deux accords.
+  Qui n'a que l'accord accepte ; qui ne fait que payer note la livraison, la
+  facture puis le paiement, dans « À payer ».
+  Le livre des comptes s'écrit tout seul avec les paiements des étudiants, les
+  dépenses payées et les salaires versés. On y ajoute à la main le reste : un
+  don, un prêt, une location. Il n'y a pas d'autre registre à tenir.
 
 L'apparence
   Quatre styles au choix dans « Mon compte » : clair (celui de départ), studio,

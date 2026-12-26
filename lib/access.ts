@@ -81,7 +81,8 @@ export const VIEW_ACCESS: Partial<Record<ViewName, AccessArea | AccessArea[]>> =
   Référentiels: "references",
   // Le rapport complet, ou les seuls chiffres attribués au poste.
   Rapports: ["reports", ...DASHBOARD_FIGURE_AREAS],
-  "États de besoin": "expenses",
+  // Qui contrôle les dépenses en voit la liste entière ; qui en demande y suit les siennes.
+  "États de besoin": ["expenses", "expense-approval", "expense-final-approval", "expense-payment", "finance-settings"],
   "Validation des dépenses": ["expense-approval", "expense-final-approval"],
   "Exécution des dépenses": "expense-payment",
   Budget: ["finance-settings", "expense-approval", "expense-final-approval", "expense-payment"],

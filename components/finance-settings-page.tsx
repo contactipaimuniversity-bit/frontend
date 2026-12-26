@@ -90,13 +90,13 @@ function Years({ canEdit, signal }: SectionProps) {
 // ---------- Qui donne son accord ----------
 
 const ALWAYS = [
-  "Personne ne peut accepter ni payer une dépense qu'il a lui-même demandée.",
+  "Valider une dépense veut dire que l'argent est sorti : elle s'écrit aussitôt dans le livre des comptes, au jour choisi.",
+  "Ce que note la personne qui tient les finances est déjà payé et n'attend l'accord de personne.",
+  "Les autres ne peuvent pas accepter ce qu'ils ont demandé eux-mêmes.",
   "Les deux accords viennent toujours de deux personnes différentes.",
   "Une demande part avec son devis, sa lettre et la raison de la dépense.",
-  "Le bon de commande est prêt dès que la dépense est acceptée.",
-  "On ne paie jamais sans facture, ni plus que le montant accepté.",
-  "La même facture d'un fournisseur ne peut pas être ajoutée deux fois.",
-  "Une dépense annulée reste visible, avec la raison.",
+  "On ne paie jamais plus que le montant accepté.",
+  "Une dépense annulée quitte le livre des comptes, mais reste dans la liste avec la raison.",
 ];
 
 function Rules({ user, canEdit, signal }: SectionProps & { user: User | null }) {
@@ -109,30 +109,33 @@ function Rules({ user, canEdit, signal }: SectionProps & { user: User | null }) 
   const save = (event: FormEvent) => {
     event.preventDefault();
     void action.run(async () => {
-      await send("/finances/parametres", "PATCH", { seuilDoubleValidation: current.seuilDoubleValidation, budgetBloquant: current.budgetBloquant, separationPaiement: current.separationPaiement }, true);
+      await send("/finances/parametres", "PATCH", { seuilDoubleValidation: current.seuilDoubleValidation, budgetBloquant: current.budgetBloquant }, true);
       toast("Règles enregistrées. Elles valent pour les prochaines demandes.");
       setDraft(null);
       rules.reload();
     });
   };
   const people = (names: string[]) => (names.length ? names.join(", ") : <span className="tone-bad">Personne pour l&apos;instant</span>);
+  const { finances, accord, deuxiemeAccord, paiement } = current.qui;
+  // Ceux qui n'ont que la moitié du travail ; le plus souvent, il n'y en a pas.
+  const [approveOnly, payOnly] = [accord, paiement].map((names) => names.filter((name) => !finances.includes(name)));
   return (
     <form className="entity-form rules-form" onSubmit={save}>
       <section className="sheet-part">
         <h2>Qui fait quoi</h2>
         <dl className="facts one">
-          <div><dt>Donnent leur accord</dt><dd>{people(current.qui.accord)}</dd></div>
-          <div><dt>Donnent le deuxième accord</dt><dd>{people(current.qui.deuxiemeAccord)}</dd></div>
-          <div><dt>Paient</dt><dd>{people(current.qui.paiement)}</dd></div>
+          <div><dt>Tiennent les finances : ils valident et paient, pour eux et pour tout le monde</dt><dd>{people(finances)}</dd></div>
+          {approveOnly.length > 0 && <div><dt>Donnent seulement leur accord</dt><dd>{people(approveOnly)}</dd></div>}
+          {payOnly.length > 0 && <div><dt>Paient seulement</dt><dd>{people(payOnly)}</dd></div>}
+          <div><dt>Donnent le deuxième accord</dt><dd>{people(deuxiemeAccord)}</dd></div>
         </dl>
         {user?.role === "admin" && <div><button type="button" className="link-button" onClick={() => navigateTo("/parametres/utilisateurs")}>Changer les droits d&apos;une personne</button></div>}
       </section>
       <fieldset disabled={!canEdit}>
         <section className="sheet-part">
           <h2>Règles</h2>
-          <label>Deux accords à partir de (F)<MoneyInput required value={String(current.seuilDoubleValidation).replace(/\.00$/, "")} onChange={(seuilDoubleValidation) => set({ seuilDoubleValidation })} /><small>En dessous, un seul accord suffit.</small></label>
+          <label>Deux accords à partir de (F)<MoneyInput required value={String(current.seuilDoubleValidation).replace(/\.00$/, "")} onChange={(seuilDoubleValidation) => set({ seuilDoubleValidation })} /><small>Pour ce que les autres demandent. En dessous, un seul accord suffit.</small></label>
           <label className="check-line"><input type="checkbox" checked={current.budgetBloquant} onChange={(event) => set({ budgetBloquant: event.target.checked })} /><span>Bloquer les demandes qui dépassent le budget<small>Sinon elles partent, marquées « Dépasse le budget », et il faut deux accords.</small></span></label>
-          <label className="check-line"><input type="checkbox" checked={current.separationPaiement} onChange={(event) => set({ separationPaiement: event.target.checked })} /><span>Celui qui a donné son accord ne paie pas<small>Décochez si vous êtes trop peu nombreux.</small></span></label>
         </section>
       </fieldset>
       <details className="sheet-more"><summary>Ce que le système fait toujours</summary><ul className="plain-list">{ALWAYS.map((line) => <li key={line}>{line}</li>)}</ul></details>

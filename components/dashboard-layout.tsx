@@ -102,7 +102,7 @@ export function DashboardLayout({ user, view, path, detail, work, onRefresh, onO
                 <h1>{place.title}</h1>
                 <div className="screen-actions" ref={setSlot} />
               </div>
-              {place.section && place.tab && <PageTabs label={place.section.label} tabs={place.section.tabs} current={place.tab} counts={(tab) => (tab.waiting ? work?.items.find((item) => item.key === tab.waiting)?.count ?? 0 : 0)} />}
+              {place.section && place.tab && <PageTabs label={place.section.label} tabs={place.section.tabs} current={place.tab} counts={(tab) => (work?.items ?? []).reduce((total, item) => (tab.waiting?.includes(item.key) ? total + item.count : total), 0)} />}
             </div>
           )}
           <div className="page-body" ref={body}>{children}</div>

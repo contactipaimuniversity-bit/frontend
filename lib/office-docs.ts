@@ -92,17 +92,17 @@ function columnName(index: number): string {
 }
 
 export type Tone = "ok" | "wait" | "bad";
-export type SheetColumn = { label: string; center?: boolean; bold?: boolean; /** Largeur voulue, pour une feuille à remplir. */ width?: number; tone?: (value: string) => Tone | undefined };
+export type SheetColumn = { label: string; center?: boolean; bold?: boolean; /** Une somme : à droite, avec ses espaces (1 141 000), et toujours un nombre pour le tableur. */ amount?: boolean; /** Largeur voulue, pour une feuille à remplir. */ width?: number; tone?: (value: string) => Tone | undefined };
 export type Sheet = { name: string; columns: SheetColumn[]; rows: Cell[][] };
 
 // Styles du classeur. Chaque style de ligne existe en blanc et en bande claire (+1).
-const STYLE = { brand: 1, title: 2, subtitle: 3, rule: 4, head: 5, headCenter: 6, total: 7, text: 8, center: 10, bold: 12, ok: 14, wait: 16, bad: 18 } as const;
+const STYLE = { brand: 1, title: 2, subtitle: 3, rule: 4, head: 5, headCenter: 6, total: 7, text: 8, center: 10, bold: 12, ok: 14, wait: 16, bad: 18, amount: 20 } as const;
 const NAVY = "FF14285C";
 const fontXml = (size: number, color: string, bold = false) => `<font>${bold ? "<b/>" : ""}<sz val="${size}"/><color rgb="${color}"/><name val="Calibri"/><family val="2"/></font>`;
 const fillXml = (color: string) => `<fill><patternFill patternType="solid"><fgColor rgb="${color}"/><bgColor indexed="64"/></patternFill></fill>`;
 const sideXml = (side: string, style: string, color: string) => `<${side} style="${style}"><color rgb="${color}"/></${side}>`;
-const xf = (font: number, fill: number, border: number, horizontal: string, wrap = true, indent = 0) =>
-  `<xf numFmtId="0" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${horizontal}" vertical="center"${wrap ? ' wrapText="1"' : ""}${indent ? ` indent="${indent}"` : ""}/></xf>`;
+const xf = (font: number, fill: number, border: number, horizontal: string, wrap = true, indent = 0, format = 0) =>
+  `<xf numFmtId="${format}"${format ? ' applyNumberFormat="1"' : ""} fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${horizontal}" vertical="center"${wrap ? ' wrapText="1"' : ""}${indent ? ` indent="${indent}"` : ""}/></xf>`;
 // Polices : 0 texte, 1 marque, 2 titre, 3 sous-titre, 4 en-tête, 5 gras, 6 vert, 7 orange, 8 rouge, 9 total.
 const FONTS = [fontXml(11, "FF1E283C"), fontXml(18, NAVY, true), fontXml(13, NAVY, true), fontXml(10, "FF5A6478"), fontXml(11, "FFFFFFFF", true), fontXml(11, "FF1E283C", true), fontXml(11, "FF166534", true), fontXml(11, "FF9A5B00", true), fontXml(11, "FFB91C1C", true), fontXml(11, NAVY, true)];
 // Fonds : 2 en-tête, 3 bande, 4 total. Bordures : 1 cellule, 2 filet doré.
@@ -112,7 +112,7 @@ const BORDERS = [
   `<border>${["left", "right", "top", "bottom"].map((side) => sideXml(side, "thin", "FFCFD7E6")).join("")}<diagonal/></border>`,
   `<border><left/><right/><top/>${sideXml("bottom", "medium", "FFC8941B")}<diagonal/></border>`,
 ];
-const pair = (font: number, horizontal: string, indent = 0) => [xf(font, 0, 1, horizontal, true, indent), xf(font, 3, 1, horizontal, true, indent)];
+const pair = (font: number, horizontal: string, indent = 0, format = 0) => [xf(font, 0, 1, horizontal, true, indent, format), xf(font, 3, 1, horizontal, true, indent, format)];
 const CELL_XFS = [
   '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>',
   xf(1, 0, 0, "left", false, 1),
@@ -128,6 +128,8 @@ const CELL_XFS = [
   ...pair(6, "center"),
   ...pair(7, "center"),
   ...pair(8, "center"),
+  // Format 3 : les milliers séparés, à la façon de l'ordinateur qui ouvre le fichier.
+  ...pair(0, "right", 1, 3),
 ];
 const STYLES_XML = `${XML_HEAD}<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="${FONTS.length}">${FONTS.join("")}</fonts><fills count="${FILLS.length}">${FILLS.join("")}</fills><borders count="${BORDERS.length}">${BORDERS.join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${CELL_XFS.length}">${CELL_XFS.join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
 
@@ -138,7 +140,7 @@ function sheetXml(sheet: Sheet, title: string, subtitle: string, total: string |
   const last = columnName(columns.length - 1);
   const styleOf = (column: SheetColumn, value: Cell) => {
     const tone = column.tone?.(String(value ?? ""));
-    return tone ? STYLE[tone] : column.center ? STYLE.center : column.bold ? STYLE.bold : STYLE.text;
+    return tone ? STYLE[tone] : column.amount ? STYLE.amount : column.center ? STYLE.center : column.bold ? STYLE.bold : STYLE.text;
   };
   // Le texte reste du texte (un téléphone garde son zéro, rien n'est lu comme une formule).
   const cell = (value: Cell, row: number, column: number, style: number) => {
@@ -158,7 +160,7 @@ function sheetXml(sheet: Sheet, title: string, subtitle: string, total: string |
   const merges = [1, 2, 3].map((row) => `${columnName(Math.min(1, columns.length - 1))}${row}:${last}${row}`).concat(total ? `A${endRow}:${last}${endRow}` : []);
   // Une feuille très large ne se réduit pas : elle deviendrait illisible une fois imprimée.
   const fit = columns.length <= 14;
-  return `${XML_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><tabColor rgb="${NAVY}"/><pageSetUpPr fitToPage="${fit ? 1 : 0}"/></sheetPr><dimension ref="A1:${last}${endRow}"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="${fit ? 0 : 3}" ySplit="${HEAD_ROW}" topLeftCell="${fit ? "A" : "D"}${HEAD_ROW + 1}" activePane="${fit ? "bottomLeft" : "bottomRight"}" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width.toFixed(1)}" customWidth="1"/>`).join("")}</cols><sheetData>${wide("IPAIM UNIVERSITY", 1, STYLE.brand, 26)}${wide(title, 2, STYLE.title, 20)}${wide(subtitle, 3, STYLE.subtitle, 17)}${wide("", 4, STYLE.rule, 6)}<row r="${HEAD_ROW}" ht="26" customHeight="1">${columns.map((column, index) => cell(column.label, HEAD_ROW, index, column.center || column.tone ? STYLE.headCenter : STYLE.head)).join("")}</row>${rows
+  return `${XML_HEAD}<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetPr><tabColor rgb="${NAVY}"/><pageSetUpPr fitToPage="${fit ? 1 : 0}"/></sheetPr><dimension ref="A1:${last}${endRow}"/><sheetViews><sheetView showGridLines="0" workbookViewId="0"><pane xSplit="${fit ? 0 : 3}" ySplit="${HEAD_ROW}" topLeftCell="${fit ? "A" : "D"}${HEAD_ROW + 1}" activePane="${fit ? "bottomLeft" : "bottomRight"}" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${widths.map((width, index) => `<col min="${index + 1}" max="${index + 1}" width="${width.toFixed(1)}" customWidth="1"/>`).join("")}</cols><sheetData>${wide("IPAIM UNIVERSITY", 1, STYLE.brand, 26)}${wide(title, 2, STYLE.title, 20)}${wide(subtitle, 3, STYLE.subtitle, 17)}${wide("", 4, STYLE.rule, 6)}<row r="${HEAD_ROW}" ht="26" customHeight="1">${columns.map((column, index) => cell(column.label, HEAD_ROW, index, column.center || column.tone || column.amount ? STYLE.headCenter : STYLE.head)).join("")}</row>${rows
     .map((values, index) => {
       const row = HEAD_ROW + 1 + index;
       // La hauteur suit le texte : retours à la ligne et textes plus longs que leur colonne.
