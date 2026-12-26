@@ -96,7 +96,7 @@ export function LoginScreen({
           <p className="login-help"><strong>Mot de passe oublié ?</strong> Demandez-en un nouveau à un administrateur.</p>
         </div>
       </section>
-      <footer>PEJOSOFT CORPORATION</footer>
+      <footer>Powered by PEJOSOFT CORPORATION</footer>
     </main>
   );
 }
