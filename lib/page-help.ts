@@ -128,7 +128,7 @@ export const PAGE_HELP: Record<HelpedView, PageHelp> = {
   },
   "Journal des entrées et dépenses": {
     summary: "Un grand tableau : les entrées d'un côté, les sorties de l'autre, avec le total de chaque côté.",
-    steps: ["Choisissez le mois. Les paiements des étudiants, les dépenses validées et les salaires s'y écrivent tout seuls.", "« Par catégorie » montre ce qui coûte le plus. Touchez une ligne pour savoir d'où elle vient.", "« Ajouter une entrée », pour qui tient la comptabilité : un don, un prêt, une location…", "« Ajouter l'argent de départ », une seule fois : le système calcule ensuite ce qu'il reste."],
+    steps: ["Choisissez le mois. Les paiements des étudiants, les dépenses validées et les salaires s'y écrivent tout seuls.", "« Par catégorie » montre ce qui coûte le plus. Touchez une ligne pour savoir d'où elle vient.", "« Ajouter une entrée », pour qui tient la comptabilité : un don, un prêt, une location…"],
   },
   Comptabilité: {
     summary: "Les écritures de l'école. Elles se créent seules à partir des paiements et des dépenses.",

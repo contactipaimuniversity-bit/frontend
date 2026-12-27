@@ -1201,7 +1201,7 @@ button.mark-line:hover { background: color-mix(in srgb, var(--ink) 3%, transpare
 }
 
 /* ---------- Argent, comptes et rapports ---------- */
-/* Ce qu'il y avait, ce qui est entré, ce qui est sorti, ce qu'il reste : une seule phrase, lue de gauche à droite. */
+/* Ce qui est entré, ce qui est sorti, la différence : une seule phrase, lue de gauche à droite. */
 .money-line { display: flex; flex-wrap: wrap; gap: 14px 40px; margin: 0; padding: 18px 22px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
 .money-line > div { display: grid; align-content: start; gap: 2px; min-width: 0; }
 .money-line dt { color: var(--muted); font-size: calc(15px * var(--text-zoom)); }

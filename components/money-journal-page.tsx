@@ -1,14 +1,13 @@
 "use client";
 
-import { FormEvent, ReactNode, useState } from "react";
-import { ChevronRight, FileSpreadsheet, Plus, Printer, Wallet } from "lucide-react";
+import { ReactNode, useState } from "react";
+import { ChevronRight, FileSpreadsheet, Plus, Printer } from "lucide-react";
 import { ADD_EXPENSE, ExpenseHost } from "@/components/expense-window";
 import { askReason, toast } from "@/components/feedback";
 import { MoneyEntry } from "@/components/money-entry";
-import { MoneyInput } from "@/components/money-input";
 import { PeriodPicker } from "@/components/period-picker";
 import { ListItem, ListRows } from "@/components/student-rows";
-import { ActionMenu, Facts, FormActions, LoadingBlock, Modal, PageActions, messageOf, send, useAction, useAutoOpen, useKept, useLoad } from "@/components/ui-kit";
+import { Facts, LoadingBlock, Modal, PageActions, messageOf, send, useAction, useAutoOpen, useKept, useLoad } from "@/components/ui-kit";
 import { canAccessView, hasAccess } from "@/lib/access";
 import { expenseMark, keepsFinances } from "@/lib/expenses";
 import { type Cell, type SheetColumn, officeLogo, saveOffice, xlsxFile } from "@/lib/office-docs";
@@ -30,13 +29,10 @@ type Journal = {
   totalEntrees: number;
   totalSorties: number;
   solde: number;
-  report: number | null;
-  soldeFin: number | null;
-  depart: { date: string; caisse: number; autres: number; saisiParNom: string } | null;
   aConfirmer: number;
   depensesNonPayees: { nombre: number; montant: number; liste: Unpaid[] };
 };
-type Open = { kind: "operation"; item: Operation } | { kind: "nature"; side: Side; nature: string } | { kind: "depense"; id: string } | { kind: "entree" } | { kind: "attente" } | { kind: "depart" };
+type Open = { kind: "operation"; item: Operation } | { kind: "nature"; side: Side; nature: string } | { kind: "depense"; id: string } | { kind: "entree" } | { kind: "attente" };
 type Line = { key: string; day?: string; name: string; detail: string; mark?: string; amount: number; onOpen: () => void };
 
 const SIDES: Record<Side, { title: string; total: string; nothing: string }> = {
@@ -71,10 +67,7 @@ export function MoneyJournalPage({ user, refreshSignal, onChanged }: { user: Use
   const operations = data?.operations ?? [];
   const items: Record<Side, Operation[]> = { ENTREE: operations.filter((item) => item.sens === "ENTREE"), SORTIE: operations.filter((item) => item.sens === "SORTIE") };
   const totals: Record<Side, number> = { ENTREE: data?.totalEntrees ?? 0, SORTIE: data?.totalSorties ?? 0 };
-  const known = Boolean(data && data.report !== null);
-  const now = debut <= localDay() && fin >= localDay();
   const scope = cash ? "Espèces seulement" : "Caisse, banque et mobile money";
-  const amount = (value: number | null) => (value === null ? "pas connu" : formatMoney(value));
   const fileName = `livre-des-comptes-${choice.scale}-${debut}${cash ? "-especes" : ""}`;
   const document = (task: () => Promise<unknown>) => void task().catch((failure) => toast(messageOf(failure, "Le document n'a pas pu être préparé."), "error"));
 
@@ -91,7 +84,6 @@ export function MoneyJournalPage({ user, refreshSignal, onChanged }: { user: Use
   const pages = (): Array<[Cell[], Cell[]]> => [
     ...Array.from({ length: Math.max(lines.ENTREE.length, lines.SORTIE.length) }, (_, index): [Cell[], Cell[]] => [written(lines.ENTREE[index]), written(lines.SORTIE[index])]),
     [half("TOTAL DES ENTRÉES", totals.ENTREE), half("TOTAL DES SORTIES", totals.SORTIE)],
-    ...(data && known ? [[half("SOLDE AU DÉBUT", data.report), half("SOLDE À LA FIN", data.soldeFin)] as [Cell[], Cell[]]] : []),
   ];
   const print = () => document(() => {
     const columns = (title: string) => [...(dated ? [{ label: "Date", width: 23 }] : []), { label: title, width: 82 }, { label: "Montant", width: 28, align: "right" as const }];
@@ -111,7 +103,7 @@ export function MoneyJournalPage({ user, refreshSignal, onChanged }: { user: Use
     saveOffice(xlsxFile({
       title: "Livre des comptes",
       subtitle: `${label} · ${scope}`,
-      total: `${known ? `Au début ${amount(data.report)} · ` : ""}entrées ${formatMoney(totals.ENTREE)} · sorties ${formatMoney(totals.SORTIE)}${known ? ` · à la fin ${amount(data.soldeFin)}` : ""}`,
+      total: `entrées ${formatMoney(totals.ENTREE)} · sorties ${formatMoney(totals.SORTIE)}`,
       sheets: [{ name: "Livre des comptes", columns: [...both("Entrées"), ...both("Sorties")], rows: pages().map((sides) => sides.flat()) }, { name: "Entrées", columns, rows: rows("ENTREE") }, { name: "Sorties", columns, rows: rows("SORTIE") }],
       logo: await officeLogo(),
     }), fileName, "xlsx");
@@ -130,10 +122,7 @@ export function MoneyJournalPage({ user, refreshSignal, onChanged }: { user: Use
     <div className="content-scroll">
       <PageActions>
         <button type="button" className="secondary-button" disabled={!operations.length} onClick={print}><Printer size={18} aria-hidden="true" /> Imprimer</button>
-        <ActionMenu label="Autres actions" actions={[
-          { label: "Fichier Excel", hint: "Les entrées et les sorties, à ouvrir dans un tableur", icon: FileSpreadsheet, onClick: excel },
-          ...(canEdit ? [{ label: "Argent de départ", hint: data?.depart ? `Compté le ${dayText(localDay(data.depart.date))}` : "Ce que l'école avait un jour donné", icon: Wallet, onClick: () => setOpen({ kind: "depart" }) }] : []),
-        ]} />
+        <button type="button" className="secondary-button" disabled={!operations.length} onClick={excel}><FileSpreadsheet size={18} aria-hidden="true" /> Fichier Excel</button>
       </PageActions>
       <div className="list-tools">
         <PeriodPicker scale={choice.scale} day={choice.day} onChange={(scale, day) => setChoice({ scale, day })} />
@@ -144,12 +133,10 @@ export function MoneyJournalPage({ user, refreshSignal, onChanged }: { user: Use
       {!data ? !journal.error && <LoadingBlock lines={8} /> : (
         <>
           <dl className="money-line">
-            {known && <div><dt>Il y avait</dt><dd>{amount(data.report)}</dd></div>}
             <div className="in"><dt>Entré</dt><dd>+ {formatMoney(data.totalEntrees)}</dd>{data.aConfirmer > 0 && <dd className="note">dont {formatMoney(data.aConfirmer)} encore à la caisse</dd>}</div>
             <div className="out"><dt>Sorti</dt><dd>− {formatMoney(data.totalSorties)}</dd>{waiting && waiting.nombre > 0 && <dd className="note"><button type="button" className="link-button" onClick={() => setOpen({ kind: "attente" })}>{formatMoney(waiting.montant)} à valider</button></dd>}</div>
-            <div className="end"><dt>{known ? (now ? "Il reste" : "Il restait") : "Différence"}</dt><dd>{amount(known ? data.soldeFin : data.solde)}</dd>{!data.depart && canEdit && <dd className="note"><button type="button" className="link-button" onClick={() => setOpen({ kind: "depart" })}>Ajouter l&apos;argent de départ</button> pour voir ce qu&apos;il reste</dd>}</div>
+            <div className="end"><dt>Différence</dt><dd>{formatMoney(data.solde)}</dd></div>
           </dl>
-          {!known && data.depart && <p className="quiet-note">L&apos;argent a été compté le {dayText(localDay(data.depart.date))} : avant ce jour, on ne sait pas ce qu&apos;il y avait.</p>}
           <Book key={`${debut}${choice.scale}${cash}${grouped}`} lines={lines} totals={totals} adding={{
             ENTREE: canEdit ? { label: "Ajouter une entrée", onClick: () => setOpen({ kind: "entree" }) } : undefined,
             SORTIE: keepsFinances(user) ? { label: "Ajouter une dépense", onClick: () => setOpen({ kind: "depense", id: ADD_EXPENSE }) } : undefined,
@@ -159,7 +146,6 @@ export function MoneyJournalPage({ user, refreshSignal, onChanged }: { user: Use
       {open?.kind === "operation" && <OperationOpener user={user} item={open.item} onClose={() => setOpen(null)} onChanged={changed} />}
       {open?.kind === "nature" && <NatureWindow user={user} title={open.nature} items={items[open.side].filter((item) => item.nature === open.nature)} onClose={() => setOpen(null)} onChanged={changed} />}
       {open?.kind === "attente" && waiting && <WaitingWindow user={user} items={waiting.liste} total={waiting.montant} onClose={() => setOpen(null)} onChanged={changed} />}
-      {open?.kind === "depart" && <OpeningWindow current={data?.depart ?? null} onClose={() => setOpen(null)} onSaved={() => { setOpen(null); journal.reload(); }} />}
       {open?.kind === "entree" && <MoneyEntry onClose={() => setOpen(null)} onSaved={showDay} />}
       <ExpenseHost user={user} openId={open?.kind === "depense" ? open.id : null} onOpen={(id) => setOpen(id ? { kind: "depense", id } : null)} onChanged={(expense, added) => showDay(added ? expense?.decaissements.at(-1)?.datePaiement : undefined)} />
     </div>
@@ -291,35 +277,5 @@ function WaitingWindow({ user, items, total, onClose, onChanged }: { user: User 
       </Modal>
       <ExpenseHost user={user} openId={openId} onOpen={setOpenId} onChanged={() => onChanged()} />
     </>
-  );
-}
-
-/** L'argent compté un jour donné : à partir de là, le système sait ce qu'il reste. */
-function OpeningWindow({ current, onClose, onSaved }: { current: Journal["depart"]; onClose: () => void; onSaved: () => void }) {
-  const [date, setDate] = useState(current?.date.slice(0, 10) ?? `${localDay().slice(0, 7)}-01`);
-  const [caisse, setCaisse] = useState(String(current?.caisse ?? ""));
-  const [autres, setAutres] = useState(String(current?.autres ?? ""));
-  const action = useAction();
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    void action.run(async () => {
-      await send("/rapports/journal-operations/solde-depart", "PUT", { date, caisse, autres }, true);
-      toast("C'est noté : l'écran dit maintenant ce qu'il reste.");
-      onSaved();
-    });
-  };
-  return (
-    <Modal title="L'argent de départ" onClose={onClose}>
-      <form className="entity-form" onSubmit={submit}>
-        <p className="quiet-note">Combien l&apos;école avait-elle le matin de ce jour ? Comptez la caisse et regardez le solde de la banque et du téléphone. Le livre dira ensuite ce qu&apos;il reste.</p>
-        <label>Quel jour ?<input required type="date" max={localDay()} value={date} onChange={(event) => setDate(event.target.value)} /></label>
-        <div className="form-grid">
-          <label>Dans la caisse<MoneyInput required value={caisse} onChange={setCaisse} /></label>
-          <label>À la banque et sur le mobile money<MoneyInput value={autres} onChange={setAutres} /></label>
-        </div>
-        {action.error && <p className="form-error" role="alert">{action.error}</p>}
-        <FormActions busy={action.busy} onCancel={onClose} />
-      </form>
-    </Modal>
   );
 }
