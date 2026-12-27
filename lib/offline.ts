@@ -1288,6 +1288,19 @@ export async function enrollOfflineAccount(email: string, password: string, user
   rememberDataKey(dataKey);
 }
 
+/**
+ * Entrée par empreinte ou visage : la clé des données vient du serveur, pas du mot de passe.
+ * Renvoie vrai si, sans internet, le mot de passe ouvrira cet appareil.
+ */
+export async function adoptOfflineKey(user: import("./types").User, dataKey: string | null) {
+  const account = await store<StoredOfflineAccount | undefined>("offlineAccounts", "readonly", (objectStore) => objectStore.get(user.email.trim().toLocaleLowerCase()));
+  if (dataKey) rememberDataKey(dataKey);
+  mirror = null;
+  if (!account || account.userId !== user.id) return false;
+  await store("offlineAccounts", "readwrite", (objectStore) => objectStore.put({ ...account, user, lastOnlineAt: Date.now() }));
+  return true;
+}
+
 /** Le serveur a refusé ces identifiants : l'accès local correspondant est retiré. */
 export async function forgetOfflineAccount(email: string) {
   await store("offlineAccounts", "readwrite", (objectStore) => objectStore.delete(email.trim().toLocaleLowerCase()));

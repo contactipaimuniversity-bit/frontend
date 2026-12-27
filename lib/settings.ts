@@ -88,6 +88,7 @@ export const SETTING_GROUPS: SettingGroup[] = [
 export const PERSONAL_SETTINGS: Setting[] = [
   { label: "Mode sombre et taille du texte", hint: "affichage apparence couleur police style écran nuit clair grand petit agrandir lettres caractères lire", view: "Profil", path: "/profil" },
   { label: "Changer mon mot de passe", hint: "photo profil email compte", view: "Profil", path: "/profil" },
+  { label: "Entrer avec mon empreinte ou mon visage", hint: "face id touch id windows hello biométrie doigt déverrouiller connexion", view: "Profil", path: "/profil" },
   { label: "Se déconnecter", hint: "déconnexion quitter sortir fermer session", view: "Profil", path: "/profil" },
   { label: "Installer le logiciel sur cet appareil", hint: "application icône téléphone ordinateur raccourci bureau", view: "Profil", path: "/profil" },
   { label: "Travail sans internet", hint: "hors connexion synchronisation attente envoi", view: "Synchronisation" },

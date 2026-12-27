@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState, useSyncExternalStore } from "react";
+import { FormEvent, useEffect, useState, useSyncExternalStore } from "react";
 import { Camera, LogOut, Pencil } from "lucide-react";
 import { askConfirm, toast } from "@/components/feedback";
 import { InstallAppLine } from "@/components/install-app";
@@ -8,6 +8,7 @@ import { ProfilePhotoCard, UserAvatar } from "@/components/student-photo";
 import { FormActions, Modal, PillChoice, messageOf, useAction } from "@/components/ui-kit";
 import { apiFetch } from "@/lib/api";
 import { clearAppCacheAndReload } from "@/lib/app-cache";
+import { canUseFingerprint, checkFingerprint, fingerprintOf, readFingerprints, turnOffFingerprint, turnOnFingerprint, watchFingerprints } from "@/lib/fingerprint";
 import { navigateTo, pathForView } from "@/lib/routes";
 import { COLOR_PRESETS, ColorMode, ColorPresetId, TEXT_SIZES, TextSizeId, UI_STYLES, UiStyleId, applyColorMode, applyColorPreset, applyTextSize, applyUiStyle, readColorMode, readColorPreset, readTextSize, readUiStyle, subscribeToColorMode, subscribeToColorPreset, subscribeToTypography, subscribeToUiStyle } from "@/lib/theme";
 import { User } from "@/lib/types";
@@ -15,18 +16,24 @@ import { User } from "@/lib/types";
 // Tout ce qui ne regarde que soi : sa photo, son mot de passe, la taille du
 // texte. Le seul endroit pour se déconnecter.
 
-type Window = "photo" | "nom" | "mot-de-passe" | null;
+type Window = "photo" | "nom" | "mot-de-passe" | "empreinte" | null;
 
 export function MyAccountPage({ user, onLogout, onUpdated }: { user: User | null; onLogout: () => void; onUpdated: (user: User) => void }) {
   const [open, setOpen] = useState<Window>(null);
   const close = () => setOpen(null);
+  const [able, setAble] = useState(false);
+  const fingerprint = fingerprintOf(useSyncExternalStore(watchFingerprints, readFingerprints, () => ""), user?.id);
+  useEffect(() => {
+    void canUseFingerprint().then(setAble);
+    void checkFingerprint(user?.id).catch(() => undefined);
+  }, [user?.id]);
   const name = [user?.prenom, user?.nom].filter(Boolean).join(" ") || "Mon compte";
   const reload = async () => {
     if (!(await askConfirm({ title: "Recharger le logiciel ?", message: "Vous restez connecté et rien de ce que vous avez saisi n'est perdu, même sans internet.", confirmLabel: "Recharger" }))) return;
     await clearAppCacheAndReload().catch((failure) => toast(messageOf(failure, "Le logiciel n'a pas pu se recharger."), "error"));
   };
   const leave = async () => {
-    if (await askConfirm({ title: "Se déconnecter ?", message: "Il faudra votre email et votre mot de passe pour revenir.", confirmLabel: "Se déconnecter" })) onLogout();
+    if (await askConfirm({ title: "Se déconnecter ?", message: fingerprint ? "Pour revenir, touchez l'icône de l'empreinte ou du visage, ou tapez votre mot de passe." : "Il faudra votre email et votre mot de passe pour revenir.", confirmLabel: "Se déconnecter" })) onLogout();
   };
   return (
     <div className="content-scroll sheet narrow">
@@ -43,6 +50,7 @@ export function MyAccountPage({ user, onLogout, onUpdated }: { user: User | null
         <h2>Autres</h2>
         <ul className="menu-lines">
           <li><button type="button" onClick={() => setOpen("mot-de-passe")}><strong>Changer mon mot de passe</strong></button></li>
+          {able && <li><button type="button" onClick={() => setOpen("empreinte")}><strong>Entrer avec mon empreinte ou mon visage</strong><small>{fingerprint ? "Activé sur cet appareil" : "Sans taper le mot de passe, sur cet appareil"}</small></button></li>}
           <li><button type="button" onClick={() => navigateTo(pathForView("Mon évaluation"))}><strong>Mon évaluation</strong><small>Mes objectifs, mes notes et celles de mon responsable</small></button></li>
           <InstallAppLine />
           <li><button type="button" onClick={() => navigateTo(pathForView("Synchronisation"))}><strong>Travail sans internet</strong><small>Ce qui attend d&apos;être envoyé</small></button></li>
@@ -52,6 +60,7 @@ export function MyAccountPage({ user, onLogout, onUpdated }: { user: User | null
       <div className="sheet-links"><button type="button" className="secondary-button" onClick={() => void leave()}><LogOut size={18} aria-hidden="true" /> Se déconnecter</button><button type="button" className="link-button" onClick={() => navigateTo(pathForView("À propos du SGI"))}>À propos du logiciel</button></div>
       {open === "photo" && <Modal title="Ma photo" onClose={close}><div className="entity-form"><ProfilePhotoCard user={user} onUpdated={onUpdated} /><div className="form-actions"><button type="button" className="primary-button compact" onClick={close}>Fermer</button></div></div></Modal>}
       {open === "nom" && user && <IdentityModal user={user} onClose={close} onUpdated={onUpdated} />}
+      {open === "empreinte" && user && <FingerprintModal user={user} active={Boolean(fingerprint)} onClose={close} />}
       {open === "mot-de-passe" && user && <PasswordModal user={user} onClose={close} onUpdated={onUpdated} />}
     </div>
   );
@@ -116,7 +125,9 @@ function PasswordModal({ user, onClose, onUpdated }: { user: User; onClose: () =
     event.preventDefault();
     void action.run(async () => {
       onUpdated(await apiFetch<User>("/utilisateurs/me", { method: "PATCH", body: JSON.stringify({ nom: user.nom, prenom: user.prenom ?? "", email: user.email, ancienMotDePasse: form.ancien, nouveauMotDePasse: form.nouveau }), silent: true }));
-      toast("Votre mot de passe est changé.");
+      const hadFingerprint = Boolean(fingerprintOf(readFingerprints(), user.id));
+      await checkFingerprint(user.id).catch(() => undefined);
+      toast(hadFingerprint ? "Votre mot de passe est changé. Activez de nouveau votre empreinte ou votre visage." : "Votre mot de passe est changé.");
       onClose();
     });
   };
@@ -130,6 +141,39 @@ function PasswordModal({ user, onClose, onUpdated }: { user: User; onClose: () =
         <label className="check-line"><input type="checkbox" checked={shown} onChange={(event) => setShown(event.target.checked)} /><span>Voir ce que j&apos;écris</span></label>
         {action.error && <p className="form-error" role="alert">{action.error}</p>}
         <FormActions busy={action.busy} label="Changer le mot de passe" onCancel={onClose} />
+      </form>
+    </Modal>
+  );
+}
+
+// ---------- Empreinte ou visage ----------
+
+function FingerprintModal({ user, active, onClose }: { user: User; active: boolean; onClose: () => void }) {
+  const [password, setPassword] = useState("");
+  const action = useAction();
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    void action.run(async () => {
+      if (active) await turnOffFingerprint(user);
+      else await turnOnFingerprint(user, password);
+      toast(active ? "C'est retiré de cet appareil." : "C'est activé. La prochaine fois, touchez l'icône sur la page de connexion.");
+      onClose();
+    });
+  };
+  return (
+    <Modal title="Empreinte ou visage" onClose={onClose}>
+      <form className="entity-form" onSubmit={submit}>
+        {active ? (
+          <p>C&apos;est activé sur cet appareil. Si vous le retirez, il faudra taper votre mot de passe pour entrer.</p>
+        ) : (
+          <>
+            <p>Faites-le seulement sur votre propre appareil : toute personne qui sait le déverrouiller pourra entrer dans votre compte.</p>
+            <input type="hidden" autoComplete="username" value={user.email} readOnly />
+            <label>Votre mot de passe<input required autoFocus type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /><small>Ensuite, l&apos;appareil vous demandera votre empreinte ou votre visage.</small></label>
+          </>
+        )}
+        {action.error && <p className="form-error" role="alert">{action.error}</p>}
+        <FormActions busy={action.busy} busyLabel="Un instant…" label={active ? "Retirer" : "Activer"} onCancel={onClose} />
       </form>
     </Modal>
   );
