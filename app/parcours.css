@@ -1344,25 +1344,27 @@ button.mark-line:hover { background: color-mix(in srgb, var(--ink) 3%, transpare
 :root[data-color-mode="dark"] .login { --login-blue: #3d64bd; --login-back: #111827; --login-shape: #1a2438; --glass: rgb(255 255 255 / .07); --glass-edge: rgb(255 255 255 / .22); --glass-line: rgb(255 255 255 / .18); --glass-shade: rgb(0 0 0 / .3); }
 .login-shapes { position: absolute; inset: 0; z-index: -1; width: 100%; height: 100%; fill: var(--login-shape); }
 .login-shapes .gap { fill: var(--login-back); }
-.login-box { width: min(380px, 100%); }
+.login-box { width: min(320px, 100%); }
 .login h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.login form { display: grid; gap: 18px; }
-.login-field { position: relative; display: flex; align-items: center; gap: 12px; box-sizing: border-box; height: 56px; padding: 0 8px 0 20px; border: 1px solid var(--glass-line); border-radius: 999px; background: linear-gradient(180deg, var(--glass-edge), transparent 46%), var(--glass); box-shadow: inset 0 1px 1px var(--glass-edge), inset 0 -6px 12px -8px var(--glass-shade), 0 10px 26px -8px var(--glass-shade); -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6); }
+.login form { display: grid; gap: 14px; }
+.login-field { position: relative; display: flex; align-items: center; gap: 10px; box-sizing: border-box; height: 46px; padding: 0 6px 0 16px; border: 1px solid var(--glass-line); border-radius: 999px; background: linear-gradient(180deg, var(--glass-edge), transparent 46%), var(--glass); box-shadow: inset 0 1px 1px var(--glass-edge), inset 0 -6px 12px -8px var(--glass-shade), 0 10px 26px -8px var(--glass-shade); -webkit-backdrop-filter: blur(14px) saturate(1.6); backdrop-filter: blur(14px) saturate(1.6); }
 :root[data-color-mode="dark"] .login-field { background: var(--glass); }
 .login-field:focus-within { border-color: var(--login-blue); outline: 3px solid color-mix(in srgb, var(--login-blue) 22%, transparent); }
 .login-field svg { flex: 0 0 auto; color: var(--muted); }
-:root .login-field input { flex: 1; min-width: 0; height: 100%; padding: 0 10px 0 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; color: var(--ink); background: transparent; font: inherit; font-size: 17px; font-weight: 450; }
+:root .login-field input { flex: 1; min-width: 0; height: 100%; padding: 0 10px 0 0; border: 0; border-radius: 0; outline: 0; box-shadow: none; color: var(--ink); background: transparent; font: inherit; font-size: 16px; font-weight: 450; }
+/* Le contour arrondi du champ entier suffit : pas de second cadre carré autour du texte. */
+:root .login .login-field input:is(:focus, :focus-visible) { outline: 0 !important; box-shadow: none !important; }
 :root .login-field input::placeholder { color: var(--muted); opacity: 1; }
 /* Un mot de passe déjà enregistré : sans ceci, le navigateur peint le champ en bleu. */
 :root .login-field input:autofill { -webkit-text-fill-color: var(--ink); transition: background-color 99999s; }
-.login-field button { flex: 0 0 auto; min-width: 72px; height: 40px; border: 0; border-radius: 999px; color: var(--login-blue); background: transparent; font: inherit; font-size: 15.5px; font-weight: 600; cursor: pointer; }
+.login-field button { flex: 0 0 auto; min-width: 60px; height: 36px; border: 0; border-radius: 999px; color: var(--login-blue); background: transparent; font: inherit; font-size: 14.5px; font-weight: 600; cursor: pointer; }
 :root[data-color-mode="dark"] .login-field button { color: #a9c1f5; }
 .login-field button:hover { background: color-mix(in srgb, var(--login-blue) 9%, transparent); }
-:root .login .primary-button { width: 100%; min-height: 56px; margin-top: 8px; border-radius: 999px; color: #fff; background: var(--login-blue); box-shadow: inset 0 1px 1px rgb(255 255 255 / .35), 0 12px 26px -10px rgb(33 70 155 / .6); font-size: 17px; }
+:root .login .primary-button { width: 100%; min-height: 46px; margin-top: 4px; border-radius: 999px; color: #fff; background: var(--login-blue); box-shadow: inset 0 1px 1px rgb(255 255 255 / .35), 0 12px 26px -10px rgb(33 70 155 / .6); font-size: 15.5px; }
 .login .form-error { margin: 0; padding: 0 12px; text-align: center; }
-.login-help { margin: 22px 0 0; color: var(--muted); font-size: 15px; line-height: 1.5; text-align: center; text-wrap: balance; }
+.login-help { margin: 18px 0 0; color: var(--muted); font-size: 13.5px; line-height: 1.5; text-align: center; text-wrap: balance; }
 .login-help strong { display: block; color: var(--ink); font-weight: 600; }
-.login footer { color: var(--muted); font-size: 12.5px; letter-spacing: .06em; }
+.login footer { color: var(--muted); font-size: 11.5px; letter-spacing: .06em; }
 
 /* ---------- Prix, mois et bourses ---------- */
 .year-choice { display: inline-flex; align-items: center; gap: 9px; color: var(--muted); font-size: calc(16px * var(--text-zoom)); font-weight: 500; }

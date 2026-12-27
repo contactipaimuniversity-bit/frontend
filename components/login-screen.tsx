@@ -77,11 +77,11 @@ export function LoginScreen({
         <h1>Connexion</h1>
         <form onSubmit={submit}>
           <label className="login-field">
-            <UserRound size={20} aria-hidden="true" />
+            <UserRound size={18} aria-hidden="true" />
             <input type="email" required aria-label="Adresse email" placeholder="Adresse email" autoComplete="username" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} />
           </label>
           <div className="login-field">
-            <LockKeyhole size={20} aria-hidden="true" />
+            <LockKeyhole size={18} aria-hidden="true" />
             <input type={showPassword ? "text" : "password"} required aria-label="Mot de passe" placeholder="Mot de passe" autoComplete="current-password" value={form.motDePasse} onChange={(event) => setForm({ ...form, motDePasse: event.target.value })} />
             <button type="button" onClick={() => setShowPassword((shown) => !shown)}>{showPassword ? "Cacher" : "Voir"}</button>
           </div>
