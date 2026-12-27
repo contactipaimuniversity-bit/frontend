@@ -754,6 +754,8 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
         const isScholarship = collection === "demandes-bourse";
         const level = String(isScholarship ? dossierBody.niveauDemande : dossierBody.niveau ?? "").toUpperCase();
         const firstYear = level.includes("PREMIERE") || level.includes("1");
+        const preparation = asRecord(dossierBody.preparation);
+        const freeFee = preparation?.raisonGratuit ? preparation.elementId : null;
         elements = catalog
           .filter((item) => {
             const context = item.contexte;
@@ -771,7 +773,8 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
             [isScholarship ? "demandeBourseId" : "inscriptionId"]: dossierId,
             elementRequisId: item.id,
             statut: "ATTENDU",
-            montantAttendu: item.montantAttendu ?? null,
+            montantAttendu: item.id === freeFee ? 0 : item.montantAttendu ?? null,
+            exception: item.id === freeFee ? { id: "", mode: "EXONERATION", valeur: null, montantInitial: Number(item.montantAttendu), motif: preparation?.raisonGratuit, parNom: "", le: new Date(dossierOperation.createdAt).toISOString() } : null,
             elementRequis: {
               id: item.id,
               nom: item.nom,
@@ -1172,10 +1175,12 @@ export async function mergeOfflineRecords<T>(path: string, value: T): Promise<T>
         const existingPayments = payments.filter((candidate) => asRecord(candidate.body)?.elementDossierId === elementId).reduce((sum, candidate) => sum + Number(asRecord(candidate.body)?.montant ?? 0), 0);
         const initialPayment = preparationElementId === String(catalogItem.id) ? preparationAmount : 0;
         const paid = existingPayments + initialPayment;
-        const reste = Number(catalogItem.montantAttendu) - paid;
+        const free = Boolean(preparation?.raisonGratuit) && preparationElementId === String(catalogItem.id);
+        const reste = free ? 0 : Number(catalogItem.montantAttendu) - paid;
         return reste > 0 ? [{ nom: String(catalogItem.nom), reste: reste.toFixed(2) }] : [];
       });
-      const elementsManquants = dossierElements.filter((catalogItem) => !["FOURNI", "SUBSTITUE"].includes(statusFor(String(catalogItem.id)))).map((catalogItem) => String(catalogItem.nom));
+      // Des frais se paient : ce n'est pas une pièce à apporter.
+      const elementsManquants = dossierElements.filter((catalogItem) => catalogItem.categorie !== "FRAIS" && !["FOURNI", "SUBSTITUE"].includes(statusFor(String(catalogItem.id)))).map((catalogItem) => String(catalogItem.nom));
       item = { ...item, elementsManquants, obligationsImpayees, dossierComplet: elementsManquants.length === 0 && obligationsImpayees.length === 0, paiementEnAttenteSync: payments.length > 0 || preparationAmount > 0 };
     } else {
       item = {

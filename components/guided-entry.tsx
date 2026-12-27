@@ -9,6 +9,7 @@ import { FamilyFields, IdentityFields, PersonDraft, draftOf } from "@/components
 import { PaymentReceipt, receiptOf } from "@/components/receipt";
 import { InterviewModal } from "@/components/scholarship-tab";
 import { CollectModal } from "@/components/collect-modal";
+import { WHY_FREE } from "@/components/free-fee";
 import { PhotoField, attachPhotoAfterSave } from "@/components/student-photo";
 import { AccessCodeModal, ProgramPicker, printCards, useSchoolChoices } from "@/components/student-windows";
 import { BackButton, LoadingBlock, PillChoice, SearchBox, messageOf, personName, send, useAction, useKept, useLoad, useLocationSearch } from "@/components/ui-kit";
@@ -46,11 +47,13 @@ type Entry = {
   pieces: string[];
   spares: string[];
   feeId: string;
-  pay: "TOUT" | "PARTIE" | "PLUS_TARD";
+  pay: "TOUT" | "PARTIE" | "PLUS_TARD" | "GRATUIT";
+  /** Pourquoi sa demande de bourse est gratuite. */
+  why: string;
   amount: string;
   mode: string;
 };
-const EMPTY: Entry = { step: 0, personId: "", draft: draftOf(), photo: null, notSame: "", year: "", level: "", programId: "", useGrant: true, classId: "auto", request: "PREMIERE_ANNEE", second: "", school: "", pieces: [], spares: [], feeId: "", pay: "PLUS_TARD", amount: "", mode: "ESPECES" };
+const EMPTY: Entry = { step: 0, personId: "", draft: draftOf(), photo: null, notSame: "", year: "", level: "", programId: "", useGrant: true, classId: "auto", request: "PREMIERE_ANNEE", second: "", school: "", pieces: [], spares: [], feeId: "", pay: "PLUS_TARD", why: "", amount: "", mode: "ESPECES" };
 
 const STEPS: Record<Kind, string[]> = {
   inscription: ["L'étudiant", "Famille et photo", "Études", "Pièces et paiement"],
@@ -62,7 +65,7 @@ const begun = (entry: Entry) => Boolean(entry.personId || entry.draft.nom.trim()
 const pending = (item: SheetApplication) => item.statut === "ACCEPTEE" && !item.inscriptions.length;
 
 type Saved = { id: string; personneId?: string; personne?: Person; paiements?: Array<{ id: string; montant: string | number; datePaiement: string; numeroRecu: string | null; saisiParNom: string | null }>; classement?: { classe: string | null; raison: string | null } | null; _offline?: boolean };
-type Done = { id: string; name: string; /** Sans internet, le numéro provisoire de sa fiche. */ personId?: string; offline: boolean; receipt: PaymentTransaction | null; classReason: string | null };
+type Done = { id: string; name: string; /** Sans internet, le numéro provisoire de sa fiche. */ personId?: string; offline: boolean; free: boolean; receipt: PaymentTransaction | null; classReason: string | null };
 
 export function GuidedEntryPage({ kind, user, onChanged }: { kind: Kind; user: User | null; onChanged: () => void }) {
   const params = new URLSearchParams(useLocationSearch());
@@ -115,7 +118,7 @@ function GuidedEntry({ kind, known, user, onChanged }: { kind: Kind; known: stri
         : entry.step === 2 ? (kind === "inscription"
           ? <StudiesStep entry={entry} sheet={sheet.data} grant={grant} user={user} set={set} onBack={() => set({ step: back })} />
           : <RequestStep entry={entry} sheet={sheet.data} set={set} onBack={() => set({ step: back })} />)
-        : <PiecesStep kind={kind} entry={entry} person={person} grant={entry.useGrant ? grant : null} set={set} onBack={() => set({ step: 2 })} onSaved={(result) => { setEntry(known ? start : EMPTY); setDone(result); onChanged(); }} />}
+        : <PiecesStep kind={kind} canOffer={kind === "demande" && hasAccess(user, "tuition-adjustments", "edit")} entry={entry} person={person} grant={entry.useGrant ? grant : null} set={set} onBack={() => set({ step: 2 })} onSaved={(result) => { setEntry(known ? start : EMPTY); setDone(result); onChanged(); }} />}
     </div>
   );
 }
@@ -380,7 +383,7 @@ function RequestStep({ entry, sheet, set, onBack }: { entry: Entry; sheet: Perso
 
 const SCOPES = (rank: number) => (rank <= 1 ? "PREMIERE_ANNEE" : rank === 2 ? "DEUXIEME_ANNEE" : "DEUXIEME_ANNEE_PLUS");
 
-function PiecesStep({ kind, entry, person, grant, set, onBack, onSaved }: { kind: Kind; entry: Entry; person: Person | null; grant: SheetApplication | null; set: (patch: Partial<Entry>) => void; onBack: () => void; onSaved: (done: Done) => void }) {
+function PiecesStep({ kind, canOffer, entry, person, grant, set, onBack, onSaved }: { kind: Kind; canOffer: boolean; entry: Entry; person: Person | null; grant: SheetApplication | null; set: (patch: Partial<Entry>) => void; onBack: () => void; onSaved: (done: Done) => void }) {
   const enrollment = kind === "inscription";
   const { ready, levels, programs } = useSchoolChoices();
   const rank = (levels.find((item) => item.code === entry.level) as { rang?: number } | undefined)?.rang ?? 1;
@@ -395,7 +398,8 @@ function PiecesStep({ kind, entry, person, grant, set, onBack, onSaved }: { kind
   const fees = list.filter((item) => Number(item.montantAttendu) > 0).map((item) => ({ ...item, due: Math.round(Number(item.montantAttendu) * (item.categorie === "FRAIS" ? 1 - reduction / 100 : 1) * 100) / 100 })).filter((item) => item.due > 0);
   const fee = fees.find((item) => item.id === entry.feeId) ?? fees[0];
   const program = programs.find((item) => item.id === entry.programId);
-  const paying = Boolean(fee) && entry.pay !== "PLUS_TARD";
+  const free = Boolean(fee) && canOffer && entry.pay === "GRATUIT";
+  const paying = Boolean(fee) && (entry.pay === "TOUT" || entry.pay === "PARTIE");
   const amount = !fee || !paying ? 0 : entry.pay === "TOUT" ? fee.due : amountOf(entry.amount);
   const tooMuch = Boolean(fee) && amount > (fee?.due ?? 0);
   const toggle = (id: string) => set({ pieces: entry.pieces.includes(id) ? entry.pieces.filter((item) => item !== id) : [...entry.pieces, id], spares: entry.spares.filter((item) => item !== id) });
@@ -412,7 +416,8 @@ function PiecesStep({ kind, entry, person, grant, set, onBack, onSaved }: { kind
         montant: paying ? String(amount) : "",
         typePaiement: enrollment ? "FRAIS_INSCRIPTION" : "FRAIS_DEPOT",
         modePaiement: entry.mode,
-        elementId: paying ? fee!.id : "",
+        elementId: paying || free ? fee!.id : "",
+        ...(free ? { raisonGratuit: entry.why.trim() } : {}),
       };
       const saved = enrollment
         ? await send<Saved>("/inscriptions", "POST", { ...who, anneeScolaire: entry.year, niveau: entry.level, filiere: program?.nom, filiereId: program?.id, viaBourse: Boolean(grant), ...(grant ? { demandeBourseId: grant.id } : {}), classeId: entry.classId || "auto", preparation }, true)
@@ -424,6 +429,7 @@ function PiecesStep({ kind, entry, person, grant, set, onBack, onSaved }: { kind
         id: saved.id,
         name,
         offline: Boolean(saved._offline),
+        free,
         personId: saved.personneId,
         classReason: saved.classement && !saved.classement.classe ? saved.classement.raison : null,
         receipt: paying && (payment || saved._offline) ? receiptOf(payment ?? { id: saved.id, _offline: true }, { person: payer, dossierId: saved.id, dossierType: enrollment ? "inscription" : "demande-bourse", dossier: `${enrollment ? "Inscription" : "Demande de bourse"} · ${program?.nom ?? ""}`, obligation: fee!.nom, montant: amount, typePaiement: preparation.typePaiement, modePaiement: entry.mode }) : null,
@@ -454,7 +460,8 @@ function PiecesStep({ kind, entry, person, grant, set, onBack, onSaved }: { kind
       {fee && (
         <>
           {fees.length > 1 && <PillChoice label="Quels frais payer maintenant ?" value={fee.id} onChange={(feeId) => set({ feeId })} choices={fees.map((item) => ({ value: item.id, label: item.nom, detail: formatMoney(item.due) }))} />}
-          <PillChoice label={fees.length > 1 ? "Payer" : `${fee.nom} : ${formatMoney(fee.due)}`} value={entry.pay} onChange={(pay) => set({ pay })} choices={[{ value: "TOUT", label: `Tout payer (${formatMoney(fee.due)})` }, { value: "PARTIE", label: "Payer une partie" }, { value: "PLUS_TARD", label: "Plus tard" }]} />
+          <PillChoice label={fees.length > 1 ? "Payer" : `${fee.nom} : ${formatMoney(fee.due)}`} value={entry.pay} onChange={(pay) => set({ pay })} choices={[{ value: "TOUT", label: `Tout payer (${formatMoney(fee.due)})` }, { value: "PARTIE", label: "Payer une partie" }, { value: "PLUS_TARD", label: "Plus tard" }, ...(canOffer ? [{ value: "GRATUIT" as const, label: "Gratuit" }] : [])]} />
+          {free && <label>Pourquoi ?<input required autoFocus minLength={3} maxLength={500} autoComplete="off" value={entry.why} placeholder={WHY_FREE} onChange={(event) => set({ why: event.target.value })} /></label>}
           {entry.pay === "PARTIE" && <label className="money-field"><MoneyInput autoFocus required aria-label="Montant reçu" aria-invalid={tooMuch} placeholder="Montant reçu" value={entry.amount} onChange={(amount) => set({ amount })} /><span aria-hidden="true">F</span></label>}
           {paying && <PillChoice label="Payé comment ?" value={entry.mode} onChange={(mode) => set({ mode })} choices={Object.entries(PAYMENT_MODE_LABELS).map(([value, label]) => ({ value, label }))} />}
           {reduction > 0 && <p className="quiet-note">Prix après la réduction de {reduction} % de sa bourse.</p>}
@@ -498,7 +505,7 @@ function DoneScreen({ kind, done, user, onAgain, onChanged }: { kind: Kind; done
         <span className="entry-done-mark" aria-hidden="true"><Check size={34} strokeWidth={3} /></span>
         <h1>{kind === "inscription" ? `Inscription ${de(done.name)} enregistrée` : `Demande ${de(done.name)} enregistrée`}</h1>
         {done.offline ? <p>Enregistré sur cet ordinateur. Tout partira tout seul quand internet reviendra.</p>
-          : kind === "demande" ? <p>Prochaine étape : fixer son entretien.</p>
+          : kind === "demande" ? <p>{done.free ? "C'est gratuit : rien à payer. " : ""}Prochaine étape : fixer son entretien.</p>
           : file ? <p>{[file.classe ? `Classe ${file.classe.nom}` : `${file.niveau} · ${file.filiere}, sans classe pour l'instant`, person?.matricule ? `Matricule ${person.matricule}` : null].filter(Boolean).join(" · ")}</p>
           : sheet.error ? null : <LoadingBlock compact lines={1} />}
         {file && !person?.matricule && owed > 0 && <p className="quiet-note">Son matricule et sa carte arrivent dès que les frais d&apos;inscription sont payés : il reste {formatMoney(owed)}.</p>}

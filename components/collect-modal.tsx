@@ -137,7 +137,7 @@ function CollectForm({ user, personId, dueKey, onChangePerson, onClose, onPriced
         ? <AmountForm dues={dues} dueKey={dueKey} person={person} onClose={onClose} onCollected={onCollected} note={missing && <div className="notice warn"><span>La scolarité n&apos;est pas dans cette liste : {missing}</span>{canPrice && <button type="button" className="secondary-button" onClick={() => setPricing(true)}>Écrire le prix</button>}</div>} />
         : (
           <>
-            <p className="all-paid" role="status">{person.prenom} ne doit rien{unpriced ? " pour l'instant" : " : tout est payé"}.</p>
+            <p className="all-paid" role="status">{person.prenom} ne doit rien{unpriced ? " pour l'instant" : ""}.</p>
             {missing && <p className="quiet-note">La scolarité n&apos;est pas encore comptée : {missing}</p>}
             <div className="form-actions">
               <button type="button" className="secondary-button" onClick={onClose}>Fermer</button>

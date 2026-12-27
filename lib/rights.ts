@@ -42,7 +42,7 @@ export const RIGHT_GROUPS: RightGroup[] = [
       { key: "payments", label: "Paiements des étudiants", short: "encaissements", hint: "Modifier : encaisser", areas: ["payments"] },
       { key: "payment-cancellation", label: "Annuler un paiement", short: "annulations", areas: ["payment-cancellation"], only: "faire" },
       { key: "payment-validation", label: "Argent remis par la caisse", short: "argent remis", hint: "Modifier : le compter et le confirmer", areas: ["payment-validation"] },
-      { key: "tuition-adjustments", label: "Réduction ou autres dates pour un étudiant", short: "arrangements", areas: ["tuition-adjustments"], only: "faire" },
+      { key: "tuition-adjustments", label: "Réduction ou autres dates pour un étudiant", short: "arrangements", hint: "Peut aussi rendre gratuite une demande de bourse", areas: ["tuition-adjustments"], only: "faire" },
     ],
   },
   {

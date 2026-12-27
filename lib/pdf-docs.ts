@@ -301,7 +301,7 @@ const label = (code: string) => statusLabels[code] ?? code;
 export const paymentText = (payment: PendingScholarshipApplication["paiements"][number]) =>
   `${formatMoney(payment.montant)} · ${formatDate(payment.datePaiement)} · ${label(payment.typePaiement)} · ${paymentModeLabel(payment.modePaiement)} · reçu ${payment.numeroRecu ?? "non renseigné"}`;
 export const pieceText = (element: PendingScholarshipApplication["elementsDossier"][number]) =>
-  `${element.elementRequis.nom} : ${label(element.statut)}${element.elementSubstitutUtilise ? ` (remplacé par ${element.elementSubstitutUtilise.nom})` : ""}${element.dateFourniture ? ` · fourni le ${formatDate(element.dateFourniture)}` : ""}${element.montantAttendu !== null ? ` · ${formatMoney(element.montantAttendu)} attendus` : ""}`;
+  `${element.elementRequis.nom} : ${label(element.statut)}${element.elementSubstitutUtilise ? ` (remplacé par ${element.elementSubstitutUtilise.nom})` : ""}${element.dateFourniture ? ` · fourni le ${formatDate(element.dateFourniture)}` : ""}${element.montantAttendu === null ? "" : Number(element.montantAttendu) > 0 ? ` · ${formatMoney(element.montantAttendu)} attendus` : " · gratuit"}`;
 
 // Le dossier d'un candidat, ligne par ligne : le même dans le PDF et le Word.
 export function applicationLines(item: PendingScholarshipApplication): Array<{ text: string; bold?: boolean }> {

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, Plus, SlidersHorizontal } from "lucide-react";
 import { askConfirm, askReason, toast } from "@/components/feedback";
 import { CollectModal } from "@/components/collect-modal";
+import { askAgain, makeFree } from "@/components/free-fee";
 import { PaymentReceipt, cancellablePaymentTypes, paidFor, paymentLabels } from "@/components/receipt";
 import { RefundReceipt } from "@/components/refund-receipt";
 import { SurplusPanel, surplusOf } from "@/components/surplus-panel";
@@ -73,13 +74,16 @@ export function ReceiptWindow({ payment, canCancel, onClose, onChanged }: { paym
   return <PaymentReceipt payment={payment} onCancel={cancellable ? cancel : undefined} onClose={onClose} />;
 }
 
-type Overpaid = { key: string; obligations: ApplicationFinance["obligations"] };
+type Fee = ApplicationFinance["obligations"][number];
+type Overpaid = { key: string; obligations: Fee[] };
+type FileMoney = { dues: Due[]; /** Les frais des demandes de bourse, payés, à payer ou gratuits. */ fees: Array<{ applicationId: string; fee: Fee }>; overpaid: Overpaid[]; finance: ApplicationFinance | null };
 
 export function MoneyTab({ person, enrollment, applications, user, signal, onChanged }: { person: Person; enrollment?: SheetEnrollment; applications: SheetApplication[]; user: User | null; signal: number; onChanged: () => void }) {
   const base = enrollment ? `/frais-scolarite/inscriptions/${enrollment.inscriptionId}` : null;
   const plan = useLoad<TuitionPlan>(base, signal);
   const payments = useLoad<PaymentTransaction[]>(`/paiements?personneId=${person.id}`, signal);
-  const [other, setOther] = useState<{ dues: Due[]; overpaid: Overpaid[]; finance: ApplicationFinance | null }>({ dues: [], overpaid: [], finance: null });
+  const [other, setOther] = useState<FileMoney>({ dues: [], fees: [], overpaid: [], finance: null });
+  const [version, setVersion] = useState(0);
   const [collecting, setCollecting] = useState<string | null>(null);
   const [receipt, setReceipt] = useState<PaymentTransaction | null>(null);
   const [open, setOpen] = useState<"mois" | "arrangements" | "frais" | "prix" | null>(null);
@@ -96,32 +100,36 @@ export function MoneyTab({ person, enrollment, applications, user, signal, onCha
     void Promise.all(files.split(",").map((file) => apiFetch<ApplicationFinance>(`/${file}/finance`).then((finance) => ({ file, finance })).catch(() => null))).then((list) => {
       if (!active) return;
       const found = list.filter((item) => item !== null);
+      const requests = found.flatMap(({ file, finance }) => {
+        const application = applications.find((item) => file === `demandes-bourse/${item.id}`);
+        return application && application.statut !== "REFUSEE" ? [{ application, finance }] : [];
+      });
       setOther({
         finance: found.find(({ file }) => file.startsWith("inscriptions"))?.finance ?? null,
-        dues: found.flatMap(({ file, finance }) => {
-          const application = applications.find((item) => file === `demandes-bourse/${item.id}`);
-          return application && application.statut !== "REFUSEE" ? duesOfApplication(application, finance) : [];
-        }),
+        dues: requests.flatMap(({ application, finance }) => duesOfApplication(application, finance)),
+        fees: requests.flatMap(({ application, finance }) => finance.obligations.map((fee) => ({ applicationId: application.id, fee }))),
         overpaid: found.filter(({ finance }) => finance.obligations.some((item) => surplusOf(item) > 0)).map(({ file, finance }) => ({ key: file, obligations: finance.obligations })),
       });
     });
     return () => { active = false; };
     // Les demandes changent avec « files ».
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [files, signal]);
+  }, [files, signal, version]);
 
   const gone = enrollment ? left(enrollment) : false;
   // Sans connexion, la copie du détail peut être ancienne : on s'appuie sur la liste, qui compte les paiements en attente.
   const local = isOffline() || Boolean(plan.error && !plan.data);
   const own = !enrollment || gone ? [] : local ? duesWithoutPlan(enrollment, other.finance) : plan.data ? duesOfPlan(plan.data, enrollment.filiere) : [];
   const dues = [...own, ...other.dues];
+  const free = other.fees.filter(({ fee }) => fee.exception && Number(fee.resteAPayer) <= 0);
   const owedNow = enrollment?.argent && !gone ? enrollment.argent.aujourdhui : 0;
   const total = dues.reduce((sum, due) => sum + due.reste, 0);
   const list = [...(payments.data ?? [])].sort((first, second) => second.datePaiement.localeCompare(first.datePaiement));
   const loading = Boolean(base) && !plan.data && !plan.error;
   const unpriced = Boolean(enrollment && !gone && plan.data && !plan.data.mensualites.length);
   const lastTuition = list.find((item) => ["MENSUALITE", "ECHEANCE_BOURSE"].includes(item.typePaiement) && !item.annule);
-  const changed = () => { plan.reload(); payments.reload(); onChanged(); };
+  const changed = () => { plan.reload(); payments.reload(); setVersion((current) => current + 1); onChanged(); };
+  const offer = async (due: Due) => { if (await makeFree(person, due.dossierId, { feeId: due.key, left: due.reste, paid: Number(other.fees.find(({ fee }) => fee.id === due.key)?.fee.montantPaye ?? 0) })) changed(); };
   const addFee = (id: string) => void action.run(async () => { await send(`${base}/annexes`, "POST", { fraisAnnexeId: id }, true); setOpen(null); toast("Frais ajouté : il est maintenant à payer."); changed(); });
   const removeFee = async (fee: { id: string; libelle: string }) => {
     if (await askConfirm({ title: `Enlever « ${fee.libelle} » ?`, message: "Ce frais ne sera plus à payer.", confirmLabel: "Enlever", danger: true }))
@@ -140,12 +148,18 @@ export function MoneyTab({ person, enrollment, applications, user, signal, onCha
                 <li key={due.key}>
                   <span><strong>{due.label}</strong>{due.detail && <small className={due.retard ? "tone-bad" : undefined}>{due.detail}</small>}</span>
                   <b>{formatMoney(due.reste)}</b>
+                  {canAdjust && due.dossierType === "demande-bourse" && <button type="button" className="link-button" onClick={() => void offer(due)}>Rendre gratuit</button>}
                   {canCollect && <button type="button" className="secondary-button" onClick={() => setCollecting(due.key)}>Encaisser</button>}
                 </li>
               ))}
             </ul>
           </>
-        ) : unpriced ? null : <p className="todo-done"><Check size={20} aria-hidden="true" /> {gone ? "Rien à payer : cette personne a quitté l'école." : "Tout est payé."}</p>}
+        ) : unpriced ? null : <p className="todo-done"><Check size={20} aria-hidden="true" /> {gone ? "Rien à payer : cette personne a quitté l'école." : free.length ? "Rien à payer." : "Tout est payé."}</p>}
+        {free.length > 0 && (
+          <ul className="due-lines">
+            {free.map(({ applicationId, fee }) => <FreeLine key={fee.id} fee={fee} onUndo={canAdjust ? () => void askAgain(person, applicationId, fee).then((done) => { if (done) changed(); }) : undefined} />)}
+          </ul>
+        )}
         {!loading && unpriced && (
           <div className="notice warn">
             <span>La scolarité n&apos;est pas encore comptée : son prix n&apos;est pas écrit pour {enrollment!.filiere}, {enrollment!.niveau}.{canPrice ? "" : " La direction doit l'écrire."}</span>
@@ -188,6 +202,20 @@ export function MoneyTab({ person, enrollment, applications, user, signal, onCha
       {open === "prix" && enrollment && <MissingPrice enrollment={enrollment} onClose={() => setOpen(null)} onSaved={changed} />}
       {open === "arrangements" && plan.data && <ArrangementWindow name={person.prenom} plan={plan.data} onClose={() => setOpen(null)} onChanged={changed} />}
     </>
+  );
+}
+
+/** Un frais qu'on ne fait pas payer à cette personne : pourquoi, et qui l'a accordé. */
+function FreeLine({ fee, onUndo }: { fee: Fee; onUndo?: () => void }) {
+  const { id, motif, parNom, le } = fee.exception!;
+  const paid = Number(fee.montantPaye);
+  return (
+    <li>
+      <span><strong>{fee.nom}</strong><small>{paid > 0 ? `${formatMoney(paid)} payés, le reste est offert. ` : ""}{motif}{parNom ? `. Accordé par ${parNom} le ${formatDate(le)}.` : ""}</small></span>
+      <b className="tone-ok">Gratuit</b>
+      {/* Pas encore envoyé au serveur : on ne peut pas encore revenir en arrière. */}
+      {onUndo && id && <button type="button" className="link-button" onClick={onUndo}>Remettre à payer</button>}
+    </li>
   );
 }
 

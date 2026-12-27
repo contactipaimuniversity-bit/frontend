@@ -5,6 +5,7 @@ import { BadgeCheck, Camera, Check, DoorOpen, FileBadge, GraduationCap, IdCard, 
 import { IdentityModal } from "@/components/person-fields";
 import { DecisionModal, InterviewModal, ScholarshipTab } from "@/components/scholarship-tab";
 import { CollectModal } from "@/components/collect-modal";
+import { makeFree } from "@/components/free-fee";
 import { MoneyTab } from "@/components/student-money";
 import { PiecesTab } from "@/components/student-pieces";
 import { SchoolTab } from "@/components/student-school";
@@ -24,13 +25,14 @@ import { de, momentText, phoneText } from "@/lib/words";
 
 type Tab = "resume" | "paiements" | "pieces" | "scolarite" | "bourse" | "appels";
 type Window = "appel" | "interet" | "encaisser" | "code" | "certificats" | "classe" | "etudes" | "photo" | "identite" | "entretien" | "decision";
-type Todo = { key: string; text: string; detail?: string; tone: "alert" | "warn"; label?: string; run?: () => void };
+type Todo = { key: string; text: string; detail?: string; tone: "alert" | "warn"; label?: string; run?: () => void; /** Ce qu'on fait plus rarement, à côté du bouton. */ other?: { label: string; run: () => void } };
 
 export function useRights(user: User | null) {
   const edit = (...areas: Parameters<typeof hasAccess>[1][]) => areas.some((area) => hasAccess(user, area, "edit"));
   return {
     collect: edit("payments"),
     money: hasAccess(user, "payments"),
+    offer: edit("tuition-adjustments"),
     enroll: edit("enrollments"),
     scholarships: edit("scholarships"),
     people: edit("people"),
@@ -102,7 +104,11 @@ export function StudentSheetPage({ id, user, refreshSignal, onChanged, onKind }:
     if (application.statut === "ACCEPTEE") todos.push({ key: "inscrire", tone: "alert", text: `Bourse accordée : ${application.typeBourse?.nom ?? "à préciser"}`, detail: "Il reste à faire son inscription.", ...(can.enroll ? { label: "Inscrire", run: () => navigateTo(enrollPath) } : {}) });
     else if (application.statut === "EN_ATTENTE") todos.push({ key: "entretien", tone: "warn", text: "Entretien pas encore fixé", detail: "Pour sa demande de bourse.", ...(can.scholarships ? { label: "Fixer l'entretien", run: () => setOpen("entretien") } : {}) });
     else todos.push({ key: "decision", tone: "warn", text: application.dateEntretien ? `Entretien le ${momentText(application.dateEntretien)}` : "Décision à prendre", detail: application.equipeEntretien ? `Avec ${application.equipeEntretien}.` : "Pour sa demande de bourse.", ...(can.scholarships ? { label: "Décider", run: () => setOpen("decision") } : {}) });
-    if ((application.frais ?? 0) > 0) todos.push({ key: "depot", tone: "alert", text: `Frais de dépôt : ${formatMoney(application.frais ?? 0)} à payer`, ...(can.collect ? { label: "Encaisser", run: () => setOpen("encaisser") } : {}) });
+    if ((application.frais ?? 0) > 0) todos.push({
+      key: "depot", tone: "alert", text: `Frais de dépôt : ${formatMoney(application.frais ?? 0)} à payer`,
+      ...(can.collect ? { label: "Encaisser", run: () => setOpen("encaisser") } : {}),
+      ...(can.offer ? { other: { label: "Rendre gratuit", run: () => void makeFree(person, application.id, { left: application.frais ?? 0 }).then((done) => { if (done) changed(); }) } } : {}),
+    });
   }
   if (enrollment && !gone) {
     const money = enrollment.argent;
@@ -188,6 +194,7 @@ export function StudentSheetPage({ id, user, refreshSignal, onChanged, onKind }:
                   <li key={item.key} className={item.tone}>
                     <i aria-hidden="true" />
                     <span><strong>{item.text}</strong>{item.detail && <small>{item.detail}</small>}</span>
+                    {item.other && <button type="button" className="link-button" onClick={item.other.run}>{item.other.label}</button>}
                     {item.run && <button type="button" className={item.tone === "alert" ? "primary-button compact" : "secondary-button"} onClick={item.run}>{item.label}</button>}
                   </li>
                 ))}

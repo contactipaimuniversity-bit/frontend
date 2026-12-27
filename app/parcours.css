@@ -550,6 +550,7 @@ button.list-open:focus-visible { outline: 2px solid var(--brand-blue); outline-o
 .modal > :is(.big-money, .quiet-note) + .list { margin-top: 14px; }
 .big-money strong { color: var(--ink); font-size: calc(25px * var(--text-zoom)); font-weight: 650; letter-spacing: -.02em; }
 .tone-bad, .big-money strong.tone-bad { color: var(--tone-bad); }
+.due-lines b.tone-ok { color: var(--tone-ok); }
 .link-button.danger { color: var(--tone-bad); }
 .all-paid { display: flex; align-items: center; gap: 10px; margin: 0; padding: 14px 16px; border-radius: 12px; color: var(--tone-ok); background: color-mix(in srgb, var(--tone-ok) 10%, transparent); font-size: calc(16px * var(--text-zoom)); font-weight: 600; }
 .plain-list { display: grid; gap: 8px; margin: 10px 0 0; padding-left: 20px; color: var(--ink); font-size: calc(15.5px * var(--text-zoom)); line-height: 1.5; }
@@ -1125,6 +1126,8 @@ button.week-slot:hover { border-color: var(--brand-blue); box-shadow: inset 0 0 
   .todo-cards li:has(> button + button) { flex-wrap: wrap; }
   .todo-cards li:has(> button + button) > span { flex: 1 1 calc(100% - 40px); }
   .todo-cards li:has(> button + button) > button { flex: 1; }
+  .todo-cards li > .link-button { flex: 0 0 auto; }
+  .todo-cards .link-button + button { margin-left: 0; }
 }
 
 /* Dans une fenêtre, les étapes ne laissent pas de grand vide avant la première question. */

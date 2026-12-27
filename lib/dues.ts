@@ -125,7 +125,7 @@ export function duesOfApplication(application: { id: string; filiereSouhaitee: s
     return [{
       key: item.id,
       label: item.nom,
-      detail: "Pour sa demande de bourse",
+      detail: Number(item.montantPaye) > 0 ? `${formatMoney(item.montantPaye)} déjà payés` : "Pour sa demande de bourse",
       reste,
       retard: false,
       montants: [{ label: "Tout", montant: reste }],

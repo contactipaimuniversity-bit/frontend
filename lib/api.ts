@@ -124,6 +124,7 @@ async function getOfflineFinance(path: string, token: string | null) {
       montantAttendu: montantAttendu.toFixed(2),
       montantPaye: montantPaye.toFixed(2),
       resteAPayer: Math.max(0, montantAttendu - montantPaye).toFixed(2),
+      exception: element.exception ?? null,
     };
   });
   const montantPayeNonAffecte = pendingPayments.filter((payment) => !payment.elementDossierId).reduce((total, payment) => total + payment.montant, 0);

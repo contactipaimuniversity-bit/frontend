@@ -68,6 +68,7 @@ const GESTURES: Record<string, Gesture[]> = {
   candidats: [
     { title: "Fixer l'entretien d'un candidat", words: "rendez-vous date heure bourse demande programmer convoquer", steps: ["Ouvrez sa fiche.", "Touchez « Fixer l'entretien », en haut."], ...CANDIDATE, when: edits("scholarships") },
     { title: "Accorder ou refuser une bourse", words: "décider décision accepter valider demande candidat réponse donner étudiant", steps: ["Ouvrez sa fiche, puis touchez « Décider ».", "La bourse est accordée ? « Inscrire » reprend tout ce qui est déjà écrit."], ...CANDIDATE, when: edits("scholarships") },
+    { title: "Rendre gratuite une demande de bourse", words: "frais dépôt dossier 10000 exonérer exonération offrir dispenser sans payer enfant personnel candidat", steps: ["Ouvrez sa fiche.", "À côté des frais à payer, touchez « Rendre gratuit », puis écrivez pourquoi."], ...CANDIDATE, when: edits("tuition-adjustments") },
   ],
   paiements: [
     { title: "Retrouver ou réimprimer un reçu", words: "imprimer sortir numéro RC paiement quittance perdu copie", steps: ["Écrivez le numéro du reçu, ou le nom.", "Sur la ligne du paiement, touchez « Actions », puis « Imprimer le reçu »."], button: "Voir les paiements reçus", path: "/paiements?vue=journal", when: sees("payments") },

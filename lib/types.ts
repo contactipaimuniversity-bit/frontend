@@ -179,6 +179,8 @@ export type RequiredElement = {
   obligatoire?: boolean;
   statut: string;
   montantAttendu?: string | number | null;
+  /** Rendu gratuit pour cette personne : la raison, et qui l'a accordé. */
+  exception?: TuitionException | null;
   paiements?: Array<{ montant: string | number }>;
   elementRequis: {
     id: string;
@@ -240,6 +242,8 @@ export type ApplicationFinance = {
     montantAttendu: string;
     montantPaye: string;
     resteAPayer: string;
+    /** Rendu gratuit pour cette personne : la raison, et qui l'a accordé. */
+    exception?: TuitionException | null;
   }>;
   montantPayeNonAffecte: string;
   totalAttendu: string;
