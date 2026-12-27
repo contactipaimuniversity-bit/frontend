@@ -769,6 +769,8 @@ button.pay-who:hover strong { color: var(--brand-blue); text-decoration: underli
 .menu-lines button:hover { border-color: var(--brand-blue); }
 .menu-lines strong { font-size: calc(16px * var(--text-zoom)); font-weight: 600; }
 .menu-lines small { color: var(--muted); font-size: calc(14.5px * var(--text-zoom)); }
+.menu-lines strong:has(.mark) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.menu-lines .mark { gap: 5px; }
 
 .reason-list { display: grid; }
 .reason-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 13px 0; }

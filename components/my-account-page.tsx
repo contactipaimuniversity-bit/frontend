@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState, useSyncExternalStore } from "react";
-import { Camera, LogOut, Pencil } from "lucide-react";
+import { Camera, Check, CircleCheck, LogOut, Pencil } from "lucide-react";
 import { askConfirm, toast } from "@/components/feedback";
 import { InstallAppLine } from "@/components/install-app";
 import { ProfilePhotoCard, UserAvatar } from "@/components/student-photo";
@@ -50,7 +50,11 @@ export function MyAccountPage({ user, onLogout, onUpdated }: { user: User | null
         <h2>Autres</h2>
         <ul className="menu-lines">
           <li><button type="button" onClick={() => setOpen("mot-de-passe")}><strong>Changer mon mot de passe</strong></button></li>
-          {able && <li><button type="button" onClick={() => setOpen("empreinte")}><strong>Entrer avec mon empreinte ou mon visage</strong><small>{fingerprint ? "Activé sur cet appareil" : "Sans taper le mot de passe, sur cet appareil"}</small></button></li>}
+          {fingerprint ? (
+            <li><button type="button" onClick={() => setOpen("empreinte")}><strong>Empreinte ou visage <em className="mark ok"><Check size={15} aria-hidden="true" /> Activé</em></strong><small>Sur cet appareil, vous entrez sans taper votre mot de passe</small></button></li>
+          ) : able && (
+            <li><button type="button" onClick={() => setOpen("empreinte")}><strong>Entrer avec mon empreinte ou mon visage</strong><small>Pas encore activé sur cet appareil</small></button></li>
+          )}
           <li><button type="button" onClick={() => navigateTo(pathForView("Mon évaluation"))}><strong>Mon évaluation</strong><small>Mes objectifs, mes notes et celles de mon responsable</small></button></li>
           <InstallAppLine />
           <li><button type="button" onClick={() => navigateTo(pathForView("Synchronisation"))}><strong>Travail sans internet</strong><small>Ce qui attend d&apos;être envoyé</small></button></li>
@@ -149,32 +153,45 @@ function PasswordModal({ user, onClose, onUpdated }: { user: User; onClose: () =
 // ---------- Empreinte ou visage ----------
 
 function FingerprintModal({ user, active, onClose }: { user: User; active: boolean; onClose: () => void }) {
+  // Retenu à l'ouverture : la fenêtre ne change pas de contenu juste avant de se fermer.
+  const [wasActive] = useState(active);
   const [password, setPassword] = useState("");
   const action = useAction();
   const submit = (event: FormEvent) => {
     event.preventDefault();
     void action.run(async () => {
-      if (active) await turnOffFingerprint(user);
-      else await turnOnFingerprint(user, password);
-      toast(active ? "C'est retiré de cet appareil." : "C'est activé. La prochaine fois, touchez l'icône sur la page de connexion.");
+      await turnOnFingerprint(user, password);
+      toast("C'est activé. La prochaine fois, touchez l'icône sur la page de connexion.");
+      onClose();
+    });
+  };
+  const remove = async () => {
+    if (!(await askConfirm({ title: "Retirer l'empreinte ou le visage de cet appareil\u00a0?", message: "Il faudra taper votre mot de passe pour entrer.", confirmLabel: "Retirer", danger: true }))) return;
+    await action.run(async () => {
+      await turnOffFingerprint(user);
+      toast("C'est retiré de cet appareil.");
       onClose();
     });
   };
   return (
     <Modal title="Empreinte ou visage" onClose={onClose}>
-      <form className="entity-form" onSubmit={submit}>
-        {active ? (
-          <p>C&apos;est activé sur cet appareil. Si vous le retirez, il faudra taper votre mot de passe pour entrer.</p>
-        ) : (
-          <>
-            <p>Faites-le seulement sur votre propre appareil : toute personne qui sait le déverrouiller pourra entrer dans votre compte.</p>
-            <input type="hidden" autoComplete="username" value={user.email} readOnly />
-            <label>Votre mot de passe<input required autoFocus type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /><small>Ensuite, l&apos;appareil vous demandera votre empreinte ou votre visage.</small></label>
-          </>
-        )}
-        {action.error && <p className="form-error" role="alert">{action.error}</p>}
-        <FormActions busy={action.busy} busyLabel="Un instant…" label={active ? "Retirer" : "Activer"} onCancel={onClose} />
-      </form>
+      {wasActive ? (
+        <div className="entity-form">
+          <p className="all-paid"><CircleCheck size={20} aria-hidden="true" /> C&apos;est activé sur cet appareil.</p>
+          <p>Pour entrer, touchez « Empreinte ou visage » sur la page de connexion.</p>
+          <div className="sheet-links"><button type="button" className="link-button danger" disabled={action.busy} onClick={() => void remove()}>Retirer de cet appareil</button></div>
+          {action.error && <p className="form-error" role="alert">{action.error}</p>}
+          <div className="form-actions"><button type="button" className="primary-button compact" onClick={onClose}>Fermer</button></div>
+        </div>
+      ) : (
+        <form className="entity-form" onSubmit={submit}>
+          <p>Faites-le seulement sur votre propre appareil : toute personne qui sait le déverrouiller pourra entrer dans votre compte.</p>
+          <input type="hidden" autoComplete="username" value={user.email} readOnly />
+          <label>Votre mot de passe<input required autoFocus type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /><small>Ensuite, l&apos;appareil vous demandera votre empreinte ou votre visage.</small></label>
+          {action.error && <p className="form-error" role="alert">{action.error}</p>}
+          <FormActions busy={action.busy} busyLabel="Un instant…" label="Activer" onCancel={onClose} />
+        </form>
+      )}
     </Modal>
   );
 }
