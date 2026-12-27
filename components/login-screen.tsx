@@ -1,10 +1,10 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { LockKeyhole, UserRound } from "lucide-react";
 import { ApiError, login, notifySessionChanged } from "@/lib/api";
 import { enrollOfflineAccount, forgetOfflineAccount, unlockOfflineAccount } from "@/lib/offline";
 import { openSession, tokenContent } from "@/lib/session-store";
-import { BrandLogo } from "@/components/brand-logo";
 
 export function LoginScreen({
   onLoggedIn,
@@ -67,34 +67,28 @@ export function LoginScreen({
   };
   return (
     <main className="login">
-      <section className="login-card">
-        <div className="login-side">
-          <div className="login-brand">
-            <span className="login-logo"><BrandLogo compact /></span>
-            <p className="login-school"><strong>IPAIM UNIVERSITY</strong><span>Innover · Former · Transformer</span></p>
-            <p className="login-program">Programme de modernisation et de digitalisation des opérations</p>
+      <svg className="login-shapes" viewBox="0 0 1100 610" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <path d="M358 0C420 78 470 118 565 118C680 118 850 78 918 158C966 222 912 318 872 380C832 428 806 486 846 540C880 584 930 606 985 610H1100V0Z" />
+        <circle cx="0" cy="620" r="311" />
+        <circle className="gap" cx="0" cy="620" r="243" />
+        <circle cx="0" cy="620" r="184" />
+      </svg>
+      <section className="login-box">
+        <h1>Connexion</h1>
+        <form onSubmit={submit}>
+          <label className="login-field">
+            <UserRound size={20} aria-hidden="true" />
+            <input type="email" required aria-label="Adresse email" placeholder="Adresse email" autoComplete="username" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} />
+          </label>
+          <div className="login-field">
+            <LockKeyhole size={20} aria-hidden="true" />
+            <input type={showPassword ? "text" : "password"} required aria-label="Mot de passe" placeholder="Mot de passe" autoComplete="current-password" value={form.motDePasse} onChange={(event) => setForm({ ...form, motDePasse: event.target.value })} />
+            <button type="button" onClick={() => setShowPassword((shown) => !shown)}>{showPassword ? "Cacher" : "Voir"}</button>
           </div>
-          <p className="login-title">Système d&apos;Information de Gestion Intégré des processus administratifs</p>
-          <p className="login-warning">Les identifiants sont personnels, défense de les publier ou de les partager.</p>
-        </div>
-        <div className="login-main">
-          <h1>Connexion</h1>
-          <p className="login-lead">Accès réservé au personnel.</p>
-          <form onSubmit={submit}>
-            <label>Adresse email
-              <input type="email" required autoComplete="username" value={form.email} onChange={(event) => setForm({ ...form, email: event.target.value })} />
-            </label>
-            <label>Mot de passe
-              <span className="login-password">
-                <input type={showPassword ? "text" : "password"} required autoComplete="current-password" value={form.motDePasse} onChange={(event) => setForm({ ...form, motDePasse: event.target.value })} />
-                <button type="button" onClick={() => setShowPassword((shown) => !shown)}>{showPassword ? "Cacher" : "Voir"}</button>
-              </span>
-            </label>
-            {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="primary-button" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}</button>
-          </form>
-          <p className="login-help"><strong>Mot de passe oublié ?</strong> Demandez-en un nouveau à un administrateur.</p>
-        </div>
+          {error && <p className="form-error" role="alert">{error}</p>}
+          <button className="primary-button" disabled={busy}>{busy ? "Connexion…" : "Se connecter"}</button>
+        </form>
+        <p className="login-help"><strong>Mot de passe oublié ?</strong> Demandez-en un nouveau à un administrateur.</p>
       </section>
       <footer>Powered by PEJOSOFT CORPORATION</footer>
     </main>
