@@ -703,6 +703,14 @@ button.sheet-photo:hover > span:last-child { color: #fff; border-color: var(--br
 .todo-cards strong { color: var(--ink); font-size: calc(16px * var(--text-zoom)); font-weight: 600; }
 .todo-cards small { color: var(--muted); font-size: calc(15px * var(--text-zoom)); line-height: 1.4; }
 .todo-cards button { flex: 0 0 auto; }
+/* « Doit … » se touche pour voir ce qui s'additionne. */
+.todo-cards .todo-look { display: flex; flex: 1 1 auto; align-items: center; justify-content: flex-start; gap: 10px; min-width: 0; min-height: 44px; margin: 0; padding: 4px 8px; margin-left: -8px; border: 0; border-radius: 10px; color: var(--muted); background: none; font: inherit; text-align: left; cursor: pointer; }
+.todo-cards .todo-look > span { display: grid; gap: 1px; min-width: 0; }
+.todo-cards .todo-look > svg { flex: 0 0 auto; }
+.todo-cards .todo-look:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+.todo-cards .todo-look:hover strong { text-decoration: underline; text-underline-offset: 3px; }
+.owed-lines > .total { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.owed-lines > .total :is(strong, b) { font-size: calc(18px * var(--text-zoom)); font-weight: 650; }
 
 /* Des lignes d'argent. */
 :is(.due-lines, .pay-lines, .cash-lines, .piece-list, .packs .pay-lines) { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); }
@@ -918,8 +926,11 @@ button.pay-who:hover strong { color: var(--brand-blue); text-decoration: underli
   .pay-line > .pay-who { grid-row: 1 / span 3; }
   .pay-line > :not(.pay-who) { grid-column: 2; justify-self: end; margin-right: 0; }
   .pay-line > b { order: -1; }
-  .todo-cards li > span { flex-basis: 70%; }
+  .todo-cards li > span, .todo-cards .todo-look { flex-basis: 70%; }
   .todo-cards button { margin-left: 25px; }
+  .todo-cards .todo-look { margin-left: -8px; }
+  .owed-lines > li { flex-wrap: nowrap; }
+  .owed-lines li > span { flex-basis: 0; }
   /* Seul le nom de l'étape en cours s'écrit, et en entier. */
   .stepper li { min-width: 26px; }
   .stepper .now { flex: 0 1 auto; }

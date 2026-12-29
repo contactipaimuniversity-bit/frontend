@@ -1,4 +1,4 @@
-import type { SheetEnrollment } from "@/lib/students";
+import type { SheetEnrollment, StudentMoney } from "@/lib/students";
 import { ApplicationFinance, TuitionPlan, formatDate, formatMoney } from "@/lib/types";
 import { de } from "@/lib/words";
 
@@ -88,6 +88,32 @@ export function duesOfPlan(plan: TuitionPlan, filiere: string, now = new Date())
     });
   return dues;
 }
+
+/** Une ligne de l'addition : ce qui est à payer aujourd'hui, et pourquoi. */
+export type OwedLine = { key: string; label: string; detail: string; montant: number };
+
+/**
+ * Ce qui s'additionne dans « Doit … » : les frais d'inscription, puis chaque mois
+ * et chaque frais en retard. Sans le détail, ou s'il ne fait pas le même total
+ * (un paiement pas encore envoyé), on ne montre que les grandes parts.
+ */
+export function owedToday(money: StudentMoney, plan: TuitionPlan | null, now = new Date()): OwedLine[] {
+  if (plan) {
+    const line = (item: TuitionPlan["mensualites"][number], why: string): OwedLine => ({ key: item.id, label: item.libelle, detail: [why, item.paye > 0 ? `${formatMoney(item.paye)} déjà payés sur ${formatMoney(item.montant)}` : ""].filter(Boolean).join(", "), montant: item.reste });
+    const lines = [
+      ...plan.fraisInscription.filter((item) => item.reste > 0).map((item) => line(item, "")),
+      ...[...plan.mensualites, ...plan.annexes].filter((item) => item.reste > 0 && item.dateLimite && new Date(item.dateLimite) < now).map((item) => line(item, `En retard depuis le ${formatDate(item.dateLimite!)}`)),
+    ];
+    if (lines.length && round(lines.reduce((total, item) => total + item.montant, 0)) === round(money.aujourdhui)) return lines;
+  }
+  return [
+    { key: "inscription", label: "Inscription", detail: "", montant: money.inscription },
+    { key: "scolarite", label: "Scolarité et autres frais", detail: "En retard", montant: money.scolarite },
+  ].filter((item) => item.montant > 0);
+}
+
+/** « Novembre 2026 et POLO » */
+export const owedNames = (lines: OwedLine[]) => list(lines.map((item) => item.label));
 
 /** Sans connexion, le détail des mois manque : on encaisse d'après ce que la liste dit qu'il reste. */
 export function duesWithoutPlan(file: SheetEnrollment, finance: ApplicationFinance | null): Due[] {

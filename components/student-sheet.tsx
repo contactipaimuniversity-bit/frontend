@@ -1,11 +1,12 @@
 "use client";
 
 import { ReactNode, useEffect, useEffectEvent, useState } from "react";
-import { BadgeCheck, Camera, Check, DoorOpen, FileBadge, GraduationCap, IdCard, KeyRound, PencilLine, Repeat, School, Trash2, UserPlus, Wallet } from "lucide-react";
+import { BadgeCheck, Camera, Check, ChevronRight, DoorOpen, FileBadge, GraduationCap, IdCard, KeyRound, PencilLine, Repeat, School, Trash2, UserPlus, Wallet } from "lucide-react";
 import { IdentityModal } from "@/components/person-fields";
 import { DecisionModal, InterviewModal, ScholarshipTab } from "@/components/scholarship-tab";
 import { CollectModal } from "@/components/collect-modal";
 import { makeFree } from "@/components/free-fee";
+import { OwedWindow } from "@/components/owed-window";
 import { MoneyTab } from "@/components/student-money";
 import { PiecesTab } from "@/components/student-pieces";
 import { SchoolTab } from "@/components/student-school";
@@ -15,17 +16,18 @@ import { AccessCodeModal, CertificatesModal, PhotoModal, PlaceModal, StudiesModa
 import { ActionMenu, BackButton, Facts, LoadingBlock, MenuAction, messageOf, useLoad, useSection } from "@/components/ui-kit";
 import { toast } from "@/components/feedback";
 import { hasAccess } from "@/lib/access";
+import { owedNames, owedToday } from "@/lib/dues";
 import { NEW_APPLICATION_PATH, NEW_STUDENT_PATH, navigateTo, pathForView } from "@/lib/routes";
 import { PersonSheet, SheetApplication, SheetEnrollment, left, requestedLevel, sheetPath } from "@/lib/students";
-import { User, ViewName, formatDate, formatMoney, fullName } from "@/lib/types";
+import { TuitionPlan, User, ViewName, formatDate, formatMoney, fullName } from "@/lib/types";
 import { de, momentText, phoneText } from "@/lib/words";
 
 // La fiche d'une personne, une seule pour tout : on y voit ce qui reste à
 // faire, et chaque chose à faire a son bouton, qui la termine sur place.
 
 type Tab = "resume" | "paiements" | "pieces" | "scolarite" | "bourse" | "appels";
-type Window = "appel" | "interet" | "encaisser" | "code" | "certificats" | "classe" | "etudes" | "photo" | "identite" | "entretien" | "decision";
-type Todo = { key: string; text: string; detail?: string; tone: "alert" | "warn"; label?: string; run?: () => void; /** Ce qu'on fait plus rarement, à côté du bouton. */ other?: { label: string; run: () => void } };
+type Window = "appel" | "interet" | "encaisser" | "addition" | "code" | "certificats" | "classe" | "etudes" | "photo" | "identite" | "entretien" | "decision";
+type Todo = { key: string; text: string; detail?: string; tone: "alert" | "warn"; label?: string; run?: () => void; /** Toucher le texte montre le détail. */ look?: () => void; /** Ce qu'on fait plus rarement, à côté du bouton. */ other?: { label: string; run: () => void } };
 
 export function useRights(user: User | null) {
   const edit = (...areas: Parameters<typeof hasAccess>[1][]) => areas.some((area) => hasAccess(user, area, "edit"));
@@ -58,6 +60,10 @@ export function StudentSheetPage({ id, user, refreshSignal, onChanged, onKind }:
   const data = sheet.data;
   const enrollments = data?.inscriptions ?? [];
   const enrollment = enrollments.find((item) => item.inscriptionId === year) ?? enrollments.find((item) => !left(item)) ?? enrollments[0];
+  // Le détail de ce que l'étudiant doit : lu seulement s'il doit quelque chose.
+  const owes = enrollment && !left(enrollment) && enrollment.argent && enrollment.argent.aujourdhui > 0 ? enrollment.argent : null;
+  const plan = useLoad<TuitionPlan>(owes ? `/frais-scolarite/inscriptions/${enrollment.inscriptionId}` : null, refreshSignal);
+  const owed = owes ? owedToday(owes, plan.data?.inscriptionId === enrollment.inscriptionId ? plan.data : null) : [];
   const applications = data?.demandes ?? [];
   const application = applications.find(openApplication);
   const seesPieces = Boolean(enrollment || applications.length);
@@ -84,7 +90,7 @@ export function StudentSheetPage({ id, user, refreshSignal, onChanged, onKind }:
     );
 
   const person = data.personne;
-  const changed = () => { sheet.reload(); onChanged(); };
+  const changed = () => { sheet.reload(); plan.reload(); onChanged(); };
   const gone = enrollment ? left(enrollment) : false;
   const enrollPath = `${NEW_STUDENT_PATH}?${application?.statut === "ACCEPTEE" ? `demande=${application.id}` : `personne=${person.id}`}`;
   const card = async (renew = false) => {
@@ -112,7 +118,7 @@ export function StudentSheetPage({ id, user, refreshSignal, onChanged, onKind }:
   }
   if (enrollment && !gone) {
     const money = enrollment.argent;
-    if (money && money.aujourdhui > 0) todos.push({ key: "argent", tone: "alert", text: `Doit ${formatMoney(money.aujourdhui)}`, detail: [money.inscription > 0 ? `Inscription : ${formatMoney(money.inscription)}` : "", money.scolarite > 0 ? `Scolarité : ${formatMoney(money.scolarite)}${money.echeancesEnRetard > 1 ? ` (${money.echeancesEnRetard} mois en retard)` : ""}` : ""].filter(Boolean).join(" · "), ...(can.collect ? { label: "Encaisser", run: () => setOpen("encaisser") } : {}) });
+    if (owes) todos.push({ key: "argent", tone: "alert", text: `Doit ${formatMoney(owes.aujourdhui)}`, detail: owedNames(owed), look: () => setOpen("addition"), ...(can.collect ? { label: "Encaisser", run: () => setOpen("encaisser") } : {}) });
     if (money?.enTrop && can.collect) todos.push({ key: "trop", tone: "warn", text: `${formatMoney(money.enTrop)} payés en trop`, detail: "À rendre, ou à garder pour payer autre chose.", label: "Régler", run: () => openTab("paiements") });
     if (!enrollment.filiereConnue) todos.push({ key: "filiere", tone: "alert", text: "Filière à choisir", detail: `« ${enrollment.filiere} » n'est pas dans la liste de l'école.`, ...(can.enroll ? { label: "Choisir la filière", run: () => setOpen("etudes") } : {}) });
     else if (!enrollment.classe) todos.push({ key: "classe", tone: "alert", text: "Pas encore de classe", detail: "Son nom n'est dans aucune liste d'appel.", ...(can.classes ? { label: "Mettre en classe", run: () => setOpen("classe") } : {}) });
@@ -193,7 +199,9 @@ export function StudentSheetPage({ id, user, refreshSignal, onChanged, onKind }:
                 {shownTodos.map((item) => (
                   <li key={item.key} className={item.tone}>
                     <i aria-hidden="true" />
-                    <span><strong>{item.text}</strong>{item.detail && <small>{item.detail}</small>}</span>
+                    {item.look
+                      ? <button type="button" className="todo-look" onClick={item.look} title="Voir le détail"><span><strong>{item.text}</strong>{item.detail && <small>{item.detail}</small>}</span><ChevronRight size={20} aria-hidden="true" /></button>
+                      : <span><strong>{item.text}</strong>{item.detail && <small>{item.detail}</small>}</span>}
                     {item.other && <button type="button" className="link-button" onClick={item.other.run}>{item.other.label}</button>}
                     {item.run && <button type="button" className={item.tone === "alert" ? "primary-button compact" : "secondary-button"} onClick={item.run}>{item.label}</button>}
                   </li>
@@ -233,6 +241,7 @@ export function StudentSheetPage({ id, user, refreshSignal, onChanged, onKind }:
 
       {open === "appel" && data.prospect && <CallModal prospect={{ ...data.prospect, personne: person }} onClose={() => setOpen(null)} onSaved={() => { setCalls(calls + 1); changed(); }} />}
       {open === "interet" && data.prospect && <ProspectModal prospect={{ ...data.prospect, personne: person }} onClose={() => setOpen(null)} onSaved={changed} />}
+      {open === "addition" && owes && <OwedWindow name={fullName(person)} lines={owed} total={owes.aujourdhui} onCollect={can.collect ? () => setOpen("encaisser") : undefined} onClose={() => setOpen(null)} />}
       {open === "encaisser" && <CollectModal user={user} personId={person.id} onClose={() => setOpen(null)} onSaved={changed} />}
       {open === "code" && <AccessCodeModal person={person} onClose={() => setOpen(null)} onChanged={changed} />}
       {open === "certificats" && <CertificatesModal person={person} enrollment={gone ? undefined : enrollment} applications={applications} user={user} onCollect={can.collect ? () => setOpen("encaisser") : undefined} onPlace={can.classes ? () => setOpen("classe") : undefined} onChanged={changed} onClose={() => setOpen(null)} />}
