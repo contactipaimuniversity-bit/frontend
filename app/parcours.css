@@ -712,6 +712,10 @@ button.sheet-photo:hover > span:last-child { color: #fff; border-color: var(--br
 .due-lines strong, .cash-lines strong, .pay-who strong { color: var(--ink); font-size: calc(16px * var(--text-zoom)); font-weight: 600; }
 .due-lines small, .cash-lines small, .pay-who small { color: var(--muted); font-size: calc(14.5px * var(--text-zoom)); line-height: 1.4; }
 .due-lines small.tone-bad { color: var(--tone-bad); }
+/* Le reste, et dessous ce qui est à payer maintenant. */
+:is(.due-lines b, .choice-lines em).tone-bad { color: var(--tone-bad); }
+:is(.due-lines b, .choice-lines em) { text-align: right; }
+:is(.due-lines b, .choice-lines em) > small { display: block; font-weight: 600; }
 .due-lines b, .cash-lines li > b, .pay-line > b { flex: 0 0 auto; color: var(--ink); font-size: calc(16px * var(--text-zoom)); font-weight: 650; font-variant-numeric: tabular-nums; }
 .pay-who { padding: 0; border: 0; background: none; font: inherit; text-align: left; }
 button.pay-who { cursor: pointer; }

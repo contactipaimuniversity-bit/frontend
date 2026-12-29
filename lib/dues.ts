@@ -13,6 +13,8 @@ export type Due = {
   /** Le plus qu'on puisse recevoir ici. */
   reste: number;
   retard: boolean;
+  /** La part à payer maintenant, quand « reste » compte aussi les mois à venir. */
+  maintenant?: { label: string; montant: number };
   /** Montants proposés ; le premier est pris d'office. */
   montants: Array<{ label: string; montant: number }>;
   dossierId: string;
@@ -27,6 +29,9 @@ export type Due = {
 
 const round = (value: number) => Math.round(value * 100) / 100;
 const list = (names: string[]) => (names.length > 3 ? `${names.slice(0, 2).join(", ")} et ${names.length - 2} autres` : names.length > 1 ? `${names.slice(0, -1).join(", ")} et ${names[names.length - 1]}` : names[0]);
+
+/** Rien à préciser quand tout ce qui reste est à payer maintenant. */
+const partOf = (reste: number, part: { label: string; montant: number }) => (part.montant < reste ? part : undefined);
 
 /** Ce que doit une inscription, le plus pressant d'abord. */
 export function duesOfPlan(plan: TuitionPlan, filiere: string, now = new Date()): Due[] {
@@ -57,6 +62,7 @@ export function duesOfPlan(plan: TuitionPlan, filiere: string, now = new Date())
       detail: overdue.length ? `${list(overdue.map((line) => line.libelle))} en retard` : `Prochain mois : ${next.libelle}${next.dateLimite ? `, avant le ${formatDate(next.dateLimite)}` : ""}`,
       reste: plan.resteMensualites,
       retard: overdue.length > 0,
+      maintenant: partOf(plan.resteMensualites, overdue.length ? { label: "Dû", montant: owed } : { label: next.libelle, montant: next.reste }),
       montants: [
         { label: next.paye > 0 ? `Fin ${de(next.libelle)}` : next.libelle, montant: next.reste },
         ...(overdue.length > 1 ? [{ label: "Tous les mois en retard", montant: owed }] : []),
@@ -108,6 +114,7 @@ export function duesWithoutPlan(file: SheetEnrollment, finance: ApplicationFinan
     detail: late > 0 ? `${formatMoney(late)} en retard` : "Rien en retard",
     reste: year,
     retard: late > 0,
+    maintenant: late > 0 ? partOf(year, { label: "Dû", montant: late }) : undefined,
     montants: [...(late > 0 ? [{ label: "Tout ce qui est en retard", montant: late }] : []), ...(late !== year ? [{ label: "Toute l'année", montant: year }] : [])],
     obligation: "Scolarité mensuelle",
     typePaiement: "MENSUALITE",

@@ -2,6 +2,7 @@
 
 import { FormEvent, ReactNode, useEffect, useState } from "react";
 import { ChevronRight } from "lucide-react";
+import { DueNow, wholeLate } from "@/components/due-now";
 import { MoneyInput } from "@/components/money-input";
 import { PaymentReceipt, receiptOf } from "@/components/receipt";
 import { MissingPrice } from "@/components/tuition-page";
@@ -194,7 +195,7 @@ function AmountForm({ dues, dueKey, person, note, onClose, onCollected }: { dues
             <button key={item.key} type="button" role="radio" aria-checked={item.key === due.key} onClick={() => choose(item)}>
               <i aria-hidden="true" />
               <span><strong>{item.label}</strong>{item.detail && <small className={item.retard ? "tone-bad" : undefined}>{item.detail}</small>}</span>
-              <em>Reste {formatMoney(item.reste)}</em>
+              <em className={wholeLate(item) ? "tone-bad" : undefined}>Reste {formatMoney(item.reste)}<DueNow due={item} /></em>
             </button>
           ))}
         </div>

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Check, Plus, SlidersHorizontal } from "lucide-react";
 import { askConfirm, askReason, toast } from "@/components/feedback";
 import { CollectModal } from "@/components/collect-modal";
+import { DueNow, wholeLate } from "@/components/due-now";
 import { askAgain, makeFree } from "@/components/free-fee";
 import { PaymentReceipt, cancellablePaymentTypes, paidFor, paymentLabels } from "@/components/receipt";
 import { RefundReceipt } from "@/components/refund-receipt";
@@ -147,7 +148,7 @@ export function MoneyTab({ person, enrollment, applications, user, signal, onCha
               {dues.map((due) => (
                 <li key={due.key}>
                   <span><strong>{due.label}</strong>{due.detail && <small className={due.retard ? "tone-bad" : undefined}>{due.detail}</small>}</span>
-                  <b>{formatMoney(due.reste)}</b>
+                  <b className={wholeLate(due) ? "tone-bad" : undefined}>{formatMoney(due.reste)}<DueNow due={due} /></b>
                   {canAdjust && due.dossierType === "demande-bourse" && <button type="button" className="link-button" onClick={() => void offer(due)}>Rendre gratuit</button>}
                   {canCollect && <button type="button" className="secondary-button" onClick={() => setCollecting(due.key)}>Encaisser</button>}
                 </li>
